@@ -259,6 +259,78 @@ func AtariField(c *Canvas, sc *Scene) []AtLine {
 	return lines
 }
 
+// The player's own car: players 0 and 1 side by side for the livery, each
+// dot two clocks wide; player 2 four times as wide for the white of the
+// wing and the helmet; missiles 0 and 1, four times as wide and black (the
+// missiles are a fifth player), for the tyres. It stands where it stands:
+// in the middle, its foot on row OwnRow's lower line.
+const (
+	AtOwnW    = 32  // clocks across
+	AtOwnH    = 29  // lines
+	AtOwnX    = 64  // its left edge
+	AtOwnFoot = 181 // its last line
+	AtTyreW   = 8   // a tyre's width, and where the two are from the left edge
+	AtTyreL   = 3
+	AtTyreR   = 21
+)
+
+// AtCar is the car's three layers: a line's sixteen dots of livery (the
+// left one bit 15), its eight of white (the left one bit 7), and the lines
+// from Tyres down that have tyres.
+type AtCar struct {
+	Livery [AtOwnH]uint16
+	White  [AtOwnH]uint8
+	Tyres  int
+}
+
+// AtariOwn is the player's own car, steered left (-1), straight or right.
+func AtariOwn(steer int) AtCar {
+	var car AtCar
+	art := CarArt(0, steer, 0, false)
+	fine := art.Raster(16/(2*art.half), float64(AtOwnH)/art.tall)
+	wide := art.Raster(8/(2*art.half), float64(AtOwnH)/art.tall)
+	car.Tyres = AtOwnH
+	for j := 0; j < AtOwnH; j++ {
+		for i := 0; i < 16; i++ {
+			switch cl := fine.Pix[j*fine.W+i]; {
+			case cl >= CBody, cl == CLight:
+				car.Livery[j] |= 0x8000 >> i
+			case cl == CTyre && j < car.Tyres:
+				car.Tyres = j
+			}
+		}
+		for i := 0; i < 8; i++ {
+			if cl := wide.Pix[j*wide.W+i]; cl == CWing || cl == CHelmet {
+				car.White[j] |= 0x80 >> i
+			}
+		}
+	}
+	return car
+}
+
+// AtariSprites puts the player's own car on the field.
+func AtariSprites(c *Canvas, st *State) {
+	car := AtariOwn(st.Me.Steer)
+	livery := CBody + uint8(st.Me.Livery)
+	for j := 0; j < AtOwnH; j++ {
+		y := AtOwnFoot - AtOwnH + 1 + j
+		if j >= car.Tyres { // (the missiles: under the players)
+			c.HLine(AtOwnX+AtTyreL, AtOwnX+AtTyreL+AtTyreW, y, CTyre)
+			c.HLine(AtOwnX+AtTyreR, AtOwnX+AtTyreR+AtTyreW, y, CTyre)
+		}
+		for i := 0; i < 8; i++ {
+			if car.White[j]&(0x80>>i) != 0 {
+				c.HLine(AtOwnX+4*i, AtOwnX+4*i+4, y, CLine)
+			}
+		}
+		for i := 0; i < 16; i++ {
+			if car.Livery[j]&(0x8000>>i) != 0 {
+				c.HLine(AtOwnX+2*i, AtOwnX+2*i+2, y, livery)
+			}
+		}
+	}
+}
+
 // atariSky is the sky's eight shades, top to horizon, in the machine's
 // colours.
 func atariSky(th *Theme, quant func(uint32) uint32) (out [8]uint32) {
@@ -303,12 +375,14 @@ func init() {
 			sc.RowH = AtRowH
 			lines := AtariField(c, sc)
 			skyline := AtLines - AtRowH*len(lines)
-			draws := sc.Draws(SpriteOpts{Aspect: 109.0 / 64, Things: true, XStep: 2, Keep: 3, KeepT: 2, MaxW: 32,
+			// (the other cars and the signs: as the client will have them, not yet as it has)
+			draws := sc.Draws(SpriteOpts{Aspect: 109.0 / 64, Things: true, XStep: 2, Keep: 3, KeepT: 2, MaxW: 32, NoOwn: true,
 				Only: func(kind uint8) bool { return kind <= 2 || kind == 4 }})
 			lineLimit(draws, AtLines, 4, func(d *Draw) int { return 2 })
 			for _, d := range draws {
 				c.Put(d.Sp, d.X, d.Y)
 			}
+			AtariSprites(c, st)
 			img := c.Image(tint(th, near(gtia)))
 			sky := atariSky(th, near(gtia))
 			for y := AtTop; y < AtLines; y++ {

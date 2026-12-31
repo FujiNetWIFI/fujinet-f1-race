@@ -62,6 +62,7 @@ func field(t *track.Track, p place) []uint8 {
 	sc := look.Build(look.AtariView, st, look.AtLines-1, 0)
 	sc.RowH = look.AtRowH
 	lines := look.AtariField(c, sc)
+	look.AtariSprites(c, st)
 	skyline := look.AtLines - look.AtRowH*len(lines)
 	sky, class := look.AtariColours(look.ThemeOf(t.Theme))
 	out := make([]uint8, look.AtW*(look.AtLines-look.AtTop))

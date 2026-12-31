@@ -17,6 +17,9 @@ void road_reset(void);
 extern uint8_t road_hilly, road_top, road_shift;
 void road_track(void);          /* the circuit's table has been filled */
 uint8_t race_ticks(void);       /* dsp.s */
+/* sprites.s */
+void __fastcall__ own_put(uint8_t pose);
+void __fastcall__ own_colour(uint8_t livery);
 /* dsp.s */
 extern uint8_t dsp_dma, dsp_mode;
 extern uint8_t pm_x[8], pm_col[4], pm_size[4], pm_sizem;
@@ -73,7 +76,8 @@ void race_init(void)
     road_init();
 }
 
-static uint8_t held;
+static uint8_t held, pose;
+uint8_t race_livery;            /* whose car ours is: the seat */
 
 #define PORTA  (*(volatile uint8_t *)0xD300)
 #define TRIG0  (*(volatile uint8_t *)0xD010)
@@ -110,6 +114,10 @@ void race_enter(void)
     memset(HUDROW, 0, 80);
     words(0, 1, "LAP 1/3");
     words(0, 14, track_name);
+    memset((void *)(PMG_ADDR + 0x300), 0, 0x500);   /* missiles, players */
+    own_colour(race_livery);
+    pose = 1;
+    own_put(pose);
     road_reset();
     road_draw();
     dsp_mode = 1;
@@ -118,7 +126,7 @@ void race_enter(void)
 
 void race_frame(void)
 {
-    uint8_t n;
+    uint8_t n, p;
     stick();
     n = race_ticks();
     if (race_hold)
@@ -127,6 +135,11 @@ void race_frame(void)
         car_step();
         in_flags &= DO_GAS | DO_BRAKE;
         --n;
+    }
+    p = car_wheel < -8 ? 0 : car_wheel > 8 ? 2 : 1;     /* the car leans into its turns */
+    if (p != pose) {
+        pose = p;
+        own_put(p);
     }
     road_draw();
     ++race_drawn;
