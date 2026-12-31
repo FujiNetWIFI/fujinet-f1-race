@@ -1,6 +1,6 @@
 // f1d is FujiNet F1 Racer's server.
 //
-//	f1d -stream :9918 [-lobby qa|prod|URL -url tcp://host:9918/ -region us]
+//	f1d -stream :9918 [-web 127.0.0.1:9919 -data DIR -roms DIR] [-lobby qa|prod|URL -url tcp://host:9918/ -region us]
 //
 // A platform's game image for the lobby is the environment's
 // F1_CLIENT_<PLATFORM>=tnfs://host/path (F1_CLIENT_ATARI, ...).
@@ -19,6 +19,7 @@ import (
 	"fujif1/internal/library"
 	"fujif1/internal/lobby"
 	"fujif1/internal/server"
+	"fujif1/internal/web"
 )
 
 func main() {
@@ -26,10 +27,20 @@ func main() {
 	where := flag.String("lobby", "", "the lobby to be listed in: qa, prod or a URL (none if empty)")
 	url := flag.String("url", "tcp://localhost:9918/", "this server as the lobby gives it to clients")
 	region := flag.String("region", "us", "the lobby's region")
+	pages := flag.String("web", "", "where the editor and the viewer are served (nowhere if empty)")
+	data := flag.String("data", "", "the folder published circuits are kept in (not kept if empty)")
+	roms := flag.String("roms", "", "a folder with h19.bin and osi.bin, for the editor's looks that need them")
 	flag.Parse()
-	lib, err := library.New()
+	lib, err := library.Open(*data)
 	if err != nil {
 		log.Fatal(err)
+	}
+	if *pages != "" {
+		at, err := web.Listen(*pages, lib, *roms)
+		if err != nil {
+			log.Fatal(err)
+		}
+		log.Printf("f1d: the editor on http://%s/", at)
 	}
 	s := server.New(lib)
 	stop := make(chan struct{})

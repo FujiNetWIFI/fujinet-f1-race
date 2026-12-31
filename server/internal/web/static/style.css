@@ -1,0 +1,31 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #18181c; color: #dde; font: 15px/1.45 system-ui, sans-serif; }
+header { display: flex; align-items: baseline; gap: 18px; padding: 10px 16px; border-bottom: 1px solid #2c2c34; flex-wrap: wrap; }
+header h1 { font-size: 18px; margin: 0; color: #fff; }
+header a { color: #f0d020; }
+main { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(320px, 1fr); gap: 14px; padding: 14px 16px; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+section { background: #202026; border: 1px solid #2c2c34; border-radius: 6px; padding: 10px; min-width: 0; }
+section h2 { font-size: 14px; margin: 0 0 8px; color: #aab; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+canvas { display: block; width: 100%; background: #000; border-radius: 4px; touch-action: none; }
+#map { aspect-ratio: 1; background: #1f5a2a; cursor: crosshair; }
+#screen { aspect-ratio: 4 / 3; image-rendering: pixelated; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+label { color: #aab; }
+input, select, button { font: inherit; color: #eef; background: #2c2c36; border: 1px solid #44444f; border-radius: 4px; padding: 4px 8px; }
+input[type=number] { width: 5.5em; }
+input[type=text] { width: 12em; }
+button { cursor: pointer; }
+button:hover { background: #3a3a48; }
+button.on { background: #f0d020; color: #000; border-color: #f0d020; }
+button.go { background: #2868e8; border-color: #2868e8; }
+#status { color: #aab; min-height: 1.4em; }
+#status.bad { color: #ff7070; }
+#note { color: #99a; font-size: 13px; min-height: 3.6em; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+td, th { padding: 3px 4px; text-align: left; }
+th { color: #889; font-weight: 500; }
+td input, td select { width: 100%; padding: 2px 4px; }
+kbd { background: #2c2c36; border: 1px solid #44444f; border-radius: 3px; padding: 0 5px; font: 13px ui-monospace, monospace; }
+#told { color: #f0d020; word-break: break-all; }

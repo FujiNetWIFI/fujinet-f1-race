@@ -12,3 +12,6 @@ server/refview
 # the clips: tools/look.sh makes them again
 docs/look/*.mp4
 docs/look/clip-*/
+# the renderer built for the browser: `make web` makes them again
+server/internal/web/static/f1.wasm
+server/internal/web/static/wasm_exec.js

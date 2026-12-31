@@ -91,6 +91,7 @@ type SpriteOpts struct {
 	KeepMe int                   // and the player's own car (0: as Keep)
 	NoOwn  bool                  // the player's own car is not in the list
 	Only   func(kind uint8) bool // which kinds of thing (nil: all)
+	MaxW   int                   // a thing wider than this is not drawn (0: any)
 }
 
 // carSprite is a car's picture sx pixels a metre.
@@ -179,6 +180,9 @@ func (sc *Scene) Draws(o SpriteOpts) []Draw {
 				continue
 			}
 			sp = sp.Stretch(max(1, o.XStep), 1)
+			if o.MaxW > 0 && sp.W > o.MaxW {
+				continue
+			}
 			place(sp, spot, Draw{Kind: DThing, Car: -1, Thing: th.Kind})
 		}
 	}

@@ -30,14 +30,16 @@ func init() {
 		Name: "atari", Title: "Atari 400/800/XL/XE and Atari 5200", W: 320, H: 192, Aspect: 109.0 / 128, FPS: 60,
 		Note: "ANTIC mode E, a display list entry a line: each line of road is a ready-made row, picked and slid sideways for the bend. " +
 			"Four colours a line (ground, road, kerb, white), the ground's and the road's changed by interrupts three lines apart or more. " +
-			"Cars are players and missiles in three colours: the player's own, one more beside it, two on the lines above; a third on a line flickers.",
+			"Cars and signs are players and missiles, a car in three colours: the player's own, one more beside it, two on the lines above; a third on a line flickers. " +
+			"A player is 32 clocks wide at most, so there is no gantry and no grandstand: the lamps are in the words.",
 		Draw: func(st *State) *image.RGBA {
 			th := ThemeOf(st.Track.Theme)
 			c := NewCanvas(160, 192)
 			sc := Build(av, st, 191, 0)
 			sc.Backdrop(c, BackOpts{Top: 16, Bands: 4, Hills: 15, Layers: 2, Clouds: true, Flat: 80, Step: 1})
 			sc.Road(c, RoadOpts{Bands: 2, Road2: true, Kerb: 0.11, Dash: 0.04, Hold: 3, Chequer: true})
-			draws := sc.Draws(SpriteOpts{Aspect: 109.0 / 64, Things: true, XStep: 2, Keep: 3, KeepT: 2})
+			draws := sc.Draws(SpriteOpts{Aspect: 109.0 / 64, Things: true, XStep: 2, Keep: 3, KeepT: 2, MaxW: 32,
+				Only: func(kind uint8) bool { return kind <= 2 || kind == 4 }})
 			lineLimit(draws, 192, 4, func(d *Draw) int { return 2 })
 			for _, d := range draws {
 				c.Put(d.Sp, d.X, d.Y)

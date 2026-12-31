@@ -202,9 +202,10 @@ func (c *conn) frame(typ byte, p []byte) bool {
 			first = max(1, int(p[0])|int(p[1])<<8)
 		}
 		c.locked(func() {
-			total := c.s.Lib.Count()
-			b := []byte{byte(total), byte(total >> 8), byte(first), byte(first >> 8), 0}
-			for n := first; n <= total && b[4] < 6; n++ {
+			nums := c.s.Lib.Nums()
+			b := []byte{byte(len(nums)), byte(len(nums) >> 8), byte(first), byte(first >> 8), 0}
+			for at := first - 1; at < len(nums) && b[4] < 6; at++ {
+				n := nums[at]
 				t := c.s.Lib.Get(n).Track
 				name := []byte("            ")
 				copy(name, t.Name)

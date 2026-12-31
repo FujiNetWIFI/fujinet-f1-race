@@ -138,8 +138,18 @@ func dotsOf(c *Canvas) []uint8 {
 }
 
 func init() {
-	// The Heathkit H89: the H19's characters.
-	if data := rom("H19_FONT", ".local/share/fujinet-go-h89/roms/2716_444-29_h19font.u420"); len(data) >= 128*16 {
+	AddH19(rom("H19_FONT", ".local/share/fujinet-go-h89/roms/2716_444-29_h19font.u420"))
+	AddOSI(rom("OSI_CHARROM", "Workspace/fujinet-go-osi-desktop/tools/roms/chgsup2.u41", ".local/share/fujinet-go-osi/roms/chgsup2.u41"))
+}
+
+// AddH19 makes the Heathkit H89's preset from the H19's character ROM
+// (2716, part 444-29: 128 characters of 16 bytes). It reports whether
+// those bytes would do.
+func AddH19(data []byte) bool {
+	if len(data) < 128*16 {
+		return false
+	}
+	{
 		cs := &charset{w: 8, h: 10}
 		for code := 0; code < 128; code++ {
 			copy(cs.letter[code][:10], data[code*16:code*16+10])
@@ -180,8 +190,16 @@ func init() {
 		})
 	}
 
-	// The Challenger 1P, both its screens.
-	if data := rom("OSI_CHARROM", "Workspace/fujinet-go-osi-desktop/tools/roms/chgsup2.u41", ".local/share/fujinet-go-osi/roms/chgsup2.u41"); len(data) >= 2048 {
+	return true
+}
+
+// AddOSI makes the Challenger 1P's two presets from its character ROM
+// (256 characters of 8 bytes). It reports whether those bytes would do.
+func AddOSI(data []byte) bool {
+	if len(data) < 2048 {
+		return false
+	}
+	{
 		cs := &charset{w: 8, h: 8}
 		for code := 0; code < 256; code++ {
 			copy(cs.letter[code][:8], data[code*8:code*8+8])
@@ -221,4 +239,5 @@ func init() {
 		osi("osi48", "Ohio Scientific Challenger 1P: 48 by 12", "The same on the wide screen, where a character is a third as wide as it is tall: finer across, coarser down.",
 			48, 12, 1, 4, 1.0/3)
 	}
+	return true
 }

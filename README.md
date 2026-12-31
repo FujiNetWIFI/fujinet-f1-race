@@ -14,6 +14,12 @@ each client where the other cars are.
   renderer. It draws a race the way each machine's client would, within that
   machine's means, and is what the clients are held to. `docs/look/index.html`
   is every machine's sheet.
+- **Circuit editor and viewer** (`server/internal/web`): pages `f1d` serves.
+  Draw a closed line of points on a map, put signs and trees beside the
+  road, and drive it at once as any machine would show it: the pages run
+  the reference renderer, the track compiler and the car model themselves,
+  built for the browser. A published circuit gets a number a room's host
+  can pick, and an address that lets its author change it.
 - **Clients** (`src/`): to come, the Atari first. The machines: Atari
   400/800/XL/XE, 5200, 2600 and 7800; Apple II (hi-res, double hi-res) and
   IIgs; Coleco Adam, ColecoVision and MSX; Color Computer 1, 2 and 3; IBM PC
@@ -42,7 +48,14 @@ is slow; a sign or a tree wrecks the car for two and a half seconds.
     make test       the server's tests
     make f1d        build/f1d, the server
     make look       docs/look: every machine's sheet, clip and the index page
+    make editor-test  the editor and the viewer in a headless Firefox
     make run        the server on 127.0.0.1:9918 with three bot players racing
+
+`build/f1d -stream :9918 -web 127.0.0.1:9919 -data DIR` serves the editor too
+(behind a proxy, under any path: its addresses are relative), and keeps
+published circuits in DIR. `-roms DIR` is a folder with `h19.bin` and
+`osi.bin`, the two character ROMs, for the looks that need them; they are
+not in this repository.
 
 `build/f1bot -addr HOST:9918 -room dev1 -n 4 -laps 2` seats four players
 that are not people and races them: for trying a server, and for loading

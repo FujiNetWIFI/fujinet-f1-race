@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FujiNet F1 Racer: circuit editor</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><h1>FujiNet F1 Racer: circuit editor</h1><a href="view.html">The circuits</a>
+ <span>Drag a point; click the road for a new one; <kbd>Del</kbd> takes the picked one away. Drag the ground to move the map, the wheel to zoom.</span></header>
+<main>
+<section><h2>The map</h2>
+ <div class="row">
+  <label>Name <input id="name" type="text" maxlength="12"></label>
+  <label>Sky <select id="theme"><option>day</option><option>dusk</option><option>desert</option></select></label>
+  <button id="fit">Fit</button>
+  <label>Picked point's height <input id="height" type="number" step="1" min="-60" max="120"> m</label>
+ </div>
+ <canvas id="map"></canvas>
+ <p id="status"></p>
+ <div class="row">Put beside the road:
+  <button data-kind="sign">Sign</button><button data-kind="tree">Tree</button><button data-kind="post">Post</button><button data-kind="stand">Grandstand</button>
+  <span id="hint"></span></div>
+ <table id="items"><thead><tr><th>Thing</th><th>At (m)</th><th>Side</th><th>Words</th><th>How many</th><th>Every (m)</th><th></th></tr></thead><tbody></tbody></table>
+</section>
+<section><h2>Drive it</h2>
+ <div class="row"><select id="machine"></select>
+  <button id="auto" class="on">Autopilot</button><button id="here">Start at the picked point</button></div>
+ <canvas id="screen"></canvas>
+ <p id="note"></p>
+ <p>To drive it yourself, turn the autopilot off and click the picture: <kbd>&larr;</kbd> <kbd>&rarr;</kbd> steer, <kbd>Space</kbd> brakes,
+  <kbd>&uarr;</kbd> a lower gear, <kbd>&darr;</kbd> a higher one. The throttle is on unless you brake.</p>
+ <h2>The library</h2>
+ <div class="row"><select id="tracks"></select><button id="open">Open a copy</button><button id="new">New</button></div>
+ <div class="row"><button id="publish" class="go">Publish</button><span id="told"></span></div>
+</section>
+</main>
+<script src="wasm_exec.js"></script><script src="f1.js"></script><script src="editor.js"></script>
+</body></html>

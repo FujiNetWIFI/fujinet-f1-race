@@ -139,15 +139,19 @@ func (g *Game) Action(seat, act, a, b int) int {
 	}
 	switch act {
 	case proto.ActSet:
-		limits := [proto.NSettings][2]int{proto.SetTrack: {1, g.lib.Count()}, proto.SetLaps: {1, 20}, proto.SetBots: {0, 7},
+		limits := [proto.NSettings][2]int{proto.SetTrack: {1, 65535}, proto.SetLaps: {1, 20}, proto.SetBots: {0, 7},
 			proto.SetSkill: {0, bot.Skills - 1}, proto.SetQualify: {0, 1}}
 		if a < 0 || a >= proto.NSettings || b < limits[a][0] || b > limits[a][1] {
 			return proto.ErrBadArg
 		}
-		g.Set[a] = b
 		if a == proto.SetTrack {
-			g.Entry = g.lib.Get(b)
+			e := g.lib.Get(b)
+			if e == nil {
+				return proto.ErrNoTrack
+			}
+			g.Entry = e
 		}
+		g.Set[a] = b
 		g.changed()
 	case proto.ActStart:
 		g.start()
@@ -157,8 +161,13 @@ func (g *Game) Action(seat, act, a, b int) int {
 	return 0
 }
 
-// start fills the free seats with bots and begins qualifying, or the race.
+// start fills the free seats with bots and begins qualifying, or the race,
+// on the circuit as the library now has it.
 func (g *Game) start() {
+	if e := g.lib.Get(g.Set[proto.SetTrack]); e != nil && e != g.Entry {
+		g.Entry = e
+		g.changed()
+	}
 	bots := 0
 	for n := range g.Seats {
 		s := &g.Seats[n]

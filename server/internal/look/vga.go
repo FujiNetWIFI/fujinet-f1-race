@@ -56,6 +56,20 @@ func hudWide(c *Canvas, st *State, f *Font, y int, shadow bool, pitch int) {
 	put(1, 1, fmt.Sprintf("%3d KM/H", st.Speed), CHudFg)
 	gear := fmt.Sprintf("GEAR %d", st.Gear)
 	put(1, cols-1-len(gear), gear, CHudFg)
+	// the lamps, while they count: five under the clock, red and then green
+	if st.Lit > 0 {
+		x := (c.W - 5*8) / 2
+		for n := 0; n < 5; n++ {
+			cl := CHudDim
+			if st.Lit == 6 {
+				cl = CGrassA
+			} else if n < st.Lit {
+				cl = CLight
+			}
+			c.Rect(x+n*8, y+pitch, x+n*8+6, y+pitch+f.H-1, cl)
+		}
+		return
+	}
 	// the revs: a bar of twelve under the clock
 	x := (c.W - 12*4) / 2
 	for n := 0; n < 12; n++ {

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FujiNet F1 Racer: the circuits</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><h1>FujiNet F1 Racer: the circuits</h1><a href="./">The editor</a></header>
+<main>
+<section><h2>The circuit</h2>
+ <div class="row"><select id="tracks"></select><span id="status"></span></div>
+ <canvas id="map"></canvas>
+</section>
+<section><h2>A lap, as a machine shows it</h2>
+ <div class="row"><select id="machine"></select><button id="pause">Pause</button></div>
+ <canvas id="screen"></canvas>
+ <p id="note"></p>
+</section>
+</main>
+<script src="wasm_exec.js"></script><script src="f1.js"></script>
+<script>
+'use strict';
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  await F1.ready;
+  const screen = new F1.Screen($('screen'));
+  const map = new F1.MapView($('map'));
+  let done = null;
+  F1.pickMachine($('machine'), $('note'), screen);
+  screen.onstate = (st) => map.draw(done, { car: st.slice });
+  $('pause').onclick = () => { screen.paused = !screen.paused; $('pause').textContent = screen.paused ? 'Go on' : 'Pause'; };
+  const list = await (await fetch('api/tracks')).json();
+  for (const t of list) $('tracks').add(new Option(`${t.num}  ${t.name}  (${t.metres} m)`, t.num));
+  const show = async () => {
+    const src = await (await fetch('api/tracks/' + $('tracks').value)).json();
+    done = F1.compile(src);
+    map.fit(src.points);
+    $('status').textContent = `${done.metres} m, ${done.runs.length} runs of road`;
+    screen.load(src);
+    screen.place(0);
+    map.draw(done, { car: 0 });
+  };
+  $('tracks').onchange = show;
+  const want = new URLSearchParams(location.search).get('num');
+  if (want && list.some((t) => String(t.num) === want)) $('tracks').value = want;
+  await show();
+  window.f1ready = true;
+})();
+</script>
+</body></html>
