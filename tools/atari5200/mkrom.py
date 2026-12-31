@@ -54,6 +54,7 @@ JMPS = {0x4C, 0x20, 0x6C}
 CORE_SEGS = ("STARTUP", "LOWCODE", "ONCE", "CODE", "HICODE")
 OWN_SEGS = {"SCODE": 3, "SYNC": 3, "WCODE": 2, "XCODE": 1, "LCODE": 0}
 HOT_MODS = ("nsbox.s.o",)
+DATA_MODS = ("far.s.o",)        # the wrappers: a JSR and three bytes each (mkfar.py)
 SW_MODS = ()                    # (bank.s switches from RAM)
 
 
@@ -95,6 +96,9 @@ def check(img, bank, segname, s, e, pieces, bad):
     code = img[base:base + e + 1 - s]
     pc = 0
     while pc < len(code):
+        if modname(module_at(s + pc)) in DATA_MODS:     # (not code all through: by eye)
+            pc += 1
+            continue
         op = code[pc]
         n = LEN[op]
         if pc + n > len(code):

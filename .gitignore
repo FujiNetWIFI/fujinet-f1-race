@@ -19,3 +19,6 @@ tools/atarisim/asim
 _cache/
 tools/atarisim/asim-hw
 server/atarigen
+tools/atarisim/gorun
+tools/atarisim/gorun52
+tools/atarisim/*.o

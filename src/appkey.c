@@ -47,6 +47,12 @@ static uint8_t ak_open(uint8_t key, uint8_t mode)
     id[5] = 0;
     return sio(0xDC, 0x80, id, 6, 0);
 }
+#elif defined(__ATARI5200__)
+/* The 5200 asks its cartridge (src/atari5200/nsbox.c). */
+#define BOX_APPKEYS
+uint8_t __fastcall__ box_key_open(uint8_t key, uint8_t mode);
+uint8_t __fastcall__ box_key_read(uint8_t *buf);
+uint8_t __fastcall__ box_key_write(const uint8_t *buf, uint8_t n);
 #else
 #include "fujinet-fuji.h"
 #endif
@@ -90,6 +96,10 @@ static uint8_t ak_read(uint8_t key)
     ok = ak_open(key, 0) && sio(0xDD, 0x40, akbuf, 66, 0);
     count = akbuf[0] | (uint16_t)akbuf[1] << 8;
     memmove(akbuf, akbuf + 2, 64);
+#elif defined(BOX_APPKEYS)
+    ok = box_key_open(key, 0);
+    if (ok)
+        count = box_key_read(akbuf);
 #else
     fuji_set_appkey_details(AK_CREATOR, AK_APP, DEFAULT);
     ok = fuji_read_appkey(key, &count, akbuf);
@@ -115,6 +125,9 @@ static void ak_write(uint8_t key, uint8_t n)
 #ifdef OWN_APPKEYS
     if (ak_open(key, 1))
         sio(0xDE, 0x80, akbuf, 64, n);
+#elif defined(BOX_APPKEYS)
+    if (box_key_open(key, 1))
+        box_key_write(akbuf, n);
 #else
     fuji_set_appkey_details(AK_CREATOR, AK_APP, DEFAULT);
     fuji_write_appkey(key, n, akbuf);

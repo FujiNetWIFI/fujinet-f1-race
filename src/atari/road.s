@@ -69,6 +69,11 @@
 
 OWN_UNITS = 160         ; our car is this far in front of the eye, 256ths of a slice
 S_BK    = 2             ; where a stub's inks are, in the order they are stored: the ground
+.ifdef __ATARI5200__    ; (...and in the sky's stubs, the first nine: on the 5200 they load the
+S_BKF   = 5             ; first ink after the WSYNC: stubf)
+.else
+S_BKF   = S_BK
+.endif
 S_P0    = 10            ; (COLBK), the road (COLPF0), the kerb (COLPF1), and last the paint
 S_P1    = 15            ; (COLPF2), which is in the middle of the road: the fourth store
 S_P2    = 20            ; lands some thirty pixels into the line
@@ -216,6 +221,31 @@ stub:   pha
         sta     COLPF2
         jmp     vnext
         .assert * - stub = STUB, error, "the stub is not STUB bytes"
+.ifdef __ATARI5200__
+; The 5200's BIOS is five cycles longer than the OS in getting to a stub,
+; and on a line of the far hills, which ANTIC has most of, the WSYNC store
+; was three cycles from being a line late. So the sky's stubs (the words',
+; the seven shades', the road's top stretch's: two of them are on those
+; lines) load their first ink after the WSYNC there. Their inks go in two
+; cycles later: the sky's shade is still in before the line is, the hills'
+; two do not change, and the top stretch's kerb is at the screen's left edge
+; only with the road's far end there.
+stubf9: .repeat 9
+        pha
+        sta     WSYNC
+        lda     #0
+        sta     COLBK
+        lda     #0
+        sta     COLPF0
+        lda     #0
+        sta     COLPF1
+        lda     #0
+        sta     COLPF2
+        jmp     vnext
+        .endrepeat
+        .assert * - stubf9 = 9 * STUB, error, "the sky's stubs are not nine of STUB bytes"
+        .assert 9 * STUB < 256, error, "the sky's stubs are copied with one index"
+.endif
 
         SEG_ROWS
 
@@ -261,6 +291,14 @@ _road_init:
         jsr     stnext
         dex
         bne     @st
+.ifdef __ATARI5200__
+        ldx     #9 * STUB - 1   ; the sky's nine: their own form
+@sf:    lda     stubf9,x
+        sta     STUBS,x
+        dex
+        cpx     #$FF
+        bne     @sf
+.endif
         lda     #<vwrap         ; the last stub winds the chain back,
         sta     STUBS + (NSTUBS - 1) * STUB + S_TAIL
         lda     #>vwrap
@@ -346,7 +384,7 @@ _road_theme:
 @st:    ldy     #S_P2
         lda     theme+T_CLOUD
         sta     (stp),y
-        ldy     #S_BK
+        ldy     #S_BKF
         lda     theme,x
         sta     (stp),y
         ldy     #S_P1
@@ -680,7 +718,7 @@ road_rows:
         lda     zc_p2,x
         sta     TOPSTUB + S_P2
         lda     zc_bk,x
-        sta     TOPSTUB + S_BK
+        sta     TOPSTUB + S_BKF
         lda     zc_p1,x
         sta     TOPSTUB + S_P1
         lda     zc_p0,x

@@ -21,17 +21,18 @@ CFLAGS := -t atari5200 -Os -Cl -O --cpu 6502 \
 AFLAGS := -t atari5200 --asm-include-dir src/atari --asm-include-dir $(GEN) --bin-include-dir $(GEN)
 
 # the core: every bank's
-CORE_C := src/atari/plat.c src/atari/scr.c src/atari5200/input.c
+CORE_C := src/atari/plat.c src/atari5200/input.c
 CORE_S := src/atari5200/crt0.s src/atari5200/bank.s src/atari/dsp.s src/atari/text.s src/atari/snd.s \
 	$(GEN)/tables.s
 # bank 3 (S): the strips, a frame's work, the players
 S_S := src/atari/run.s src/atari/car.s src/atari/others.s src/atari/sprites.s $(GEN)/spr.s
+S_C := src/atari/rigauto.c
 # bank 2 (W): the rows
 W_S := src/atari/road.s
 # bank 1 (X): the strips again, the race's C
 X_C := src/atari/race.c
 # bank 0 (L): the lobby's and the rooms' screens
-L_C :=
+L_C := src/atari/scr.c
 # (its segments are its own)
 B_S := src/atari5200/blobs.s
 
@@ -44,10 +45,10 @@ ifeq ($(TEST),1)
   R := $(R)-test
   FARFLAGS := --no-net
 else
-  CORE_C += src/main.c src/net.c src/atari5200/nsbox.c
+  CORE_C += src/main.c src/net.c
   CORE_S += src/atari5200/nsbox.s
   X_C += src/drive.c
-  L_C += src/ui.c src/menus.c src/appkey.c src/room.c
+  L_C += src/ui.c src/menus.c src/appkey.c src/room.c src/atari5200/nsbox.c
 endif
 CFLAGS += $(XFLAGS)
 AFLAGS += $(patsubst -D%,--asm-define %,$(filter -D%,$(XFLAGS)))
@@ -57,7 +58,7 @@ L_DEFS := $(shell python3 tools/atari5200/mkfar.py $(FAR) --defs 0 $(FARFLAGS))
 
 HDR := $(wildcard src/*.h src/platform-specific/*.h src/atari/*.h src/atari/*.inc $(GEN)/*.inc) gen/server.h
 CORE_O := $(patsubst %,$(B)/%.o,$(CORE_C) $(CORE_S)) $(B)/far.s.o
-S_O := $(patsubst %,$(B)/%.o,$(S_S))
+S_O := $(patsubst %,$(B)/%.o,$(S_S) $(S_C))
 W_O := $(patsubst %,$(B)/%.o,$(W_S))
 X_O := $(patsubst %,$(B)/%.o,$(X_C))
 L_O := $(patsubst %,$(B)/%.o,$(L_C))
@@ -79,6 +80,9 @@ $(B)/%.s.o: %.s $(HDR) $(wildcard $(GEN)/*.bin) $(B)/flags.stamp
 	@mkdir -p $(dir $@)
 	cl65 $(AFLAGS) -c -o $@ $<
 # a bank's own C: its segments, and its far functions named ovl_*
+$(patsubst %,$(B)/%.o,$(S_C)): $(B)/%.c.o: %.c $(HDR) $(B)/flags.stamp $(FAR)
+	@mkdir -p $(dir $@)
+	cl65 $(CFLAGS) --code-name SCODE --rodata-name SRODATA -c -o $@ $<
 $(X_O): $(B)/%.c.o: %.c $(HDR) $(B)/flags.stamp $(FAR)
 	@mkdir -p $(dir $@)
 	cl65 $(CFLAGS) --code-name XCODE --rodata-name XRODATA $(X_DEFS) -c -o $@ $<

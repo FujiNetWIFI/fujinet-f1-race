@@ -63,6 +63,7 @@ _car_slice _car_frac _car_speed _car_lat _car_wheel _car_gear _car_wreck _in_ste
 _o_n _o_seat _o_flags _o_slice_lo _o_slice_hi _o_frac_lo _o_frac_hi _o_speed_lo _o_speed_hi _o_lat _o_wheel
 _things _thing_n _track_theme _track_name _race_livery _race_auto _lamp_on _lamp_col
 _car_laps _car_lap _car_best _car_last _car_seat ROWENT
+_my_name _srv_host _srv_port _srv_table
 """.split())
 
 # road.s is the rows' (W) but for road_pre and road_sync, which run with

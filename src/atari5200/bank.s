@@ -24,7 +24,7 @@
 ;
 ; Interrupts never switch banks: all they run is the core's.
 ;
-        .export far_go, far_fast, far_bank
+        .export far_go, far_fast, far_call, far_bank
         .exportzp far_a
         .import _dsp_mode
 
@@ -33,6 +33,7 @@ VCOUNT  = $D40B
         .segment "ZEROPAGE"
 far_a:  .res 1          ; a far call's fastcall argument, then its result
 far_x:  .res 1
+far_p:  .res 2          ; a wrapper's three bytes
 
         .data
 far_bank: .byte 3       ; the bank that is in (the console starts in 3)
@@ -40,6 +41,39 @@ far_sw: lda     $BFD0,y
         rts
 
         .code
+; A wrapper (far.s) calls this, with after the call the bank and the
+; function's address less one: the function is called with its bank in and
+; A and X as they came, and the caller's bank is in again when it is back,
+; with A and X as it left them.
+far_call:
+        sta     far_a
+        pla                     ; where the wrapper's three bytes are (less one)
+        sta     far_p
+        pla
+        sta     far_p+1
+        lda     far_bank        ; the bank to come back to
+        pha
+        lda     #>(@back - 1)   ; the function comes back here
+        pha
+        lda     #<(@back - 1)
+        pha
+        ldy     #3              ; ...and is gone to by an RTS
+        lda     (far_p),y
+        pha
+        dey
+        lda     (far_p),y
+        pha
+        dey
+        lda     (far_p),y
+        jsr     far_go
+        lda     far_a
+        rts
+@back:  sta     far_a
+        pla
+        jsr     far_go
+        lda     far_a
+        rts                     ; (to the wrapper's caller)
+
 ; bank A in, and noted (X kept)
 far_go: cmp     far_bank
         beq     same            ; (it is in already)

@@ -37,5 +37,24 @@
 1 drive_enter net
 1 drive_event net
 1 drive_leave net
-# bank 0 (L): the lobby's and the rooms' screens, the appkeys
+# bank 0 (L): the lobby's and the rooms' screens, the appkeys, the socket
 0 back_copy
+0 scr_init
+0 tick net
+0 message net
+0 title net
+0 name_entry net
+0 room_list net
+0 ask_play net
+0 wait_enter net
+0 wait_room net
+0 wait_frame net
+0 board_enter net
+0 board_table net
+0 board_frame net
+0 appkey_load net
+0 appkey_save_name net
+0 appkey_save_room net
+0 appkey_clear_room net
+0 nst_open net
+0 nst_close net

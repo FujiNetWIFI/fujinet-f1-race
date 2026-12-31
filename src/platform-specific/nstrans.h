@@ -5,8 +5,8 @@
 
 #include <stdint.h>
 
-#ifdef __ATARI__
-#define nst_buf   ns_fbuf     /* nstream.s */
+#if defined(__ATARI__) || defined(__ATARI5200__)
+#define nst_buf   ns_fbuf     /* nstream.s; the 5200's nsbox.s */
 #define nst_taken ns_taken
 #define nst_tbuf  ns_tbuf
 #define NST_SEND              /* the link frames what we send itself */
