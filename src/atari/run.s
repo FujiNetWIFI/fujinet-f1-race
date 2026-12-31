@@ -14,17 +14,17 @@
 ; server; what has come from it; then the stick and the cars' steps for the
 ; next frame, and the next frame's eye and sky, which wait for the beam.
 ;
-        .export _race_run, _run_init
+        .export _race_run, _run_init, _run_pose
         .export _race_ctl, _race_steps, _race_touched, _race_hold, _race_drawn, _race_mine
-        .export _green, _clk_min, _clk_sec, _clk_60, _clk_on, _car_steps, _run_len, _run_heard, _run_every
-        .import _car_step, _others_step, _race_ticks, _road_sync, road_pre, road_rows, _own_put
+        .export _green, _clk_min, _clk_sec, _clk_60, _clk_on, _car_steps, _run_len, _run_heard, _run_every, _run_at
+        .import _car_step, _others_step, _race_ticks, _road_sync, road_pre, road_rows, _own_put, spr_think, spr_apply
         .import _o_n, _o_seat, _o_flags, _o_slice_lo, _o_slice_hi, _o_frac_lo, _o_frac_hi
         .import _o_speed_lo, _o_speed_hi, _o_lat, _o_wheel
         .importzp _car_slice, _car_frac, _car_speed, _car_lat, _car_wheel, _car_gear, _car_wreck
         .importzp _in_steer, _in_flags
         .importzp ptr1, tmp1, tmp2, tmp3
 .ifndef TEST_NO_NET
-        .import _ns_frame, _ns_send, _ns_fbuf, _ns_tbuf, _ns_taken
+        .import _ns_frame, _ns_send, _ns_fbuf, _ns_tbuf, _ns_taken, _ns_budget
         .import _snap, _net_bad, _net_credited
 .endif
 .ifdef RIG_AUTO
@@ -50,6 +50,7 @@ DO_UP     = 4
 DO_DOWN   = 8
 STEER_MAX = 32
 SAY_EVERY = 6           ; steps between our words to the server
+LINK_BYTES = 14         ; bytes from the server taken apart a frame (a moment is 46: it is spread)
 MAX_CARS  = 4
 G_PHASE   = 2           ; a moment's bytes (proto.h)
 G_GREEN   = 3
@@ -80,6 +81,7 @@ _car_steps:    .res 2   ; our car's steps, in all
 _run_len:      .res 1   ; RUN_FRAME: the frame's length
 _run_heard:    .res 1   ; a frame has come since C last asked
 _run_every:    .res 1   ; RUN_TICK comes when the count of frames has none of these bits (63: every 64th)
+_run_at:       .res 4   ; (the rigs': VCOUNT when the players were done, the words, the steps, and the beam was waited for)
 pend:   .res 1          ; what the frame just made has for C
 tickn:  .res 1
 left:   .res 1
@@ -93,6 +95,7 @@ at:     .res 2          ; the slice our car was last seen on
 seen:   .res 3          ; the last moment's phase and lamps, place, laps
 count:  .res 1
 busy:   .res 1          ; this frame has taken a moment apart: what we would send can wait a frame
+took:   .res 1          ; bytes from the server taken apart this frame
 
 ; two digits of 0 to 59, and the hundredths that a sixtieth is: tables,
 ; made at start-up
@@ -160,6 +163,12 @@ _run_init:
         sta     _run_every
         rts
 
+; void run_pose(void): the car has been drawn straight (race.c: the race's screen is put up)
+_run_pose:
+        lda     #1
+        sta     pose
+        rts
+
 ; uint8_t race_run(void): frames, until there is something for C (RUN_*)
 _race_run:
         lda     pend
@@ -171,7 +180,24 @@ _race_run:
 ; ---- what has come from the server -----------------------------------------
 link:
 .ifndef TEST_NO_NET
+        lda     #LINK_BYTES
+        sec
+        sbc     took
+        bcc     quiet
+        beq     quiet
+        sta     _ns_budget
+        lda     _ns_taken
+        pha
         jsr     _ns_frame
+        tay
+        pla                     ; (count what this call took against the frame's ration)
+        eor     #$FF
+        sec
+        adc     _ns_taken
+        clc
+        adc     took
+        sta     took
+        tya
         cmp     #0
         beq     quiet
         cmp     #255
@@ -286,14 +312,25 @@ drive:  jsr     stick
         lda     _o_wheel
         sta     _car_wheel
 @own:   jsr     upkeep
+        lda     VCOUNT
+        sta     _run_at+2
         jsr     road_pre
+.ifndef NO_THINK
+        jsr     spr_think
+.endif
+        lda     VCOUNT
+        sta     _run_at+3
         jsr     _road_sync
         jsr     road_rows
         inc     _race_drawn
         bne     @d
         inc     _race_drawn+1
 @d:     jsr     players
+        lda     VCOUNT
+        sta     _run_at
         jsr     words
+        lda     VCOUNT
+        sta     _run_at+1
 .ifndef TEST_NO_NET
         lda     busy            ; (a moment came this frame: our word can wait one)
         bne     @said
@@ -302,6 +339,7 @@ drive:  jsr     stick
         jsr     say
 @said:  lda     #0
         sta     busy
+        sta     took
 .endif
         jmp     _race_run
 
@@ -454,7 +492,8 @@ upkeep: lda     _race_steps
         .assert <TRACK = 0, error, "the circuit's table must begin a page"
 
 ; ---- the players ------------------------------------------------------------
-; Our car leans into its turns.
+; Our car leans into its turns; then the other cars and the things beside
+; the road (sprites.s).
 players:
         ldx     #1
         lda     _car_wheel
@@ -470,8 +509,12 @@ players:
         beq     @x
         stx     pose
         txa
-        jmp     _own_put
+        jsr     _own_put
+.ifdef NO_APPLY
 @x:     rts
+.else
+@x:     jmp     spr_apply
+.endif
 
 ; ---- the words over the picture ---------------------------------------------
 ; The clock, every frame it runs; the speed, every eighth; the gear, when

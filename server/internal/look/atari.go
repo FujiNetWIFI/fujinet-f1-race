@@ -124,11 +124,20 @@ func AtariLines(sc *Scene) []AtLine {
 	// zones run together), no more often than there are stubs for, and
 	// never so as to leave fewer than AtApart rows over the last change.
 	// A stretch has the zone of its bottom row; the interrupt that sets
-	// it is on the row over its top one.
+	// it is on the row over its top one. Row AtFarRow always begins a
+	// stretch, whatever its zone: its interrupt hands the players back to
+	// the player's own car (atarispr.go). So the row under it never does,
+	// and the rows under that leave it a stub.
 	n := len(lines)
 	last, changes, under := n-1, 0, -1 // the bottom row of the stretch being walked; the stretch under it
 	for i := n - 2; i >= 0; i-- {      // (lines is top first: n-1 is the bottom row)
-		if lines[i].Zone != lines[last].Zone && last-i >= AtApart && changes < AtStubs-1 {
+		row := lines[i].Row
+		most := AtStubs - 1
+		if row < AtFarRow {
+			most--
+		}
+		begins := lines[i].Zone != lines[last].Zone && row != AtFarRow-1 && last-i >= AtApart && changes < most
+		if begins || row == AtFarRow {
 			lines[i].DLI = true // (the row over a stretch interrupts for it)
 			under, last = last, i
 			changes++

@@ -16,6 +16,9 @@ void road_draw(void);
 void __fastcall__ road_theme(uint8_t n);
 void road_reset(void);
 void run_init(void);            /* run.s */
+void run_pose(void);
+void spr_init(void);            /* sprites.s */
+void spr_reset(void);
 extern uint8_t road_shift;
 uint8_t race_ticks(void);       /* dsp.s */
 /* sprites.s */
@@ -105,6 +108,7 @@ void __fastcall__ track_feed(const uint8_t *p, uint8_t n)
             grp[gn++] = c;
             if (gn == 4) {
                 gn = 0;
+                grp[3] = grp[3] == 255 ? 0 : grp[3] % 3;       /* (a sign's face: one of three, by its words) */
                 memcpy(things[thing_n++], grp, 4);
                 if (!--nthings)
                     stage = 3;
@@ -132,9 +136,12 @@ uint8_t track_end(void)
 void race_init(void)
 {
     /* the race's letters: the OS's, which will be out with its ROM */
-    memcpy((void *)FONT_ADDR, (void *)((uint16_t)CHBAS << 8), 0x400);
+    memcpy((void *)FONT_ADDR, (void *)((uint16_t)CHBAS << 8), 0x200);    /* (its first sixty-four) */
     road_init();
     run_init();
+    os_off();                   /* (the rows' distances are under the ROM) */
+    spr_init();
+    os_on();
 }
 
 uint8_t race_livery;            /* whose car ours is: the seat */
@@ -176,7 +183,7 @@ static void words(uint8_t row, uint8_t col, const char *s)
  *    245 KM/H        *****          GEAR 1
  */
 #define DIGIT 0x10              /* '0' on the screen */
-#define LAMP_ON  0x54           /* a ball */
+#define LAMP_ON  0x0A           /* a star */
 #define LAMP_OFF 0x0E           /* a dot */
 
 void hud_enter(void)
@@ -256,8 +263,12 @@ void race_enter(void)
     dsp_vwait();
     memset((void *)(PMG_ADDR + 0x300), 0, 0x500);   /* missiles, players */
     os_off();                   /* (the car's picture and the road's tables are under the ROM) */
+    memset(pm_x, 0, 8);
+    pm_sizem = 0;
+    spr_reset();
     own_colour(race_livery);
     own_put(1);
+    run_pose();
     road_reset();
     road_draw();                /* (the screen is off: no beam to wait for) */
     dsp_mode = 1;

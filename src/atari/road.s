@@ -40,7 +40,7 @@
         .exportzp eyeslice, eyefrac
         .import tddx_lo, tddx_hi, tcolours
         .importzp rc_n
-        .import vnext, vwrap, vroad
+        .import vnext, vwrap, vroad, vown, vownw
         .importzp _car_slice, _car_frac, _car_lat
         .importzp ptr1, ptr2, tmp1, tmp2
 
@@ -98,6 +98,8 @@ lastb:  .res 1          ; its bottom row
 nseg:   .res 1          ; stretches done
 stp:    .res 2          ; the next stub to fill
 savex:  .res 1
+force:  .res 1          ; this row begins a stretch whatever its zone
+ownp:   .res 2          ; the stub that hands the players back to the player's car
 
 ; an edge's shift, and its byte: tables, made at start-up
         .segment "MIDBSS"
@@ -239,6 +241,9 @@ _road_init:
         sta     rc_n
         lda     #$FF
         sta     shown
+        lda     #0
+        sta     ownp+1
+        sta     force
         rts
 
 stnext: lda     stp
@@ -329,7 +334,10 @@ _road_reset:
         rts
 
 ; void road_sync(void): wait for the beam to leave the road's bottom row.
-; (A turn of the wait is 18 cycles: the rigs count them.)
+; (A turn of the wait is 18 cycles: the rigs count them. It is kept in one
+; page, where a branch costs what it should: f1.cfg aligns its segment.)
+        .segment "SYNC"
+        .align  32
 _road_sync:
 @w:     lda     VCOUNT
         cmp     #SYNC_AT
@@ -341,6 +349,7 @@ _road_sync:
         inc     _road_spare+1
         jmp     @w
 @go:    rts
+        .code
 
 ; ---- the rows ----------------------------------------------------------------
 ; On up the screen: x += dx >> 8, dx += the bend's.
@@ -437,12 +446,39 @@ next:   ROWNEXT
 .endmacro
         .assert >NOTHING <> 0, error, "a branch counts on NOTHING not being in page 0"
 
+; Row FAR_ROW: a far row that always begins a stretch (its interrupt hands
+; the players back to the player's own car: sprites.s), so `change` always
+; has it.
+.macro  ROWZ    r, zlo, zhi2, hwlo, hwhi, lmax1
+.ifdef NO_FORCE
+        ROWHEAD r, zlo, zhi2
+        ROWEDGE r, hwlo, hwhi, lmax1
+        .exitmacro
+.endif
+        clc
+        lda     eyefrac
+        adc     #zlo
+        rol     a
+        and     #1
+        rol     a
+        adc     #zhi2
+        ldx     #r
+        inc     force
+        jsr     change
+        sta     ROWENT + 3 * (VIEW_N - 1 - r)
+        ROWEDGE r, hwlo, hwhi, lmax1
+.endmacro
+
 ; A far row: its edge has a bias added (hwlo, hwhi: its half width less
 ; the bias), so that it is never under 0 while any of the row shows; lmax1
 ; is one more than the furthest right, with the bias.
 .macro  ROWF    r, zlo, zhi2, hwlo, hwhi, lmax1
-        .local  on, vis, gone, next
         ROWHEAD r, zlo, zhi2
+        ROWEDGE r, hwlo, hwhi, lmax1
+.endmacro
+
+.macro  ROWEDGE r, hwlo, hwhi, lmax1
+        .local  on, vis, gone, next
         lda     rx+1
         sbc     #hwlo
         tax
@@ -540,6 +576,26 @@ road_rows:
         bcc     @line
         ldx     #$FF
 @line:  stx     linek
+        ldy     #S_TAIL         ; last frame's hand-back stub goes on as the others do
+        lda     ownp+1
+        beq     @first
+        cmp     #>(STUBS + (NSTUBS - 1) * STUB)
+        bne     @plain
+        lda     ownp
+        cmp     #<(STUBS + (NSTUBS - 1) * STUB)
+        bne     @plain
+        lda     #<vwrap
+        sta     (ownp),y
+        iny
+        lda     #>vwrap
+        bne     @back           ; (always)
+@plain: lda     #<vnext
+        sta     (ownp),y
+        iny
+        lda     #>vnext
+@back:  sta     (ownp),y
+@first: lda     #0
+        sta     force
         lda     #<(STUBS + (NSTUBS - 1) * STUB)
         sta     stp
         lda     #>(STUBS + (NSTUBS - 1) * STUB)
@@ -860,18 +916,48 @@ change: sta     lasth
         ldy     cur
         bpl     @have
         sta     cur             ; (the bottom row: its zone is the first stretch's)
-@have:  cmp     cur
+@have:  sta     zone
+        ldy     force           ; row FAR_ROW: a stretch begins, whatever its zone
+        bne     @forced
+        cmp     cur
         beq     @plain
-        sta     zone
-        lda     nseg
-        cmp     #SEGS-1
-        bcs     @plain          ; no stub for another: the rest is this stretch
+        cpx     #FAR_ROW - 1    ; (the row under it may not begin one: there must be two rows to a stretch)
+        beq     @soon
+        ldy     #SEGS-1         ; no stub for another: the rest is this stretch
+        cpx     #FAR_ROW        ; (and under row FAR_ROW one is kept for it)
+        bcs     @cap
+        dey
+@cap:   cpy     nseg
+        bcc     @plain
+        beq     @plain
         txa
         sec
         sbc     lastb
         cmp     #2
         bcc     @soon
-        lda     cur
+        bcs     @begin          ; (always)
+@forced: lda    #0
+        sta     force
+        ; the stub that is about to be made is the one that runs on this row:
+        ; it goes on to hand the players back (the last of them winds the chain too)
+        lda     stp
+        sta     ownp
+        lda     stp+1
+        sta     ownp+1
+        ldy     #S_TAIL
+        lda     nseg
+        bne     @mid
+        lda     #<vownw
+        sta     (stp),y
+        iny
+        lda     #>vownw
+        bne     @tail           ; (always)
+@mid:   lda     #<vown
+        sta     (stp),y
+        iny
+        lda     #>vown
+@tail:  sta     (stp),y
+@begin: lda     cur
         sta     under
         stx     lastb
         tax                     ; the stretch that has ended takes its stub

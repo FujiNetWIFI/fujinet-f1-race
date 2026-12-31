@@ -15,7 +15,7 @@ void ns_reset(void);
 void __fastcall__ ns_put(uint8_t c);
 uint8_t ns_frame(void);
 uint8_t __fastcall__ ns_send(uint8_t n);
-extern uint8_t ns_on, ns_audf3, ns_skctl, ns_err, ns_taken;
+extern uint8_t ns_on, ns_audf3, ns_skctl, ns_err, ns_taken, ns_budget;
 extern uint8_t ns_fbuf[];
 
 #define NS_AUDF3 39             /* 19200 baud (NTSC and PAL alike) */
@@ -97,6 +97,7 @@ void __fastcall__ nst_put(uint8_t c)
 
 uint8_t nst_frame(void)
 {
+    ns_budget = 255;            /* (all that has come: only the race's loop rations it) */
     return ns_frame();
 }
 

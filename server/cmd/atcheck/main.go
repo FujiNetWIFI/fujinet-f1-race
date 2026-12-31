@@ -83,6 +83,7 @@ func main() {
 	mapFile := flag.String("map", "", "the client's map file, for the script")
 	script := flag.String("script", "", "write asim's script here")
 	shots := flag.String("shots", "", "the folder of asim's screens to check")
+	dump := flag.Int("dump", -1, "with -shots: print this place's pixels that differ (x, line: got, should be)")
 	flag.Parse()
 	all, err := tracks.All()
 	check(err)
@@ -128,6 +129,9 @@ func main() {
 				if w := want[y*look.AtW+x] &^ 1; got != w {
 					if diff == 0 {
 						first = fmt.Sprintf(" (first at %d,%d: $%02X, should be $%02X)", x, y+look.AtTop, got, w)
+					}
+					if n == *dump {
+						fmt.Printf("  %d,%d: $%02X, should be $%02X\n", x, y+look.AtTop, got, w)
 					}
 					diff++
 				}

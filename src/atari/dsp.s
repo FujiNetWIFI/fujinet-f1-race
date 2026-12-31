@@ -46,7 +46,8 @@
         .export _pm_x, _pm_col, _pm_size, _pm_sizem, _vbi_count
         .export rc_n
         .export _os_off, _os_on
-        .export vnext, vwrap, vroad
+        .export vnext, vwrap, vroad, vown, vownw
+        .import own_col
         .export _race_ticks
         .export _vbi_owed, _vbi_rest
         .import _snd_vbi
@@ -57,6 +58,7 @@
 .endif
 
         .include "hw.inc"
+        .include "tables.inc"
 
 ROWS    = 24
 
@@ -322,6 +324,39 @@ vwrap:  lda     #<STUBS
         sta     VDSLST+1
         pla
         rti
+
+; The stub of the stretch under row FAR_ROW goes on here: the three players
+; and two missiles that the far things had over this line are the player's
+; own car's from here down (sprites.s). Its first line is two lines off.
+vown:   jsr     ownregs
+        jmp     vnext
+vownw:  jsr     ownregs         ; (...and it is the last stub: the chain winds back)
+        jmp     vwrap
+
+ownregs:
+        lda     #48 + OWN_X
+        sta     HPOSP0 + 1
+        sta     HPOSP0 + 3
+        lda     #48 + OWN_X + 16
+        sta     HPOSP0 + 2
+        lda     #48 + OWN_X + OWN_TYREL
+        sta     HPOSM0 + 2
+        lda     #48 + OWN_X + OWN_TYRER
+        sta     HPOSM0 + 3
+        lda     #1              ; twice as wide
+        sta     SIZEP0 + 1
+        sta     SIZEP0 + 2
+        lda     #3              ; four times
+        sta     SIZEP0 + 3
+        lda     _pm_sizem
+        ora     #$F0
+        sta     SIZEM
+        lda     own_col
+        sta     COLPM0 + 1
+        sta     COLPM0 + 2
+        lda     #$0E
+        sta     COLPM0 + 3
+        rts
 
 ; the top stretch's stub goes on to the next stretch's, wherever that is
 vroad:  stx     dli_x

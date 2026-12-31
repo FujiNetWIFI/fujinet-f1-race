@@ -17,7 +17,7 @@ AFLAGS := -t atari --asm-include-dir src/atari --asm-include-dir gen/atari --bin
 
 SRC_C := src/atari/scr.c src/atari/plat.c src/atari/input.c src/atari/race.c
 SRC_S := src/atari/start.s src/atari/dsp.s src/atari/run.s src/atari/road.s src/atari/car.s src/atari/others.s src/atari/sprites.s src/atari/snd.s src/atari/blobs.s \
-	gen/atari/tables.s
+	gen/atari/tables.s gen/atari/spr.s
 ifeq ($(TEST),1)
   CFLAGS += -DTEST_BUILD -DTEST_NO_NET
   AFLAGS += --asm-define TEST_NO_NET

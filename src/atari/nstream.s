@@ -28,13 +28,13 @@
 ; none of it.
 ;
 ; While the race's screen is on, the OS ROM is out (dsp.s) and the IRQ
-; comes straight to irq_ram here: a byte in is 72 cycles.
+; comes straight to irq_ram here: a byte in is 61 cycles.
 ;
         .export _ns_begin, _ns_end, _ns_reset, _ns_put, _ns_frame, _ns_send, _ns_tbuf
 .ifndef __ATARI5200__
         .export irq_ram
 .endif
-        .export _ns_on, _ns_audf3, _ns_skctl, _ns_err, _ns_taken, _ns_fbuf
+        .export _ns_on, _ns_audf3, _ns_skctl, _ns_err, _ns_taken, _ns_fbuf, _ns_budget
         .importzp ptr1
 
 RTCLOK  = $14           ; the OS's jiffy clock (low byte)
@@ -76,7 +76,13 @@ _ns_overs: .res 1
 .endif
         .import _vbi_owed, _vbi_rest
 _ns_taken: .res 1       ; bytes taken from the ring, mod 256 (SC_CREDIT)
+.ifdef __ATARI5200__
 rxhead: .res 1          ; the IRQ writes here
+.else
+rxhead  = irq_put + 1   ; the IRQ writes here (it is the low byte of where: the ring begins a page)
+.endif
+_ns_budget: .res 1      ; ns_frame takes at most this many bytes a call
+limit:  .res 1
 rxtail: .res 1          ; ns_frame reads here
 txhead: .res 1
 txtail: .res 1
@@ -101,6 +107,7 @@ s2:     .res 1
 
         .segment "MIDBSS"
 rxring: .res 256
+        .assert <rxring = 0, error, "the ring must begin a page"
 
         .code
 
@@ -122,6 +129,8 @@ _ns_reset:
         sta     fpad+1
         sta     _ns_taken
         sta     _ns_err
+        lda     #255
+        sta     _ns_budget
         rts
 
 ; void ns_begin(void): stream on -- POKEY, vectors, IRQs, motor
@@ -248,9 +257,11 @@ _ns_put:
         plp
         rts
 
-; uint8_t ns_frame(void): take what bytes have come, up to a frame's end.
-; 0: no whole frame yet; 255: a bad one (dropped); else the frame is in
-; _ns_fbuf (type, payload) and this is its length, the sum left off.
+; uint8_t ns_frame(void): take what bytes have come (ns_budget of them at
+; most: the race's loop spreads a long frame's work over its own frames),
+; up to a frame's end. 0: no whole frame yet; 255: a bad one (dropped);
+; else the frame is in _ns_fbuf (type, payload) and this is its length,
+; the sum left off.
 ;
 ; COBS: a block's first byte is one more than the bytes that follow it
 ; before the next 0 of the data (or its end); so the bytes are stored as
@@ -279,6 +290,15 @@ done:
 .endmacro
 
 _ns_frame:
+        sec                     ; how far this time: what has come, or the budget's worth of it
+        lda     rxhead
+        sbc     rxtail
+        cmp     _ns_budget
+        bcc     :+
+        lda     _ns_budget
+:       clc
+        adc     rxtail
+        sta     limit
         ldx     rxtail
         ldy     flen
         jmp     nf_next
@@ -287,7 +307,7 @@ nf_none:  stx     rxtail
         lda     #0
         tax
         rts
-nf_next:  cpx     rxhead
+nf_next:  cpx     limit
         beq     nf_none
         lda     rxring,x
         bne     :+
@@ -566,48 +586,45 @@ brkirq: lda     POKMSK          ; not #$7F: that enables the timers too
 .ifndef __ATARI5200__
 ; The IRQ while the OS ROM is out (dsp.s: the 6502's vector is in the RAM
 ; under it): the serial port's byte in, into the ring; its byte out; its
-; last byte gone. Nothing else is enabled.
+; last byte gone. Nothing else is enabled. A byte in is 61 cycles.
 irq_ram:
         pha
         lda     #$20
         bit     IRQST
-        bne     @out
+        bne     ir_out
         lda     #$DF
         sta     IRQEN
         lda     POKMSK
         sta     IRQEN
         lda     SERIN
-        stx     irqx
-        ldx     rxhead
-        sta     rxring,x
+irq_put: sta    rxring          ; (rxhead is this store's low byte)
         inc     rxhead
-        ldx     irqx
         bit     _vbi_owed
-        bmi     @owe
+        bmi     ir_owe
         pla
         rti
-@owe:   txa
+ir_owe:   txa
         pha
         jmp     owes
-@out:   lda     #$10
+ir_out:   lda     #$10
         bit     IRQST
-        bne     @done
+        bne     ir_done
         lda     #$EF
         sta     IRQEN
         lda     POKMSK
         sta     IRQEN
         jmp     serout
-@done:  lda     POKMSK
+ir_done:  lda     POKMSK
         and     #$08
-        beq     @none
+        beq     ir_none
         bit     IRQST
-        bne     @none
+        bne     ir_none
         lda     POKMSK
         and     #$F7
         sta     POKMSK
         sta     IRQEN
         jmp     sercomp
-@none:  lda     #0
+ir_none:  lda     #0
         sta     IRQEN
         lda     POKMSK
         sta     IRQEN

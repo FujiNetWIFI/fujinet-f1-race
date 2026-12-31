@@ -8,7 +8,7 @@
 ; (From M.U.L.E.'s src/atari/start.s.)
 ;
         .export fb_start, fb_up0, fb_up1
-        .import __GFX_START__
+        .import __GFX_START__, __OSSPR_SIZE__
 
         .include "tables.inc"
 
@@ -96,11 +96,12 @@ fb_up0: lda     #>ROWS0_AT
         ldx     #<ROWS0_LEN
         ldy     #>ROWS0_LEN
         bne     up              ; (always: the chunk is more than a page)
+UP1     = $2420 + __OSSPR_SIZE__        ; (the strips, then the players' tables: blobs.s, f1.cfg)
 fb_up1: lda     #>ROWS1_AT
-        ldx     #<ROWS1_LEN
-        ldy     #>ROWS1_LEN
+        ldx     #<UP1
+        ldy     #>UP1
         .assert <ROWS0_AT = 0 && <ROWS1_AT = 0, error, "the strips' chunks must begin a page"
-        .assert >ROWS0_LEN > 0 && >ROWS1_LEN > 0, error, "a branch counts on each chunk being more than a page"
+        .assert >ROWS0_LEN > 0, error, "a branch counts on the chunk being more than a page"
 ; (A the page it goes to, Y X its length)
 up:     sta     dst+1
         stx     left

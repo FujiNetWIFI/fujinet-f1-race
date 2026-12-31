@@ -29,6 +29,8 @@ import (
 const (
 	AtFarRow  = 21 // road rows from here up share the car's three players
 	AtSprH    = 56 // a picture is no taller than this
+	AtThings  = 45 // things beside the road are drawn out to this row (17 slices off: a tree there is 4 clocks wide)
+	AtLook    = 8  // ...and only the first so many from the eye's slice on are looked at (a frame has no time for more)
 	AtOwnTop  = AtOwnFoot - AtOwnH + 1
 	AtOwnLeft = AtOwnX
 )
@@ -66,6 +68,7 @@ func atDrawing(kind int) (d *Drawing, at64 float64, most int) {
 		return CarArt(0, 0, 0, false), AtOwnW, 32
 	case AtKSign:
 		d = SignArt(CBoardW)
+		return d, 2 * d.half * perM, 24
 	case AtKTree: // (the tree of the other machines is too tall for 56 lines: this one is 5 m)
 		t := TreeArt()
 		d = &Drawing{half: t.half, tall: 5}
@@ -80,7 +83,7 @@ func atDrawing(kind int) (d *Drawing, at64 float64, most int) {
 	default:
 		d = ArrowArt()
 	}
-	return d, 2 * d.half * perM, 32
+	return d, 2 * d.half * perM, 24
 }
 
 var atShapes [AtKinds][]*AtShape
@@ -144,6 +147,28 @@ func AtariShape(kind, wi int) *AtShape {
 	return atShapes[kind][wi]
 }
 
+// AtClasses is how many kinds there are for a row's width (a car with or
+// without tyres is one, the two arrows are one): AtClassOf.
+const AtClasses = 5
+
+// AtClassOf is a kind's class.
+func AtClassOf(kind int) int {
+	switch kind {
+	case AtKCar, AtKBody:
+		return 0
+	case AtKSign:
+		return 1
+	case AtKTree:
+		return 2
+	case AtKPost:
+		return 3
+	}
+	return 4
+}
+
+// AtKindOf is a class's kind (the first of them).
+func AtKindOf(class int) int { return []int{AtKCar, AtKSign, AtKTree, AtKPost, AtKArrow}[class] }
+
 // AtariWidth is which of AtWidths a kind is on road row r (-1: too small to
 // draw): the nearest to its true width there.
 func AtariWidth(kind, r int) int {
@@ -192,7 +217,7 @@ func AtariThings(sc *Scene) (near *AtSprite, far []*AtSprite) {
 	place := func(slice int, frac uint8, lat int, kind int, class uint8, car bool) {
 		lap := t.Slices * 256
 		dz := ((slice*256+int(frac)-sc.Eye.Slice*256-int(sc.Eye.Frac))%lap + lap) % lap
-		if dz < int(v.Z[0]) || dz > int(v.Z[v.N-1]) {
+		if dz < int(v.Z[0]) || dz > int(v.Z[v.N-1]) || !car && dz > int(v.Z[AtThings]) {
 			return
 		}
 		r := sort.Search(v.N, func(k int) bool { return int(v.Z[k]) >= dz })
@@ -217,19 +242,48 @@ func AtariThings(sc *Scene) (near *AtSprite, far []*AtSprite) {
 	for _, c := range sc.St.Cars {
 		place(c.Slice, c.Frac, c.Lat, AtKCar, CBody+uint8(c.Livery), true)
 	}
+	// the signs' words' numbers, as the circuit's bytes have them
 	words := map[string]int{}
-	for _, th := range t.Things {
-		idx := 255
+	index := make([]int, len(t.Things))
+	for n, th := range t.Things {
+		index[n] = 255
 		if th.Text != "" {
 			if _, ok := words[th.Text]; !ok {
 				words[th.Text] = len(words)
 			}
-			idx = words[th.Text]
+			index[n] = words[th.Text]
+		}
+	}
+	// The things, from the first at or past the eye's slice, in the order of
+	// their slices, round the lap's end: AtLook of them at most, and no
+	// further once the far three are found and no near one can come.
+	first := 0
+	for n, th := range t.Things {
+		if th.Slice >= sc.Eye.Slice {
+			first = n
+			break
+		}
+	}
+	nearThing := false
+	for n := 0; n < min(len(t.Things), AtLook); n++ {
+		at := (first + n) % len(t.Things)
+		th := t.Things[at]
+		ds := ((th.Slice-sc.Eye.Slice)%t.Slices + t.Slices) % t.Slices
+		dz := ds*256 - int(sc.Eye.Frac)
+		if ds >= v.N+6 || dz > int(v.Z[AtThings]) { // (out of sight: and so is every one after it)
+			break
+		}
+		if dz < 0 {
+			continue
+		}
+		if len(things)-b2i(nearThing) >= 3 && (nearThing || dz > int(v.Z[AtFarRow-1])) {
+			break
 		}
 		lat := int(th.Side) * track.ThingLat(th.Kind)
+		before := len(things)
 		switch th.Kind {
 		case track.KSign:
-			place(th.Slice, 0, lat, AtKSign, []uint8{CBoardY, CBoardB, CBoardW}[idx%3], false)
+			place(th.Slice, 0, lat, AtKSign, []uint8{CBoardY, CBoardB, CBoardW}[index[at]%3], false)
 		case track.KTree:
 			place(th.Slice, 0, lat, AtKTree, CLeaf2, false)
 		case track.KPost:
@@ -240,6 +294,16 @@ func AtariThings(sc *Scene) (near *AtSprite, far []*AtSprite) {
 				kind = AtKArrowL
 			}
 			place(th.Slice, 0, lat, kind, CLight, false)
+		}
+		if len(things) > before { // it is on the screen: the near one, or one of the far three (the rest are let go)
+			s := things[len(things)-1]
+			row := (AtLines - 1 - s.Foot) / AtRowH
+			switch {
+			case row < AtFarRow && !nearThing:
+				nearThing = true
+			case row < AtFarRow, len(things)-b2i(nearThing) > 3:
+				things = things[:len(things)-1]
+			}
 		}
 	}
 	byNear := func(l []*AtSprite) {
@@ -333,6 +397,13 @@ func AtariSprites(c *Canvas, sc *Scene) {
 	if near != nil {
 		near.body(c)
 	}
+}
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 var _ = road.OwnUnits

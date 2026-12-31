@@ -5,7 +5,10 @@
 ;
         .segment "ROWS0"
         .incbin "rows0.bin"
+        .include "tables.inc"
         .segment "ROWS1"
         .incbin "rows1.bin"
+        .res    $2420 - ROWS1_LEN       ; (OSSPR, at $FC20 under the ROM, loads right after it: f1.cfg)
+        .assert ROWS1_AT = $D800 && ROWS1_LEN <= $2420, error, "the strips' second chunk is not where f1.cfg has the players' tables after it"
         .segment "BACK"
         .incbin "back.bin"
