@@ -17,7 +17,7 @@ ifeq ($(K48),1)                 # the 48K 400/800's build (f148.cfg)
   R := r2r/atari48
   GEN := gen/atari48
   CFG := src/atari/f148.cfg
-  XFLAGS += -DATARI48
+  KFLAGS := -DATARI48
   OVL_S := src/atari/ovl.s
 endif
 
@@ -41,8 +41,8 @@ else
   SRC_S += src/atari/nstream.s
   LIBS :=
 endif
-CFLAGS += $(XFLAGS)
-AFLAGS += $(patsubst -D%,--asm-define %,$(filter -D%,$(XFLAGS)))
+CFLAGS += $(XFLAGS) $(KFLAGS)
+AFLAGS += $(patsubst -D%,--asm-define %,$(filter -D%,$(XFLAGS) $(KFLAGS)))
 
 HDR := $(wildcard src/*.h src/platform-specific/*.h src/atari/*.h src/atari/*.inc $(GEN)/*.inc) gen/server.h
 OBJ := $(patsubst %,$(B)/%.o,$(SRC_C) $(SRC_S))
@@ -61,16 +61,27 @@ $(B)/f1.com: $(OBJ) $(CFG)
 	cl65 -t atari -C $(CFG) -vm -m $(B)/f1.map -o $@ $(OBJ) $(LIBS)
 	@grep -A40 '^Segment list' $(B)/f1.map | grep -E 'CODE|RODATA|BSS|DATA|HIGH|PMGFREE|MIDBSS|ROWS|BACK' | awk '{printf "  %-10s %s-%s %s\n", $$1, $$2, $$3, $$4}'
 
-# The disk: picoboot starts its first file. (The 48K build's has its two
-# overlays after it: f148.cfg, src/atari/ovl.s.)
-$(R)/f1.atr: $(B)/f1.com _cache/atari/picoboot.bin
+# The disk: picoboot starts its first file, F1.COM. The 64K build's disk
+# has the 48K build's program and its two overlays as well (make atari
+# builds both): on a 400 or 800, F1.COM's first chunk loads F148.COM in its
+# place (src/atari/start.s). The 48K build's own disk has just its three
+# files, its program first.
+K48B := build/atari48
+$(R)/f1.atr: $(B)/f1.com _cache/atari/picoboot.bin $(if $(K48)$(TEST),,$(K48B)/f1.com)
 	@mkdir -p $(R) $(B)/disk
 	@rm -f $@ $(B)/disk/*
 	cp $(B)/f1.com $(B)/disk/F1.COM
 ifeq ($(K48),1)
-	@[ -f build/atari48/menu.ovl ] && cp build/atari48/menu.ovl $(B)/disk/MENU.OVL || true
+	@[ -f $(K48B)/menu.ovl ] && cp $(K48B)/menu.ovl $(B)/disk/MENU.OVL || true
 	cp $(GEN)/rows0.bin $(B)/disk/RACE.OVL
-endif
 	dir2atr -S -B _cache/atari/picoboot.bin $@ $(B)/disk
+else ifeq ($(TEST),1)
+	dir2atr -S -B _cache/atari/picoboot.bin $@ $(B)/disk
+else
+	cp $(K48B)/f1.com $(B)/disk/F148.COM
+	cp $(K48B)/menu.ovl $(B)/disk/MENU.OVL
+	cp gen/atari48/rows0.bin $(B)/disk/RACE.OVL
+	dir2atr -E -B _cache/atari/picoboot.bin $@ $(B)/disk
+endif
 
 .PHONY: all

@@ -48,9 +48,7 @@ _ovl_load:
         ldx     #0
 @ent:   lda     BUF,x
         beq     @fail           ; the directory's end
-        and     #$C0
-        cmp     #$40            ; (in use, and not deleted)
-        bne     @next
+        bmi     @next           ; (deleted)
         stx     tmp1
         ldy     #0
 @cmp:   lda     BUF+5,x

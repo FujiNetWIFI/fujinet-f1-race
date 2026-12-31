@@ -18,7 +18,7 @@
 #elif defined(ATARI48)          /* a 48K 400 or 800 (f148.cfg) */
 #define GTIA_BASE   0xD000
 #define POKEY_BASE  0xD200
-#define TEXT_ADDR   0x6D00
+#define TEXT_ADDR   0x7000
 #define PMG_ADDR    0xB800
 #define TRACK_ADDR  0xA900
 #define CHB_ROM_PG  0xE0

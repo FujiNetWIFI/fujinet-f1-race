@@ -19,9 +19,9 @@ BACK    = $A000         ; the clouds and the far hills (in the cartridge)
 GTIA    = $D000
 POKEY   = $D200
 TRACK   = $A900         ; the circuit, a byte a slice
-TEXT    = $6D00         ; a text screen, 24 x 40
-DLS     = $7200         ; the race's display list
-STUBS   = $7400         ; the interrupts' stubs
+TEXT    = $7000         ; a text screen, 24 x 40 (it must not lie across a 4K line: ANTIC cannot)
+DLS     = $7600         ; the race's display list
+STUBS   = $7800         ; the interrupts' stubs
 PMG     = $B800         ; PMBASE (single-line)
 .else
 ; a 64K XL/XE (f1.cfg). The road's strips are in the RAM under the OS ROM
