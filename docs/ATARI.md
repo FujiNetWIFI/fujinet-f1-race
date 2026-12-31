@@ -70,9 +70,15 @@ taken apart as they come and our car's word sent. It returns to C
 (`drive.c`) only for what is rare. The link (`nstream.s`) decodes a frame
 as its bytes arrive, fourteen a frame, and sends one at a stroke.
 
-C's turn for the link's housekeeping, once a second, is given in the time
-a frame would wait for the beam, and only in a frame that has enough of it
-left: given at a frame's start, it cost that frame one time in three.
+What a frame has for C (the link's housekeeping once a second, a frame
+from the server that is not a moment, a moment that changes the lamps, our
+place or our laps) is given in the time the frame would wait for the beam,
+before the look for what is in sight, which that frame goes without, and
+only in a frame that has enough time left: given at a frame's start, it
+cost that frame one time in three. And a frame that is late already (the
+players' pictures were long in the painting) takes nothing on: nothing
+from the link, no new picture of our own car. A rig's build keeps the last
+frames that came late to the wait, and what they had done (`miss_log`).
 
 ## Interrupts that an IRQ hides
 
