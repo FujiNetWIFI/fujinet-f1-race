@@ -90,7 +90,7 @@ if grep -q "^HW" "$OUT/asim.log" 2>/dev/null; then
     ran=$(grep "^$(printf '%04x' "$((16#$(tail -1 "$OUT/script.txt" | cut -d' ' -f2)))"): " "$OUT/asim.log" | tail -1 | cut -d' ' -f2 || true)
     echo "interrupts of the display's hidden by an IRQ: $hid (mod 256: $((hid % 256))); the client ran, mod 256: $((16#${ran:-0}))"
     [ "$((hid % 256))" = "$((16#${ran:-0}))" ] || hidfail=1
-    grep "^HW" "$OUT/asim.log" | grep -v "^HW late" | sort | uniq -c | sort -rn | head -5
+    grep "^HW" "$OUT/asim.log" | grep -v "^HW late" | cut -c1-60 | sort | uniq -c | sort -rn | head -5 || true
 fi
 for f in "$OUT"/*.scr; do python3 "$HERE/tools/atarisim/topng.py" "$f" > /dev/null; done
 fail=${hidfail:-0}

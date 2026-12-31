@@ -81,7 +81,11 @@ S_TAIL  = 25            ; ...and where it goes on to
 SEGS    = NSTUBS - 8    ; stretches of road a frame may have
 TOPSTUB = STUBS + 8 * STUB      ; the top stretch's stub
 SYNC_AT = 112           ; VCOUNT with the road's bottom row behind the beam
-SYNC_TO = 116           ; ...and where it is too late to begin a frame (begun there, its rows are done four lines before the beam is at them)
+.ifdef __ATARI5200__    ; ...and where it is too late to begin a frame. (The 5200's rows are not
+SYNC_TO = 116           ; interrupted by the link: begun at 115, they are done by line 104.)
+.else                   ; (begun at 115, with a whole moment's bytes coming in over the rows, a frame
+SYNC_TO = 114           ; was not done when the beam came back: 1 in 14,000)
+.endif
 LATE_AT = 62            ; a frame not done by here was shown half made
 
 ; the sky: 80 lines over the road
