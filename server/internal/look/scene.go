@@ -148,13 +148,7 @@ func (sc *Scene) Draws(o SpriteOpts) []Draw {
 	perM := func(hw uint32) float64 { return float64(hw) / 256 / track.HalfM }
 	if o.Things {
 		for _, th := range t.Things {
-			lat := int(th.Side) * (road.LatEdge + 34)
-			if th.Kind == track.KStand {
-				lat = int(th.Side) * (road.LatEdge + 110)
-			}
-			if th.Kind == track.KTree {
-				lat = int(th.Side) * (road.LatEdge + 60)
-			}
+			lat := int(th.Side) * track.ThingLat(th.Kind)
 			spot := v.Spot(t, sc.Rows, sc.Eye, th.Slice, 0, 0)
 			if !spot.Seen || o.Far > 0 && spot.Units > o.Far || o.Only != nil && !o.Only(th.Kind) {
 				continue

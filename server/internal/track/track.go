@@ -281,3 +281,132 @@ func (t *Track) wrap(s int) int { return (s%t.Slices + t.Slices) % t.Slices }
 
 // Metres is the lap's length.
 func (t *Track) Metres() int { return t.Slices * SliceM }
+
+// The themes, by the number a circuit's bytes carry.
+var Themes = []string{"day", "dusk", "desert"}
+
+// Blob is the circuit as a client is sent it:
+//
+//	0      1 (the form of what follows)
+//	1      theme (Themes)
+//	2-3    slices
+//	4      runs; 5 things; 6 signs' words
+//	8-19   name, padded with spaces
+//	then a run's three bytes each: slices, bend, rise
+//	then a thing's four: slice (two), kind | side<<4 | 0x40 if it is
+//	turned over (side 0 over the road, 1 left, 2 right), which words (255: none)
+//	then the words, six letters each, padded with spaces
+func (t *Track) Blob() []byte {
+	theme := 0
+	for n, name := range Themes {
+		if name == t.Theme {
+			theme = n
+		}
+	}
+	var words []string
+	index := func(text string) byte {
+		if text == "" {
+			return 255
+		}
+		for n, have := range words {
+			if have == text {
+				return byte(n)
+			}
+		}
+		words = append(words, text)
+		return byte(len(words) - 1)
+	}
+	var things []byte
+	for _, th := range t.Things {
+		side := byte(0)
+		if th.Side < 0 {
+			side = 1
+		} else if th.Side > 0 {
+			side = 2
+		}
+		code := th.Kind | side<<4
+		if th.Flip {
+			code |= 0x40
+		}
+		things = append(things, byte(th.Slice), byte(th.Slice>>8), code, index(th.Text))
+	}
+	b := []byte{1, byte(theme), byte(t.Slices), byte(t.Slices >> 8), byte(len(t.Segs)), byte(len(t.Things)), byte(len(words)), 0}
+	name := make([]byte, 12)
+	for n := range name {
+		name[n] = ' '
+	}
+	copy(name, t.Name)
+	b = append(b, name...)
+	for _, s := range t.Segs {
+		b = append(b, s.Len, byte(s.Curve), byte(s.Hill))
+	}
+	b = append(b, things...)
+	for _, w := range words {
+		six := []byte("      ")
+		copy(six, w)
+		b = append(b, six...)
+	}
+	return b
+}
+
+// FromBlob is the circuit a client makes of those bytes: what the game
+// drives on, without the drawing.
+func FromBlob(b []byte) (*Track, error) {
+	if len(b) < 20 || b[0] != 1 {
+		return nil, errors.New("track: not a circuit's bytes")
+	}
+	t := &Track{Theme: Themes[int(b[1])%len(Themes)], Slices: int(b[2]) | int(b[3])<<8}
+	segs, things, words := int(b[4]), int(b[5]), int(b[6])
+	if len(b) < 20+3*segs+4*things+6*words {
+		return nil, errors.New("track: the circuit's bytes are short")
+	}
+	trim := func(s []byte) string {
+		for len(s) > 0 && s[len(s)-1] == ' ' {
+			s = s[:len(s)-1]
+		}
+		return string(s)
+	}
+	t.Name = trim(b[8:20])
+	at := 20
+	for n := 0; n < segs; n++ {
+		sg := Seg{b[at], int8(b[at+1]), int8(b[at+2])}
+		for k := 0; k < int(sg.Len); k++ {
+			t.curve, t.hill, t.seg = append(t.curve, sg.Curve), append(t.hill, sg.Hill), append(t.seg, uint16(n))
+		}
+		t.Segs = append(t.Segs, sg)
+		at += 3
+	}
+	if len(t.curve) != t.Slices {
+		return nil, errors.New("track: the runs do not make the lap")
+	}
+	texts := at + 4*things
+	for n := 0; n < things; n++ {
+		th := Thing{Slice: int(b[at]) | int(b[at+1])<<8, Kind: b[at+2] & 15, Flip: b[at+2]&0x40 != 0}
+		switch b[at+2] >> 4 & 3 {
+		case 1:
+			th.Side = -1
+		case 2:
+			th.Side = 1
+		}
+		if w := int(b[at+3]); w < words {
+			th.Text = trim(b[texts+6*w : texts+6*w+6])
+		}
+		t.Things = append(t.Things, th)
+		at += 4
+	}
+	return t, nil
+}
+
+// ThingLat is how far from the middle of the road a kind of thing stands
+// (64 is the road's edge).
+func ThingLat(kind uint8) int {
+	switch kind {
+	case KStand:
+		return 174
+	case KTree:
+		return 124
+	case KGantry:
+		return 0
+	}
+	return 98
+}
