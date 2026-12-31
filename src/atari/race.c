@@ -13,10 +13,18 @@
 void road_init(void);
 void road_sync(void);
 void road_draw(void);
+#ifdef __ATARI5200__
+void road_pre(void);            /* (road.s: there it is in another bank than road_draw, which does not call it) */
+#else
+#define road_pre()
+#endif
 void __fastcall__ road_theme(uint8_t n);
 void road_reset(void);
 void run_init(void);            /* run.s */
 void run_pose(void);
+#ifdef __ATARI5200__
+void back_copy(void);           /* src/atari5200/blobs.s */
+#endif
 void spr_init(void);            /* sprites.s */
 void spr_reset(void);
 extern uint8_t road_shift;
@@ -140,8 +148,12 @@ uint8_t track_end(void)
 void race_init(void)
 {
     /* the race's letters: the OS's, which will be out with its ROM */
-#ifndef ATARI48
+#if !defined(ATARI48) && !defined(__ATARI5200__)
     memcpy((void *)FONT_ADDR, (void *)((uint16_t)CHBAS << 8), 0x200);    /* (its first sixty-four) */
+#endif
+#ifdef __ATARI5200__
+    back_copy();                /* the sky's picture, to RAM (f1-a52.cfg) */
+    auto_gas = 1;
 #endif
     road_init();
     run_init();
@@ -307,6 +319,7 @@ void race_enter(void)
     own_put(1);
     run_pose();
     road_reset();
+    road_pre();
     road_draw();                /* (the screen is off: no beam to wait for) */
     dsp_mode = 1;
     dsp_dma = 0x3E;             /* the picture, players and missiles a line at a time */

@@ -76,17 +76,7 @@ void scr_row(uint8_t row, uint8_t p)
     rw_c2[row] = hue(pal[p][2]);
 }
 
-void scr_text(uint8_t row, uint8_t col, const char *s)
-{
-    uint8_t *d = TEXT + row * SCR_COLS + col;
-    uint8_t *e = TEXT + (row + 1) * SCR_COLS;
-    uint8_t c;
-    while ((c = (uint8_t)*s++) != 0 && d < e) {
-        if (c >= 'a' && c <= 'z')
-            c -= 32;
-        *d++ = c < 32 ? 0 : c < 96 ? c - 32 : c;
-    }
-}
+/* (scr_text, scr_clear_row: text.s) */
 
 void scr_inverse(uint8_t row, uint8_t col, uint8_t n)
 {
@@ -102,11 +92,6 @@ void scr_scroll(uint8_t row, uint8_t n, uint8_t up)
         memmove(t, t + SCR_COLS, (n - 1) * SCR_COLS);
     else
         memmove(t + SCR_COLS, t, (n - 1) * SCR_COLS);
-}
-
-void scr_clear_row(uint8_t row)
-{
-    memset(TEXT + row * SCR_COLS, 0, SCR_COLS);
 }
 
 void scr_show(void)

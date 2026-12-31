@@ -2,7 +2,8 @@
 # gates.sh -- the Atari client's checks that need no server: the test build
 # in asim (cycle-exact atari800), against the server's own Go.
 #
-#   tools/atarisim/gates.sh [OUTDIR]      (PAL=1: a PAL machine; K48=1: the 48K build)
+#   tools/atarisim/gates.sh [OUTDIR]      (PAL=1: a PAL machine; K48=1: the 48K build;
+#                                          A52=1: the 5200's)
 #
 #   the picture  the car stood at 225 places round the three circuits; the
 #                176 lines under the words must be the reference's, pixel
@@ -15,11 +16,19 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=$(realpath -m "${1:-$HERE/build/gates-atari}")
 ASIM=$HERE/tools/atarisim/asim
-# K48=1: the 48K 400/800's build, on an 800 (else the 64K one, on an 800XL)
+# K48=1: the 48K 400/800's build, on an 800 (else the 64K one, on an 800XL);
+# A52=1: the 5200's Super Cart, on a 5200 with Atari's BIOS (_cache/roms:
+# tools/atarisim/Makefile's `roms`)
 T=atari${K48:+48}
 MACHINE=${K48:--xl}; MACHINE=${MACHINE#1}
 MAP=$HERE/build/$T-test/f1.map
 ATR=$HERE/r2r/$T-test/f1.atr
+if [ -n "${A52:-}" ]; then
+    T=atari5200
+    MACHINE="-5200 $HERE/_cache/roms/5200.rom"
+    MAP=$HERE/build/a52-test/f1.map
+    ATR=$HERE/r2r/atari5200-test/f1.a52
+fi
 mkdir -p "$OUT"
 ( cd "$HERE" && make $T TEST=1 > "$OUT/build.log" 2>&1 ) || { tail -20 "$OUT/build.log"; exit 1; }
 sym() { python3 - "$MAP" "$1" <<'PY'

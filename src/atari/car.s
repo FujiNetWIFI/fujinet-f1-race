@@ -11,7 +11,6 @@
 ;               throws it outward by the speed's square
 ;       along   the speed
 ;
-        .export _car_step
         .export _car_slice, _car_frac, _car_speed, _car_lat, _car_wheel, _car_gear, _car_wreck, _car_laps
         .export _in_steer, _in_flags
         .import ctop_lo, ctop_hi, caccel, cturn, ccent_lo, ccent_hi
@@ -19,6 +18,7 @@
         .importzp ptr1, tmp1, tmp2, tmp3, tmp4
 
         .include "hw.inc"
+        FARX    _car_step
         .include "tables.inc"
 
 IN_GAS   = 1
@@ -40,7 +40,7 @@ _in_flags:  .res 1      ; IN_*
 bend:   .res 1
 d:      .res 2
 
-        .code
+        SEG_RACE
 
 ; v (the speed) -= A, and no lower than nothing
 less:   sta     tmp1

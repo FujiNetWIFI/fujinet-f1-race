@@ -51,7 +51,10 @@
         .export _palhue
         .import own_col
         .export _race_ticks
-        .export _vbi_owed, _vbi_rest, vbi
+        .export _vbi_owed, vbi
+.ifndef __ATARI5200__
+        .export _vbi_rest
+.endif
         .import _snd_vbi
 .ifdef __ATARI5200__
         .import vbi_tail        ; (crt0.s: the clock, the pots, then out)
@@ -189,11 +192,11 @@ _dsp_init:
 .ifdef ATARI48
         .code
 .endif
-.ifdef ATARI48
-; (a 48K machine has no RAM under its OS: it stays in)
+.if .defined(ATARI48) .or .defined(__ATARI5200__)
+; (a 48K machine has no RAM under its OS: it stays in; a 5200 has no OS)
 _os_off:
 _os_on: rts
-.elseif .not .defined(__ATARI5200__)
+.else
         .rodata
 ramvec: .word   nmi_ram, reset_ram, irq_ram
         .code

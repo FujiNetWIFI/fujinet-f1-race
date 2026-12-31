@@ -22,7 +22,7 @@
 ; is the one of its kind at the width that row has it, its foot on the
 ; row's lower line.
 ;
-        .export _own_put, _own_colour, _spr_init, _spr_reset, spr_think, spr_apply
+        .export spr_think, spr_apply
         .export own_col
         .import tlivery, tcolours, _palhue
         .import shp_lo, shp_hi, shp_h, wrow, soff, swidth, ssize, styre, stl, str, tthing
@@ -34,8 +34,15 @@
         .importzp ptr1, ptr2, tmp1, tmp2, tmp3, tmp4
 
         .include "hw.inc"
+        FARX    _own_put
+        FARX    _own_colour
+        FARX    _spr_init
+        FARX    _spr_reset
         .include "tables.inc"
         .include "osdata.inc"
+.ifdef SHARED_TABLES            ; (the 5200: these are the program's, not the rows' bank's: atarigen)
+        .import tbias, tz_lo, tz_hi, thw, town
+.endif
 
 PM_TOP  = 32                    ; the players' line of the screen's first
 OWN_AT  = PM_TOP + OWN_FOOT - OWN_H + 1
@@ -112,11 +119,11 @@ count:  .res 1
         .segment "PMGFREE"
 rowof:  .res 256        ; the first row no nearer than four times this (under 4 slices)
 
-        .rodata
+        SEG_SPRRO
 tyres:  .byte   OWN_TYRES0, OWN_TYRES1, OWN_TYRES2
 smul:   .byte   0, 48, 96, 144          ; soff's four parts
 
-        .code
+        SEG_SPR
 
 .ifdef ATARI48                  ; (start-up only: in the overlay)
         .segment "OVLCODE"
@@ -633,14 +640,14 @@ tnext:  clc
         inc     ptr2+1
 @x:     rts
 
-        .rodata
+        SEG_SPRRO
 ; a thing's kind (a sign, a tree, a post, a grandstand, an arrow, the
 ; gantry): its class's part of wrow, its picture, and its colour (a place
 ; in tthing; $FF: by its words; $FE: the theme's trees)
 tclass: .byte   48, 96, 144, $FF, 192, $FF, $FF, $FF
 tkind:  .byte   K_SIGN, K_TREE, K_POST, 0, K_ARROW, 0, 0, 0
 tcol:   .byte   $FF, $FE, 3, 0, 4, 0, 0, 0
-        .code
+        SEG_SPR
 
 ; ---- a thing's place ---------------------------------------------------------
 ; cdz: how far off. cbase: its class's part of wrow. csel: which of soff's
@@ -1146,10 +1153,10 @@ missiles:
         bpl     @pair
         rts
 
-        .rodata
+        SEG_SPRRO
 mkeep:  .byte   $F0, $0F
 mbits:  .byte   $0F, $F0
-        .code
+        SEG_SPR
 
 ; ---- where they are, how wide, what colour ------------------------------------
 ; To the chip, and to what the vertical blank gives it again each frame

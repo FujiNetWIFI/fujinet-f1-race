@@ -92,6 +92,7 @@ void race_leave(void);
 #define RUN_PHASE 4             /* a moment with another phase, lamps, place or laps than the last */
 #define RUN_GO    5             /* our count of the lamps has run out: green */
 #define RUN_HIT   6             /* our car has come to a slice with something beside it to hit */
+#define RUN_GAS   7             /* (a machine with a second button: who has the throttle has changed) */
 uint8_t race_run(void);
 extern uint8_t run_len, run_heard;
 extern uint8_t run_every;       /* RUN_TICK comes when the count of frames has none of these bits */

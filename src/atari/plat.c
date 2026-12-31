@@ -20,7 +20,7 @@
 #include "nstrans.h"
 #include "atari.h"
 #ifdef __ATARI5200__
-#include "fujinet-atari5200.h"
+void fuji_a5200_config(void);   /* src/atari5200/nsbox.s: back to the cartridge's CONFIG */
 #endif
 
 #define RTCLOK (*(volatile uint8_t *)RTCLOK_ADDR)
@@ -60,7 +60,11 @@ void plat_quit(void)
     nst_close();
 #endif
 #ifdef __ATARI5200__
+#ifndef TEST_NO_NET
     fuji_a5200_config();                /* the cart's CONFIG */
+#endif
+    for (;;)
+        ;
 #else
     asm("jmp $E477");                   /* COLDSV */
 #endif

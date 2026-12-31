@@ -9,7 +9,15 @@
 #include "plat.h"
 #include "sound.h"
 
+/* A direction held goes on by itself: after REP_AFTER frames, every
+ * REP_EVERY (ten a second at 60 Hz): a list, a number or the name's wheel
+ * is not a push for every step. The frames are the clock's, not the turns
+ * of a screen's loop (a turn that draws takes more than one). */
+#define REP_AFTER 24
+#define REP_EVERY 6
 static uint8_t prev_dir;
+static uint8_t due;             /* frames until it goes on again (0: on this turn) */
+static uint8_t at;              /* the clock at the last turn */
 
 void tick(void)
 {
@@ -20,11 +28,21 @@ void tick(void)
 
 uint8_t pressed(uint8_t bit)
 {
-    return (inp_dir & bit) && !(prev_dir & bit);
+    if (!(inp_dir & bit))
+        return 0;
+    return !(prev_dir & bit) || !due;
 }
 
 void tick_dir(void)
 {
+    uint8_t d = (uint8_t)frame_count - at;
+    at += d;
+    if (inp_dir != prev_dir || !inp_dir)
+        due = REP_AFTER;
+    else if (!due)
+        due = REP_EVERY;
+    else
+        due = d >= due ? 0 : due - d;
     prev_dir = inp_dir;
 }
 

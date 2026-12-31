@@ -11,8 +11,9 @@
 #define GTIA_BASE   0xC000
 #define POKEY_BASE  0xE800
 #define TEXT_ADDR   0x1000
-#define PMG_ADDR    0x1800
-#define TRACK_ADDR  0x3000
+#define PMG_ADDR    0x0800
+#define TRACK_ADDR  0x1C00
+#define BACK_ADDR   0x2500
 #define CHB_ROM_PG  0xF8        /* the BIOS's font */
 #define RTCLOK_ADDR 0x02        /* the crt0's clock, its low byte */
 #elif defined(ATARI48)          /* a 48K 400 or 800 (f148.cfg) */

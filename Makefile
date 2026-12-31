@@ -1,6 +1,6 @@
 # FujiNet F1 Racer
 
-.PHONY: test f1d web look run vet editor-test gen-atari atari FORCE
+.PHONY: test f1d web look run vet editor-test gen-atari atari gen-atari48 atari48 gen-atari5200 atari5200 FORCE
 
 FUJINET_LIB = 5.1.0
 PYTHON ?= python3
@@ -69,5 +69,13 @@ atari48: gen-atari48 _cache/fujinet-lib/$(FUJINET_LIB)-atari/fujinet-atari-$(FUJ
 # (the disk has both builds: the 48K one's program is made first)
 atari: gen-atari $(if $(TEST),,atari48) _cache/fujinet-lib/$(FUJINET_LIB)-atari/fujinet-atari-$(FUJINET_LIB).lib _cache/atari/picoboot.bin
 	defoogi make -f tools/atari/build.mk FUJINET_LIB=$(FUJINET_LIB) $(if $(TEST),TEST=$(TEST)) $(if $(XFLAGS),XFLAGS="$(XFLAGS)")
+
+# The Atari 5200: the same client as a 128K Super Cart (src/atari5200,
+# tools/atari5200/build.mk). Its strips are in the cartridge.
+gen-atari5200: gen/server.h
+	cd server && go run ./cmd/atarigen -o ../gen/atari5200 -rows 4000-7400 -tables 4000 -under 99999 -low ""
+
+atari5200: gen-atari5200
+	defoogi make -f tools/atari5200/build.mk $(if $(TEST),TEST=$(TEST)) $(if $(XFLAGS),XFLAGS="$(XFLAGS)")
 
 FORCE:

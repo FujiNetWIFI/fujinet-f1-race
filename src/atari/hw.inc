@@ -5,15 +5,15 @@
 .ifdef __ATARI5200__
 ; the 5200 (src/atari5200, f1-a52.cfg): the same ANTIC, GTIA and POKEY at
 ; other addresses, the graphics in its 16K of RAM, the crt0's shadows in
-; zero page where the OS's were
+; zero page where the OS's were; the strips in the cartridge
 GTIA    = $C000
 POKEY   = $E800
+PMG     = $0800         ; PMBASE (single-line)
 TEXT    = $1000         ; a text screen, 24 x 40
-PMG     = $1800         ; PMBASE (single-line)
-DLS     = $2400         ; the race's display list
-STUBS   = $2800         ; the interrupts' stubs
-TRACK   = $3000         ; the circuit, a byte a slice
-BACK    = $A000         ; the clouds and the far hills (in the cartridge)
+DLS     = $1600         ; the race's display list
+STUBS   = $1800         ; the interrupts' stubs
+TRACK   = $1C00         ; the circuit, a byte a slice
+BACK    = $2500         ; the clouds and the far hills (a copy of the cartridge's: f1-a52.cfg)
 .elseif .defined(ATARI48)
 ; a 48K 400 or 800 (f148.cfg): everything under $C000, the OS always in
 GTIA    = $D000
@@ -125,3 +125,66 @@ RACE_TOP  = 16          ; the first line under the words
 RACE_END  = 192
 STUB      = 27          ; an interrupt's stub, bytes
 NSTUBS    = 37          ; of them: the words', the sky's seven, the road's 29
+
+; Where a file's code and tables go. On the 5200 the program is the four
+; banks of a Super Cart (src/atari5200/f1-a52.cfg): the rows' code is in
+; the bank that is in between the road's bottom line and the rows' end (W),
+; the rest of a frame's work in a bank with the strips (S), which is in
+; while the road is on the screen. Elsewhere there is one program.
+.macro  SEG_ROWS
+.ifdef __ATARI5200__
+        .segment "WCODE"
+.else
+        .code
+.endif
+.endmacro
+.macro  SEG_ROWSRO
+.ifdef __ATARI5200__
+        .segment "WRODATA"
+.else
+        .rodata
+.endif
+.endmacro
+.macro  SEG_RACE
+.ifdef __ATARI5200__
+        .segment "SCODE"
+.else
+        .code
+.endif
+.endmacro
+.macro  SEG_RACERO
+.ifdef __ATARI5200__
+        .segment "SRODATA"
+.else
+        .rodata
+.endif
+.endmacro
+
+; A routine that other banks call on the 5200 (tools/atari5200/far.txt):
+; there its wrapper has its name (gen/atari5200/far.s), and it is the
+; wrapper's _ovl_... (in its own file the plain name is still its own).
+.macro  FARX    name
+.ifdef __ATARI5200__
+        .export .ident(.concat("_ovl", .string(name))) := name
+.else
+        .export name
+.endif
+.endmacro
+
+; ...and that routine as its own bank calls it: with no wrapper
+.macro  FARI    name
+.ifdef __ATARI5200__
+        .import .ident(.concat("_ovl", .string(name)))
+        name = .ident(.concat("_ovl", .string(name)))
+.else
+        .import name
+.endif
+.endmacro
+
+; The players' code is a frame's work too (on the 5200: with the strips).
+.macro  SEG_SPR
+        SEG_RACE
+.endmacro
+.macro  SEG_SPRRO
+        SEG_RACERO
+.endmacro

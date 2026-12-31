@@ -126,7 +126,8 @@ static void wav_header(FILE *f, long bytes)
 	put16(f, ch * ss); put16(f, ss * 8); fwrite("data", 1, 4, f); put32(f, bytes);
 }
 
-static int realtime;             /* NetSIO: keep to 60 frames a second */
+static int realtime;             /* NetSIO: keep to the machine's own frames a second */
+static long frame_ns = 16688154; /* 262 lines of 114 cycles at 1.7897725 MHz (PAL: 312 at 1.773447) */
 
 static void frame(void)
 {
@@ -144,7 +145,7 @@ static void frame(void)
 		struct timespec now;
 		clock_gettime(CLOCK_MONOTONIC, &now);
 		if (!next.tv_sec) next = now;
-		next.tv_nsec += 16683333;
+		next.tv_nsec += frame_ns;
 		if (next.tv_nsec >= 1000000000) { next.tv_nsec -= 1000000000; next.tv_sec++; }
 		clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL);
 	}
@@ -253,6 +254,7 @@ int main(int argc, char **argv)
 	if (!bios) args[na++] = "-nobasic";
 	args[na++] = pal ? "-pal" : "-ntsc";
 	realtime = netsio != NULL;
+	if (pal) frame_ns = 20055857;
 	if (netsio) { args[na++] = "-netsio"; args[na++] = (char *)netsio; args[na++] = "-nopatchall"; }
 	if (bios) {     /* a 32K 5200 cartridge, or a 128K Super Cart (a read of $BFD0 + 4n: bank n; of $BFE0 on: the last) */
 		struct stat st;

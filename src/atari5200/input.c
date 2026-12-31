@@ -10,7 +10,6 @@
  *   #              S: the scorecard
  *   4, 6           turn the view (play.c: a digit means that on the hole)
  *   0-9            the digits (the waiting room: a course's number)
- *   PAUSE          the sound off and on
  *
  * The stick is the crt0's VBI's copy of the pots (PADDL0/1, 114 at rest),
  * read through a dead zone; the top button is GTIA's TRIG0, the lower one
@@ -39,7 +38,6 @@
 #define K_PAUSE  14
 
 extern volatile uint8_t fuji_a5200_key;     /* crt0.s */
-extern uint8_t snd_mute;                    /* snd.s */
 
 uint8_t inp_dir, inp_btn, ev_btn, ev_key;
 uint8_t inp_hook, inp_hook_dir, inp_hook_btn, inp_hook_key;
@@ -80,8 +78,6 @@ void input_poll(void)
             key_latch = 'S';
         else if (k < K_STAR)
             key_latch = '0' + k - 1;        /* the digits */
-        else if (k == K_PAUSE)
-            snd_mute ^= 1;
     }
 
     if (inp_hook) {

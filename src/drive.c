@@ -203,6 +203,11 @@ void drive_event(uint8_t ev)
     case RUN_HIT:
         things_hit();
         break;
+#ifdef TWO_BUTTONS
+    case RUN_GAS:
+        hud_say(auto_gas ? "AUTO GAS" : TXT_GAS_BUTTON);
+        break;
+#endif
     case RUN_TICK:
         racing = my_seat < SEATS && (SEAT_FLAGS(my_seat) & SEAT_RACING);
         field = racers();

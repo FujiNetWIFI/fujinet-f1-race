@@ -26,7 +26,7 @@ CFLAGS := -t atari -Os -Cl -O --cpu 6502 -DUSING_FUJINET_LIB=1 \
 AFLAGS := -t atari --asm-include-dir src/atari --asm-include-dir $(GEN) --bin-include-dir $(GEN)
 
 SRC_C := src/atari/scr.c src/atari/plat.c src/atari/input.c src/atari/race.c
-SRC_S := src/atari/start.s src/atari/dsp.s src/atari/run.s src/atari/road.s src/atari/car.s src/atari/others.s src/atari/sprites.s src/atari/snd.s src/atari/blobs.s $(OVL_S) \
+SRC_S := src/atari/start.s src/atari/dsp.s src/atari/text.s src/atari/run.s src/atari/road.s src/atari/car.s src/atari/others.s src/atari/sprites.s src/atari/snd.s src/atari/blobs.s $(OVL_S) \
 	$(GEN)/tables.s $(GEN)/spr.s
 ifeq ($(TEST),1)
   CFLAGS += -DTEST_BUILD -DTEST_NO_NET

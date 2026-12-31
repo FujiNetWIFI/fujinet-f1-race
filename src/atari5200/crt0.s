@@ -1,10 +1,11 @@
 ;
-; crt0.s -- FujiNet Golf on the 5200: the start (FujiBarrage's, from
-; FujiBlast's, fujinet-lib-experimental's bus/atari5200/crt0.s and
-; M.U.L.E.'s).
+; crt0.s -- FujiNet F1 Racer on the 5200: the start (FujiNet Golf's, from
+; FujiBarrage's, FujiBlast's, fujinet-lib-experimental's
+; bus/atari5200/crt0.s and M.U.L.E.'s).
 ;
 ; The header's $BFFD is $FF, so the BIOS jumps straight here with nothing
-; set up. This clears the chips and all 16K of RAM, sets the RAM vectors at
+; set up (bank 3 is in: f1-a52.cfg; this is the core, the same in every
+; bank). This clears the chips and all 16K of RAM, sets the RAM vectors at
 ; $0200-$021B, turns the pots on, and starts the keypad's IRQ and the VBI,
 ; whose zero page is the BIOS's ($00-$18: the clock, the shadows, the
 ; pots). Display DMA stays off until dsp.s has a display list.
@@ -234,10 +235,10 @@ held:   .res    1               ; the last key
 hold:   .res    1               ; frames until it may count again
 
         .segment "CLAIM"
-        .byte   "FUJI", 1, 0, 0             ; version 1, kind from the size (flat 32K)
+        .byte   "FUJI", 1, 4, 0             ; version 1, kind 4: a Super Cart (the mailbox stays on)
         .byte   $02                         ; $BFE7: PAL-compatible, for the 2-port BIOS
 
         .segment "CARTHDR"
-        .byte   "FUJINET GOLF        "      ; $BFE8: 20 characters, unseen
+        .byte   "FUJINET F1 RACER    "      ; $BFE8: 20 characters, unseen
         .byte   $FF, $FF                    ; $BFFC: year; $BFFD = $FF: no BIOS title
         .word   start                       ; $BFFE: entry

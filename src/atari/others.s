@@ -33,7 +33,8 @@ _o_wheel:    .res MAX_CARS
 touch:  .res 1
 hit:    .res 1
 
-        .code
+        .include "hw.inc"
+        SEG_RACE
 
 ; uint8_t __fastcall__ others_step(uint8_t touch)
 _others_step:

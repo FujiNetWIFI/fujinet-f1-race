@@ -33,7 +33,7 @@
 ; in it: gen/atari/rowcode.inc), which is what makes sixty frames a second
 ; of it: a row is 150 cycles, a change of slice or of zone some 100 more.
 ;
-        .export _road_init, _road_sync, _road_draw, _road_theme, _road_reset
+        .export _road_sync
         .export road_pre, road_rows
         .export _road_slices, _road_shift, _road_spare, _road_end, _road_late, _road_begin
         .export ledge, ledhi, tand3, tdiv4, ti3
@@ -47,6 +47,17 @@
         .include "hw.inc"
         .include "tables.inc"
         .include "osdata.inc"
+.ifdef SHARED_TABLES            ; (the 5200: these are the program's, not the rows' bank's: atarigen)
+        .import tbias
+.endif
+        FARX    _road_init
+        FARX    _road_draw
+        FARX    _road_theme
+        FARX    _road_reset
+        FARX    _road_pre
+.ifdef __ATARI5200__            ; (run.s calls the rows through their wrapper)
+        .export _ovl_w_rows := road_rows
+.endif
 
         .assert LAT_X = 288, error, "the eye's sums are written for LAT_X 288"
         .assert LAT_D = 1552, error, "the eye's sums are written for LAT_D 1552"
@@ -142,11 +153,12 @@ fine:    .res 1
 lat:     .res 1
 shown:   .res 1         ; the coarse scroll the list was last written for
 
-        .rodata
+        .rodata                 ; (on the 5200 the core: the players' code, in another bank, reads it too)
 ; where a row's entry is, from row 47's
 ti3:    .repeat VIEW_N, n
         .byte   3 * (VIEW_N - 1 - n)
         .endrepeat
+        SEG_ROWSRO
 
 .ifdef ATARI48
         .segment "OVLRODATA"
@@ -187,6 +199,9 @@ dlimg:  .byte   $70, $70, $70, $42, <HUD, >HUD, $82
         .byte   $41, <DL0, >DL0
 DL_LEN  = * - dlimg
         .assert DL_LEN < 512, error, "the list's copy is written for less than 512 bytes"
+.ifdef ATARI48
+        .assert DL_LEN <= 256, error, "the 48K build's list has a page (f148.cfg: HIGH is after it)"
+.endif
 
 ; a stub, its inks 0
 stub:   pha
@@ -202,7 +217,7 @@ stub:   pha
         jmp     vnext
         .assert * - stub = STUB, error, "the stub is not STUB bytes"
 
-        .code
+        SEG_ROWS
 
 .ifdef ATARI48                  ; (start-up only: with the lobby's screens, in the overlay)
         .segment "OVLCODE"
@@ -372,7 +387,7 @@ _road_sync:
         inc     _road_spare+1
         jmp     @w
 @go:    rts
-        .code
+        SEG_ROWS
 
 ; ---- the rows ----------------------------------------------------------------
 ; On up the screen: x += dx >> 8, dx += the bend's. (The 48K build has no
@@ -546,7 +561,9 @@ rownext: ROWSUMS
 ; ---- a frame ----------------------------------------------------------------
 ; void road_draw(void): a frame, whole (with the screen off)
 _road_draw:
+.ifndef __ATARI5200__           ; (the 5200's road_pre is in another bank: race.c calls it first)
         jsr     road_pre
+.endif
         ; (and on into the rows)
 
 ; What may be written only with the beam under the road (after road_sync):
@@ -684,7 +701,10 @@ road_rows:
 @x:     rts
 
 ; What a frame needs before the beam is waited for: where the eye is, and
-; which way it looks. (Nothing the screen shows is written.)
+; which way it looks. (Nothing the screen shows is written. On the 5200
+; this runs with the road on the screen: the strips' bank.)
+        SEG_RACE
+_road_pre:
 road_pre:
 .ifdef ATARI48
         ; (and no heading: its sky is plain)
@@ -914,6 +934,7 @@ bendat: clc
 
 .endif
 
+        SEG_ROWS
 ; Row X is in another half slice than the row under it (A): on another
 ; slice, that slice's bend and its zone's bits; then the row's zone, and
 ; whether a stretch ends under it. Back with the row's instruction in A,

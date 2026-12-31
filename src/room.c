@@ -59,31 +59,48 @@ static void seat_rows(void)
     }
 }
 
+/* A number the host has changed is his at once, here: the stick held goes
+ * on from it without waiting for the server to say so (an action is a
+ * round trip, and a far server's a slow one). Until our last action is
+ * answered, that setting is as we asked. */
+static uint8_t want_set = NONE, want;
+
+static uint16_t setting(uint8_t n)
+{
+    return net_wait && n == want_set ? want : SETTING(n);
+}
+
+static uint8_t set_shown[NSETTINGS];     /* each setting as its row has it */
+
+static void set_row(uint8_t n)
+{
+    uint16_t v = setting(n);
+    char line[LINE_BUF], *p;
+    set_shown[n] = (uint8_t)v;
+    scr_row(ROW_SET + n, n == cur && host() ? PAL_HILITE : PAL_TEXT);
+    scr_clear_row(ROW_SET + n);
+    p = pad(add(line, set_name[n]), line + 14);
+    switch (n) {
+    case SET_TRACK:
+        p = add(p, trk_ok ? track_name : trk_bad ? "TOO LONG A LAP" : "...");
+        break;
+    case SET_SKILL:
+        p = add(p, skill_name[v < 3 ? v : 0]);
+        break;
+    case SET_QUALIFY:
+        p = add(p, v ? "A LAP FOR THE GRID" : "NONE");
+        break;
+    default:
+        p = numstr(p, v);
+    }
+    scr_text(ROW_SET + n, 4, line);
+}
+
 static void set_rows(void)
 {
     uint8_t n, h = host();
-    uint16_t v;
-    char line[LINE_BUF], *p;
-    for (n = 0; n < NSETTINGS; ++n) {
-        v = SETTING(n);
-        scr_row(ROW_SET + n, h && n == cur ? PAL_HILITE : PAL_TEXT);
-        scr_clear_row(ROW_SET + n);
-        p = pad(add(line, set_name[n]), line + 14);
-        switch (n) {
-        case SET_TRACK:
-            p = add(p, trk_ok ? track_name : trk_bad ? "TOO LONG A LAP" : "...");
-            break;
-        case SET_SKILL:
-            p = add(p, skill_name[v < 3 ? v : 0]);
-            break;
-        case SET_QUALIFY:
-            p = add(p, v ? "A LAP FOR THE GRID" : "NONE");
-            break;
-        default:
-            p = numstr(p, v);
-        }
-        scr_text(ROW_SET + n, 4, line);
-    }
+    for (n = 0; n < NSETTINGS; ++n)
+        set_row(n);
     scr_row(ROW_START, h && cur == NSETTINGS ? PAL_HILITE : PAL_TEXT);
     scr_clear_row(ROW_START);
     scr_clear_row(ROW_HELP);
@@ -94,6 +111,8 @@ static void set_rows(void)
         centre(ROW_HELP, my_seat == NONE ? "WATCHING.   " TXT_ESC ": LEAVE" : "THE HOST STARTS THE RACE.   " TXT_ESC ": LEAVE");
     }
 }
+
+static uint8_t drawn[ROOM_BYTES];        /* the room as the screen has it */
 
 static void say(const char *s)
 {
@@ -115,15 +134,26 @@ void wait_enter(void)
     scr_text(ROW_SET - 1, 2, "THE RACE");
     seat_rows();
     set_rows();
+    memcpy(drawn, room, ROOM_BYTES);
     scr_show();
 }
 
+/* The room has come again (every action is answered with it): what has
+ * changed in it is drawn again, and no more: the seats; the settings. */
 void wait_room(void)
 {
+    uint8_t n;
     if (cur > NSETTINGS)
         cur = 0;
-    seat_rows();
-    set_rows();
+    if (memcmp(drawn + R_SEATS, room + R_SEATS, ROOM_BYTES - R_SEATS) || drawn[R_YOU] != room[R_YOU]) {
+        memcpy(drawn, room, ROOM_BYTES);
+        seat_rows();
+        set_rows();             /* (who the host is may have changed) */
+        return;
+    }
+    for (n = 0; n < NSETTINGS; ++n)
+        if (n != SET_TRACK && (uint8_t)setting(n) != set_shown[n])
+            set_row(n);
 }
 
 void wait_frame(void)
@@ -157,25 +187,32 @@ void wait_frame(void)
                 snd_cue(UI_NO);
                 say(trk_bad ? "THIS MACHINE CANNOT HOLD THAT CIRCUIT" : "THE CIRCUIT IS STILL COMING");
             } else {
+                want_set = NONE;
                 net_act(ACT_START, 0, 0);
                 snd_cue(UI_GO);
             }
         }
     } else if (cur == SET_TRACK) {      /* the circuit after this one, or the one before */
         if (!net_wait && (ev_btn || pressed(IN_LEFT) || pressed(IN_RIGHT))) {
+            want_set = NONE;
             net_act(ACT_STEP, SET_TRACK, !pressed(IN_LEFT));
             snd_cue(UI_TICK);
         }
-    } else if (!net_wait) {
-        v = SETTING(cur);
+    } else {
+        v = was = setting(cur);
         if ((pressed(IN_RIGHT) || ev_btn) && v < most[cur])
-            net_act(ACT_SET, cur, v + 1);
+            ++v;
         else if (pressed(IN_LEFT) && v > least[cur])
-            net_act(ACT_SET, cur, v - 1);
+            --v;
         else if (ev_btn)                        /* (round to the least) */
-            net_act(ACT_SET, cur, least[cur]);
-        if (net_wait)
+            v = least[cur];
+        if (v != was) {
+            want_set = cur;
+            want = v;
+            net_act(ACT_SET, cur, v);
             snd_cue(UI_TICK);
+            set_row(cur);
+        }
     }
     tick_dir();
 }

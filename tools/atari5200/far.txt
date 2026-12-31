@@ -1,0 +1,41 @@
+# far.txt -- what is called from outside its bank (tools/atari5200/mkfar.py):
+# each gets a wrapper in the core (every bank) that picks its bank, calls
+# it, and puts the caller's bank back. Its own is named ovl_<name> when it
+# is built (C: -D; assembly: FARX in hw.inc). tools/atari5200/farcheck.py
+# fails a build that calls across without one.
+#
+# After the name: `net`: not in the test build (TEST=1: no server); `fast`:
+# the switch is made at once, not on a line ANTIC leaves the cartridge
+# alone (bank.s).
+#
+# A far function must not be given a pointer into its caller's bank (it
+# reads with its own bank in): only into RAM, or the core.
+#
+# bank 3 (S): a frame's work, the players
+3 race_run
+3 run_init
+3 run_pose
+3 car_step
+3 road_pre
+3 spr_init
+3 spr_reset
+3 own_put
+3 own_colour
+# bank 2 (W): the rows
+2 w_rows fast
+2 road_init
+2 road_theme
+2 road_reset
+2 road_draw
+# bank 1 (X): the race's C
+1 race_init
+1 race_enter
+1 race_leave
+1 track_begin
+1 track_feed
+1 track_end
+1 drive_enter net
+1 drive_event net
+1 drive_leave net
+# bank 0 (L): the lobby's and the rooms' screens, the appkeys
+0 back_copy

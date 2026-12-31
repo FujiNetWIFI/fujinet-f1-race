@@ -19,6 +19,12 @@ uint8_t plat_rand(void);
 uint8_t plat_hz(void);          /* 50 or 60: the display's frames a second */
 #if defined(__ATARI5200__)
 #define NAME_WHEEL              /* no keyboard: the name from a letter wheel (menus.c) */
+/* A second button: the throttle, unless it is left to itself (the keypad's
+ * #: run.s). The 5200's lower side buttons are its first (TRIG0), the upper
+ * its second. */
+#define TWO_BUTTONS
+#define TXT_GAS_BUTTON "GAS: TOP BUTTON"
+extern uint8_t auto_gas;
 #endif
 extern volatile uint8_t vbi_count;  /* +1 each display frame */
 

@@ -14,10 +14,15 @@
 ; server; what has come from it; then the stick and the cars' steps for the
 ; next frame, and the next frame's eye and sky, which wait for the beam.
 ;
-        .export _race_run, _run_init, _run_pose
         .export _race_ctl, _race_steps, _race_touched, _race_hold, _race_drawn, _race_mine
         .export _green, _clk_min, _clk_sec, _clk_60, _clk_on, _car_steps, _run_len, _run_heard, _run_every, _run_at
-        .import _car_step, _others_step, _race_ticks, _road_sync, road_pre, road_rows, _own_put, spr_think, spr_apply, snd_pitch
+        .import _others_step, _race_ticks, _road_sync, road_pre, spr_think, spr_apply, snd_pitch
+.ifdef __ATARI5200__            ; (the rows' code is another bank's: its wrapper, gen far.s)
+        .import _w_rows
+road_rows = _w_rows
+.else
+        .import road_rows
+.endif
         .import _o_n, _o_seat, _o_flags, _o_slice_lo, _o_slice_hi, _o_frac_lo, _o_frac_hi
         .import _o_speed_lo, _o_speed_hi, _o_lat, _o_wheel
         .importzp _car_slice, _car_frac, _car_speed, _car_lat, _car_wheel, _car_gear, _car_wreck
@@ -32,6 +37,11 @@
 .endif
 
         .include "hw.inc"
+        FARX    _race_run
+        FARX    _run_init
+        FARX    _run_pose
+        FARI    _car_step
+        FARI    _own_put
         .include "tables.inc"
 
 RUN_FRAME = 1           ; (race.h has the same)
@@ -40,6 +50,7 @@ RUN_TICK  = 3
 RUN_PHASE = 4
 RUN_GO    = 5
 RUN_HIT   = 6
+RUN_GAS   = 7           ; (the 5200: # has changed who has the throttle)
 RACE_GO   = 1
 RACE_HOME = 2
 RACE_RIDE = 4
@@ -63,6 +74,17 @@ PH_QLIGHTS = 1
 PH_LIGHTS = 4
 PORTA   = $D300
 TRIG0   = GTIA + $10
+.ifdef __ATARI5200__
+PADDL0  = $11           ; the crt0's copies of the pots
+POT_REST = 114
+POT_DEAD = 12
+POT_LO  = $40           ; forward of this, back of that: a push
+POT_HI  = $A4
+K_STAR  = 11            ; the keypad's keys, as the crt0 leaves them (and one more)
+K_HASH  = 12
+        .import _fuji_a5200_key
+        .export _auto_gas
+.endif
 DIGIT   = $10           ; '0' on the screen
 
         .bss
@@ -83,6 +105,9 @@ _run_heard:    .res 1   ; a frame has come since C last asked
 _run_every:    .res 1   ; RUN_TICK comes when the count of frames has none of these bits (63: every 64th)
 _run_at:       .res 4   ; (the rigs': VCOUNT when the players were done, the words, the steps, and the beam was waited for)
 pend:   .res 1          ; what the frame just made has for C
+.ifdef __ATARI5200__
+_auto_gas: .res 1       ; 1: the throttle is on unless the brake is (as a one-button machine's)
+.endif
 tickn:  .res 1
 left:   .res 1
 held:   .res 1
@@ -105,7 +130,7 @@ t1:     .res 60
 h10:    .res 60
 h1:     .res 60
 
-        .code
+        SEG_RACE
 
 .ifdef ATARI48                  ; (start-up only: in the overlay)
         .segment "OVLCODE"
@@ -248,7 +273,24 @@ quiet:  lda     busy
         sta     _net_credited
 .endif
 keys:
-.ifndef __ATARI5200__
+.ifdef __ATARI5200__
+        lda     _fuji_a5200_key ; the keypad (the crt0's IRQ leaves a press here, and one more than its key)
+        beq     @no
+        ldx     #0
+        stx     _fuji_a5200_key
+        cmp     #K_STAR         ; *: leave
+        bne     @hash
+        lda     #RUN_KEY
+        rts
+@hash:  cmp     #K_HASH         ; #: the throttle by itself, or the upper buttons'
+        bne     @no
+        lda     _auto_gas
+        eor     #1
+        sta     _auto_gas
+        lda     #RUN_GAS
+        sta     pend
+@no:
+.else
         lda     SKSTAT          ; ESC (the keyboard's IRQ is off with the OS: the chip is asked)
         and     #$04
         bne     @no
@@ -366,6 +408,47 @@ drive:  jsr     stick
 ; brakes, and the throttle is on unless it does; forward is a lower gear,
 ; back a higher.
 stick:
+.ifdef __ATARI5200__
+        ; The 5200's stick is two pots (the crt0's blank reads them: 114 at
+        ; rest, 0 to 227). The wheel goes where the stick is: three eighths
+        ; of a step past a dead zone of twelve either side, the whole lock
+        ; at about a hundred. Forward and back are the gears, as a push.
+        ; The lower buttons brake; the upper are the throttle, unless it is
+        ; left to itself (#).
+        sec
+        lda     PADDL0
+        sbc     #POT_REST
+        bcs     @right
+        eor     #$FF            ; left: -d
+        adc     #1
+        jsr     lock
+        eor     #$FF
+        clc
+        adc     #1
+        jmp     @steer
+@right: jsr     lock
+@steer: sta     _in_steer
+        ldx     #0              ; 1 forward, 2 back
+        lda     PADDL0 + 1
+        cmp     #POT_LO
+        bcs     @nf5
+        inx
+@nf5:   cmp     #POT_HI
+        bcc     @nb5
+        ldx     #2
+@nb5:   ldy     #0
+        lda     _auto_gas
+        bne     @on
+        lda     SKSTAT          ; the upper buttons (bit 3 clear: held)
+        and     #$08
+        bne     @off
+@on:    ldy     #DO_GAS
+@off:   lda     TRIG0
+        bne     @gas
+        ldy     #DO_BRAKE
+@gas:   sty     tmp1
+        txa
+.else
         lda     PORTA
         eor     #$FF
         and     #$0F
@@ -384,6 +467,7 @@ stick:
         bne     @gas
         ldy     #DO_BRAKE
 @gas:   sty     tmp1
+.endif
         txa                     ; a push that was not there the last frame
         eor     held
         stx     held
@@ -416,6 +500,26 @@ stick:
 @x:
 .endif
         rts
+
+.ifdef __ATARI5200__
+; A = how far the stick is from its rest (0 to 114): the wheel it asks for
+lock:   sec
+        sbc     #POT_DEAD
+        bcs     @out
+        lda     #0
+        rts
+@out:   lsr     a               ; a half less an eighth
+        sta     tmp1
+        lsr     a
+        lsr     a
+        eor     #$FF
+        sec
+        adc     tmp1
+        cmp     #STEER_MAX
+        bcc     @x
+        lda     #STEER_MAX
+@x:     rts
+.endif
 
 ; ---- what the steps bring ---------------------------------------------------
 ; The lamps' count (ours: every machine goes at the same tick), the clock,
