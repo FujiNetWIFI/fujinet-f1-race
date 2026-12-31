@@ -26,6 +26,7 @@
 #endif
 #define HUD_ADDR    (TEXT_ADDR + 960)
 #define TRACK_MAX   1152        /* slices: a lap of 9 km and a little */
+#define VIEW_AHEAD  55          /* slices past the eye's that the picture may show (gen/atari/tables.inc) */
 
 #ifdef __ATARI5200__
 #define GTIA_PAL    0x0E        /* (NTSC only) */

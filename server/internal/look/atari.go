@@ -3,7 +3,6 @@ package look
 import (
 	"image"
 	"math"
-	"os"
 
 	"fujif1/internal/pal"
 	"fujif1/internal/road"
@@ -39,12 +38,8 @@ const (
 
 // AtariView is its road. It has no hills: a rise in view costs the 6502
 // some five thousand cycles a frame for where each row then goes, and the
-// frame has three thousand to spare. The road keeps its sixty frames a
-// second instead. (The client's road.s can do them, and with
-// F1_ATARI_HILLS=1 this is the view for a client built with HILLS=1: fifty
-// frames a second on a PAL machine, thirty on an NTSC one where a rise
-// shows.)
-var AtariView = road.NewView(AtW, AtN, 72, 1.15, os.Getenv("F1_ATARI_HILLS") != "").Stepped(1)
+// road keeps its sixty frames a second instead.
+var AtariView = road.NewView(AtW, AtN, 72, 1.15, false).Stepped(1)
 
 // AtRow is a width of road: half of it, its kerbs and its dashes, pixels.
 type AtRow struct{ HW, Kerb, Dash int }

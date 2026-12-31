@@ -104,7 +104,7 @@ Settings: 0 the circuit's number, 1 laps (1-20), 2 bots (0-7), 3 their skill
 |---|---|---|
 | `h` | seat (255: watching), tick16 | welcome |
 | `e` | code | an error: 1 version, 2 no such room, 3 full, 4 not the host, 5 a bad argument |
-| `t` | n, then n of: id (8), name (12), people, phase | the rooms |
+| `t` | which, of how many, id (8), name (12), people, phase | a room of the list: a frame each |
 | `l` | total16, first16, n, then n of: number16, slices16, theme, name (12) | the circuits |
 | `r` | below | the room |
 | `q` | rev, phase, n, then n rows of 8 | the table, in order of place |
@@ -161,6 +161,11 @@ at the same tick whatever its line's delay: a client sets its own clock by
 
 Between moments a client carries the other cars forward at the speeds it was
 told. A watcher is sent the cars nearest the leader.
+
+While the lamps are lit, the first car of a seated client's list is its own
+(its seat is the client's): where the room has put it, on the line for
+qualifying or on the grid. That is where the client's car starts from; it
+works out no grid of its own.
 
 ## The circuit's bytes
 

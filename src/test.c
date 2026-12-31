@@ -7,6 +7,9 @@
  *   2  the car stands where the rig puts it (race_hold)
  *   3  the circuit test_track, then as 2
  *   4  the circuit test_track, then driven
+ *   5  calib.s's loop of 328,960 cycles with the screen off, and
+ *   6  with the race's screen on: how many frames it took (calib_frames,
+ *      calib_line) is how many of a frame's cycles the program has
  */
 #ifdef TEST_BUILD
 
@@ -20,6 +23,7 @@ extern const uint8_t test_tracks[], test_at_lo[], test_at_hi[], test_len_lo[], t
 extern uint8_t race_hold;
 
 uint8_t test_cmd, test_done;
+void calib(void);               /* calib.s */
 uint8_t test_track;             /* which circuit (a rig sets it, then test_cmd 3: load it) */
 uint16_t test_sum;
 uint32_t test_seed;
@@ -108,11 +112,21 @@ int main(void)
         car_gear = car_wreck = car_laps = 0;
         race_enter();
         test_done = 0;
-        while (test_cmd != 1 && test_cmd < 3) {
+        while (test_cmd != 1 && test_cmd != 5 && test_cmd < 3) {
             race_hold = test_cmd == 2;
             race_frame();
+            if (test_cmd == 6) {        /* (the race's screen on, or off if the rig has poked dsp_dma) */
+                calib();
+                test_cmd = 0;
+                test_done = 1;
+            }
         }
         race_leave();
+        if (test_cmd == 5) {            /* (the display is off: race_leave) */
+            calib();
+            test_cmd = 0;
+            test_done = 1;
+        }
         if (test_cmd == 1) {
             car_check();
             test_cmd = 0;

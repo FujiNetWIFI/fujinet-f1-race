@@ -21,12 +21,12 @@
 ; tools/atarisim/dlicheck.py holds it.
 ;
 ; The race's DLIs are a chain of stubs in RAM, one a change, the inks
-; immediate in each, VDSLST moved on by the tail they share. There are two
-; display lists and two sets of stubs: road.s fills the pair that is not
-; showing and says so (rc_ready), and the vertical blank turns to it. A
-; frame that is not ready in time is shown again; nothing is ever half
-; made. The last stub of a set winds VDSLST back to the first, so a blank
-; that never came (a real Atari loses one now and then) costs nothing.
+; immediate in each, VDSLST moved on by the tail they share. road.s writes
+; the road's inks into them while the beam is away from the road, and says
+; which stub the road's second stretch begins at (rc_n: one byte, so it is
+; never half said). The last stub winds VDSLST back to the first, so a
+; blank that never came (a real Atari loses one now and then) costs
+; nothing.
 ;
 ; The VBI stays short: IRQs go back on first unless it came in over an IRQ
 ; handler; it writes the registers the OS's second stage would copy, and
@@ -37,7 +37,7 @@
         .export _dsp_init, _dsp_mode, _dsp_dma, _dsp_vwait
         .export _dl_text, _rw_bk, _rw_c1, _rw_c2
         .export _pm_x, _pm_col, _pm_size, _pm_sizem, _vbi_count
-        .export rc_ready, rc_back, rc_hs, rc_dl_lo, rc_dl_hi, rc_st_lo, rc_st_hi, rc_rd_lo, rc_rd_hi
+        .export rc_n
         .export vnext, vwrap, vroad
         .export _race_ticks
         .export _vbi_owed, _vbi_rest
@@ -64,8 +64,8 @@ nx_c2:   .res 1
 
         .segment "ZEROPAGE"
 dli_idx: .res 1         ; the text row the next DLI loads
-rc_first: .res 2        ; the first stub of the set that is showing
-rc_road:  .res 2        ; ...and the first of its road's
+dli_x:   .res 1         ; (X, while a stub's tail uses it)
+rc_n:    .res 1         ; the stub the road's second stretch begins at
 
         .segment "BSS2"
 _dsp_dma:   .res 1      ; SDMCTL: 0 while a screen is built
@@ -76,14 +76,6 @@ _pm_size:   .res 4      ; SIZEP0-3
 _pm_sizem:  .res 1
 _vbi_count: .res 1
 _vbi_owed:  .res 1      ; bit 7: the long half of a VBI is still to do
-rc_ready:   .res 1      ; the set road.s has just made is whole: turn to it
-rc_back:    .res 1      ; the set road.s makes next (0 or 1)
-rc_cur:     .res 1      ; the set that is showing
-rc_hs:      .res 2      ; each set's fine scroll, for the sky
-rc_dl_lo:   .res 2      ; and where its display list begins (road.s: it ends at a fixed place)
-rc_dl_hi:   .res 2
-rc_rd_lo:   .res 2      ; and its road's first stub (they end at a fixed place too)
-rc_rd_hi:   .res 2
 ticks:      .res 1      ; sixtieths, counted by the vertical blank
 taken:      .res 1      ; ...and those race_ticks has given out
 is_pal:     .res 1
@@ -92,8 +84,15 @@ masked:     .res 1
 twice:      .res 1
 
         .rodata
-rc_st_lo:   .byte <STUBS, <(STUBS + $400)
-rc_st_hi:   .byte >STUBS, >(STUBS + $400)
+; the stubs (and past the last, the first: a road of one stretch has no second)
+stub_lo: .repeat NSTUBS, n
+        .byte   <(STUBS + n * STUB)
+        .endrepeat
+        .byte   <STUBS
+stub_hi: .repeat NSTUBS, n
+        .byte   >(STUBS + n * STUB)
+        .endrepeat
+        .byte   >STUBS
 
         .code
 
@@ -124,12 +123,6 @@ _dsp_init:
         sta     VDSLST
         lda     #>tdli
         sta     VDSLST+1
-        lda     #<STUBS
-        sta     rc_first
-        lda     #>STUBS
-        sta     rc_first+1
-        lda     #1
-        sta     rc_back
         lda     #5
         sta     fifth
         lda     #0
@@ -213,18 +206,21 @@ vnext:  lda     VDSLST
 @x:     pla
         rti
 
-vwrap:  lda     rc_first
+vwrap:  lda     #<STUBS
         sta     VDSLST
-        lda     rc_first+1
+        lda     #>STUBS
         sta     VDSLST+1
         pla
         rti
 
-; the sky's last stub goes on to the road's first, wherever that is
-vroad:  lda     rc_road
+; the top stretch's stub goes on to the next stretch's, wherever that is
+vroad:  stx     dli_x
+        ldx     rc_n
+        lda     stub_lo,x
         sta     VDSLST
-        lda     rc_road+1
+        lda     stub_hi,x
         sta     VDSLST+1
+        ldx     dli_x
         pla
         rti
 
@@ -306,32 +302,15 @@ vbi:
         sta     GRACTL          ; no players on text (they'd keep their last byte)
         jsr     prep
         jmp     @tail
-        ; the race: turn to the set road.s has made, if it has made one
-@race:  lda     rc_ready
-        beq     @keep
-        lda     #0
-        sta     rc_ready
-        lda     rc_back
-        sta     rc_cur
-        eor     #1
-        sta     rc_back
-@keep:  ldx     rc_cur
-        lda     rc_dl_lo,x
+        ; the race
+@race:  lda     #<DL0
         sta     DLISTL
-        lda     rc_dl_hi,x
+        lda     #>DL0
         sta     DLISTL+1
-        lda     rc_st_lo,x
+        lda     #<STUBS
         sta     VDSLST
-        sta     rc_first
-        lda     rc_st_hi,x
+        lda     #>STUBS
         sta     VDSLST+1
-        sta     rc_first+1
-        lda     rc_rd_lo,x
-        sta     rc_road
-        lda     rc_rd_hi,x
-        sta     rc_road+1
-        lda     rc_hs,x
-        sta     HSCROL
         lda     #0              ; the words: white on black
         sta     COLBK
         sta     COLPF2

@@ -44,15 +44,17 @@ if [ "$got" = "$want" ]; then echo "the drive's sum is $got, as the server's"; e
 echo "== the pace"
 # each circuit: three pulls back on the stick for the top gear, then a lap
 # and more flat out. A frame must be made for every frame shown; what is
-# left of the worst frame is told (a turn of the wait is 14 cycles).
-drawn=$(sym _race_drawn); spare=$(sym _road_spare)
+# left of the worst frame is told (a turn of the wait is 18 cycles), and
+# whether any frame was still being written when the beam came back to the
+# road.
+drawn=$(sym _race_drawn); spare=$(sym _road_spare); late=$(sym _road_late); endl=$(sym _road_end)
 for track in 0 1 2; do
     {
         echo "wait 300"
         echo "poke $(sym _test_track) $track"
         echo "poke $(sym _test_cmd) 4"
         for n in 1 2 3; do echo "wait 150"; echo "joy0 2"; echo "wait 4"; echo "joy0 0"; done
-        echo "trace pace$track.csv $spare,$(printf '%x' $((0x$spare + 1))),$drawn,$(printf '%x' $((0x$drawn + 1)))"
+        echo "trace pace$track.csv $spare,$(printf '%x' $((0x$spare + 1))),$drawn,$(printf '%x' $((0x$drawn + 1))),$late,$endl"
         echo "wait 6000"
         echo "trace off"
     } > "$OUT/pace$track.txt"
@@ -63,10 +65,12 @@ rows = [[int(x, 16) for x in l.strip().split(",")[2:]] for l in open(sys.argv[1]
 spare = [r[0] | r[1] << 8 for r in rows]
 drawn = [r[2] | r[3] << 8 for r in rows]
 made = (drawn[-1] - drawn[0]) & 0xFFFF
-left = sorted(((spare[i] - spare[i - 1]) & 0xFFFF) * 14 for i in range(1, len(rows)) if drawn[i] != drawn[i - 1])
-print("circuit %s: %d frames made in %d shown; cycles to spare: least %d, median %d" %
-      (sys.argv[2], made, len(rows) - 1, left[0], left[len(left) // 2]))
-sys.exit(0 if made >= len(rows) - 2 else 1)
+left = sorted(((spare[i] - spare[i - 1]) & 0xFFFF) * 18 for i in range(1, len(rows)) if drawn[i] != drawn[i - 1])
+late = (rows[-1][4] - rows[0][4]) & 0xFF
+ends = sorted(set(r[5] for r in rows[1:]))
+print("circuit %s: %d frames made in %d shown, %d of them late; cycles to spare: least %d, median %d; done by line %d at the latest" %
+      (sys.argv[2], made, len(rows) - 1, late, left[0], left[len(left) // 2], 2 * max(e if e < 112 else 0 for e in ends)))
+sys.exit(0 if made >= len(rows) - 2 and late == 0 else 1)
 PY
 done
 exit $fail

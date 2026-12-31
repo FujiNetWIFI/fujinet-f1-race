@@ -21,7 +21,7 @@ SRC_S := src/atari/start.s src/atari/dsp.s src/atari/road.s src/atari/car.s src/
 ifeq ($(TEST),1)
   CFLAGS += -DTEST_BUILD -DTEST_NO_NET
   SRC_C += src/test.c
-  SRC_S += gen/atari/testtrack.s
+  SRC_S += gen/atari/testtrack.s src/atari/calib.s
   B := build/atari-test
   R := r2r/atari-test
   LIBS :=

@@ -168,15 +168,17 @@ func (g *Game) start() {
 		g.Entry = e
 		g.changed()
 	}
-	bots := 0
+	bots, grid := 0, 0
 	for n := range g.Seats {
 		s := &g.Seats[n]
 		if !s.Used && bots < g.Set[proto.SetBots] {
 			*s = Seat{Used: true, Bot: true, Name: botNames[n], driver: &bot.Driver{Skill: g.Set[proto.SetSkill], Lane: (n%3 - 1) * 18}}
 			bots++
 		}
-		s.Racing = s.Used
-		s.Grid = n
+		if s.Racing = s.Used; s.Racing {
+			s.Grid = grid // (with no qualifying: in the order of the seats)
+			grid++
+		}
 	}
 	if g.Set[proto.SetQualify] != 0 {
 		g.line(proto.PhQLights)
@@ -514,6 +516,13 @@ func (g *Game) Snap(you, most int) proto.Snap {
 		if n != you && s.Racing && !(s.Done && g.Phase == proto.PhQualify) {
 			near = append(near, n)
 		}
+	}
+	// on the lamps a client's own car is the first of the list: where the
+	// room has put it, which is where it starts from
+	if lights := g.Phase == proto.PhQLights || g.Phase == proto.PhLights; lights && you >= 0 && g.Seats[you].Racing {
+		s := &g.Seats[you]
+		sn.Cars = append(sn.Cars, proto.Car{Seat: you, Slice: int(s.Car.Slice), Frac: int(s.Car.Frac >> 8), Lat: int(s.Car.Lat >> 8)})
+		most = max(1, most-1)
 	}
 	me := &g.Seats[from].Car
 	gap := func(n int) int {

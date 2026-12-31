@@ -218,21 +218,9 @@ func (c *Client) Drive() error {
 	}
 	s := c.Snap
 	if s.Phase != c.phase { // a new phase: on the lamps the car is where the room puts it
-		if (s.Phase == proto.PhQLights || s.Phase == proto.PhLights) && c.Seat < proto.Seats {
-			c.Car = car.Car{}
-			if s.Phase == proto.PhQLights {
-				c.Car.Lat = int16((c.Seat*16 - 56) << 8)
-			} else {
-				grid := 0
-				for place, row := range c.Table.Rows {
-					if row.Seat == c.Seat {
-						grid = place
-					}
-				}
-				at := c.Track.Slices<<16 - (grid/2+1)<<16 - (grid%2)<<15
-				c.Car.Slice, c.Car.Frac = uint16(at>>16), uint16(at)
-				c.Car.Lat = int16((grid%2*2 - 1) * 22 << 8)
-			}
+		if (s.Phase == proto.PhQLights || s.Phase == proto.PhLights) && len(s.Cars) > 0 && s.Cars[0].Seat == c.Seat {
+			own := s.Cars[0]
+			c.Car = car.Car{Slice: uint16(own.Slice), Frac: uint16(own.Frac << 8), Lat: int16(own.Lat << 8)}
 		}
 		c.phase, c.tick = s.Phase, s.Tick
 	}
@@ -244,6 +232,9 @@ func (c *Client) Drive() error {
 	}
 	var others []*car.Car
 	for _, o := range s.Cars {
+		if o.Seat == c.Seat {
+			continue
+		}
 		others = append(others, &car.Car{Slice: uint16(o.Slice), Frac: uint16(o.Frac << 8), Lat: int16(o.Lat << 8), Speed: uint16(o.Speed)})
 	}
 	for n := 0; n < min(ticks, 30); n++ {

@@ -184,17 +184,15 @@ func (c *conn) frame(typ byte, p []byte) bool {
 		r.mu.Unlock()
 	case proto.CRooms:
 		dev := len(p) > 0 && p[0] == 1
-		c.locked(func() {
-			var b []byte
+		c.locked(func() { // a room a frame: which of how many, then the room
 			list := c.s.Rooms0(dev, c.room)
-			b = append(b, byte(len(list)))
-			for _, info := range list {
+			for n, info := range list {
 				id, name := make([]byte, proto.RoomLen), make([]byte, proto.TrackName)
 				copy(id, info.ID)
 				copy(name, info.Name)
-				b = append(append(append(b, id...), name...), byte(info.Humans), byte(info.Phase))
+				b := []byte{byte(n), byte(len(list))}
+				c.send(proto.SRooms, append(append(append(b, id...), name...), byte(info.Humans), byte(info.Phase)))
 			}
-			c.send(proto.SRooms, b)
 		})
 	case proto.CTracks:
 		first := 1

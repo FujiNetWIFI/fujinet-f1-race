@@ -11,11 +11,11 @@
 
 /* road.s */
 void road_init(void);
+void road_sync(void);
 void road_draw(void);
 void __fastcall__ road_theme(uint8_t n);
 void road_reset(void);
-extern uint8_t road_hilly, road_top, road_shift;
-void road_track(void);          /* the circuit's table has been filled */
+extern uint8_t road_shift;
 uint8_t race_ticks(void);       /* dsp.s */
 /* sprites.s */
 void __fastcall__ own_put(uint8_t pose);
@@ -49,14 +49,9 @@ uint8_t track_load(const uint8_t *blob, uint16_t len)
     memcpy(track_name, blob + 8, 12);
     track_name[12] = 0;
     runs = blob[4];
-    road_hilly = 0;
     p = blob + 20;
     for (n = 0; n < runs; ++n, p += 3) {
         v = (uint8_t)(p[1] + 7) | (uint8_t)(p[2] + 7) << 4;
-#ifdef ATARI_HILLS              /* (a rise in view costs the frame rate: see server/internal/look/atari.go) */
-        if (p[2])
-            road_hilly = 1;
-#endif
         for (k = p[0]; k; --k) {
             if (at >= road_slices)
                 return 0;
@@ -65,7 +60,7 @@ uint8_t track_load(const uint8_t *blob, uint16_t len)
     }
     if (at != road_slices)
         return 0;
-    road_track();
+    memcpy(TRACK + at, TRACK, VIEW_AHEAD);      /* (a row never looks round the table's end) */
     road_theme(track_theme);
     road_reset();
     return 1;
@@ -119,14 +114,17 @@ void race_enter(void)
     pose = 1;
     own_put(pose);
     road_reset();
-    road_draw();
+    road_draw();                /* (the screen is off: no beam to wait for) */
     dsp_mode = 1;
     dsp_dma = 0x3E;             /* the picture, players and missiles a line at a time */
 }
 
+/* A frame: when the beam has left the road, the stick and the car's steps,
+ * then the picture, which is on the screen before the beam is back. */
 void race_frame(void)
 {
     uint8_t n, p;
+    road_sync();
     stick();
     n = race_ticks();
     if (race_hold)

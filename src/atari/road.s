@@ -1,55 +1,46 @@
 ;
 ; road.s -- the race's picture, a frame at a time. Nothing is drawn: the
 ; road's rows are ready-made strips (gen/atari/rows.bin) and the far hills
-; and clouds are too (back.bin); a frame is a display list that points into
-; them, and the stubs that colour it (dsp.s).
+; and clouds are too (back.bin); a frame is the addresses in a display list
+; that points into them, and the inks in the stubs that colour it (dsp.s).
 ;
 ; The sums are package road's, whole numbers all (server/internal/road, and
 ; server/internal/look/atari.go for this screen's own rules). From the eye,
 ; 5 m behind our car, row 0 at the bottom of the screen and up:
 ;
-;       at    = eye's fraction + the row's distance     (256ths of a slice)
-;       slice = eye's slice + at >> 8
+;       h     = (eye's fraction + the row's distance) >> 7   (half slices)
 ;       the road's left edge = (x >> 8) - the row's half width
 ;       x  += dx >> 8        dx += the slice's bend's
-;       y  += dy             dy += the slice's rise's
 ;
 ; x is in 256ths of a pixel and starts off-centre by where we are across
-; the road; y is how many rows the road has climbed, in 65,536ths. A row
-; goes where it stands plus y, on the first row not yet taken: one that
-; would go lower is behind a crest and not shown, and one that goes higher
-; fills the rows between.
+; the road. A row's colours are its zone's: its slice's two low bits, which
+; half of the slice, and whether it is the line (zone 8). Up the screen
+; they change where the zone does, but no sooner than two rows after the
+; last change: a stretch of rows has the zone of its bottom one. The row
+; over a stretch interrupts for it, and the stretch's stub is made as its
+; top is found: so the stubs are filled from the last of them back, the top
+; stretch's is always the same one (the far hills' last line interrupts for
+; it), and that one goes on to wherever the next is (rc_n).
 ;
-; A row's colours are its zone's: the slice's two low bits, the top bit of
-; the fraction, and whether it is the line (zone 8). Up the screen they
-; change where the zone does, but no sooner than two rows after the last
-; change: a stretch of rows has the zone of its bottom one. The row over a
-; stretch interrupts for it, and the stretch's stub is made as its top is
-; found: so the road's stubs are filled from the last of the set back, and
-; the sky's last stub goes on to wherever the road's first is.
+; There is one display list and one set of stubs, and the frame is written
+; straight into them: begun when the beam has left the road's bottom row
+; (road_sync) and done before it comes to the road's top row again, half a
+; frame and more later. So nothing is ever shown half made, and what the
+; stick did a sixtieth of a second ago is on the screen. A frame that
+; cannot begin in time waits for the next one.
 ;
-; A display list is in two parts. Its end is at a fixed place in its 1K
-; block: the jump back, before it sixty rows' entries, the bottom row's
-; last, and before the top row's the far hills' fifteen lines. So a row's
-; entry is where it is whatever the frame, and the rows' pass writes each
-; strip's address straight into it. Its head is at the block's start: the
-; words, then the sky's lines, which are always the same (ten plain, the
-; clouds' fourteen strips, then plain ones, each a blank line: ANTIC
-; fetches nothing for it, and the program has the cycles), with the
-; interrupts for the sky's shades where they always are. Where the plain
-; lines have run long enough for this frame's road, a jump goes to the
-; hills. So a frame whose road is as high as the last one's costs the sky
-; nothing; a change of height moves the jump and the hills, and a turn of
-; the backdrop's byte rewrites the 29 strips' addresses.
+; The 48 rows are 48 copies of the same code (ROW, with each row's numbers
+; in it: gen/atari/rowcode.inc), which is what makes sixty frames a second
+; of it: a row is 150 cycles, a change of slice or of zone some 100 more.
 ;
-        .export _road_init, _road_draw, _road_theme, _road_reset, _road_track
-        .export _road_slices, _road_hilly, _road_top, _road_shift
+        .export _road_init, _road_sync, _road_draw, _road_theme, _road_reset
+        .export _road_slices, _road_shift, _road_spare, _road_end, _road_late, _road_begin
+        .export ledge, ledhi, tand3, tdiv4, ti3
         .exportzp eyeslice, eyefrac
-        .import tz_lo, tz_hi, thw, tlmax, tlmin, tddx_lo, tddx_hi, tddy_lo, tddy_hi, tcolours
-        .import rowtop_lo, rowtop_hi, rowtopn_lo, rowtopn_hi
-        .import rc_ready, rc_back, rc_hs, rc_dl_lo, rc_dl_hi, rc_st_lo, rc_st_hi, rc_rd_lo, rc_rd_hi
+        .import tddx_lo, tddx_hi, tcolours
+        .import rowtop1_lo, rowtop1_hi, rowtopn_lo, rowtopn_hi
+        .importzp rc_n
         .import vnext, vwrap, vroad
-        .export _road_spare
         .importzp _car_slice, _car_frac, _car_lat
         .importzp ptr1, ptr2, tmp1, tmp2
 
@@ -58,6 +49,9 @@
 
         .assert LAT_X = 288, error, "the eye's sums are written for LAT_X 288"
         .assert LAT_D = 1552, error, "the eye's sums are written for LAT_D 1552"
+        .assert <TRACK = 0, error, "the circuit's table must begin a page"
+        .assert <BACK = 0, error, "the backdrop must begin a page"
+        .assert BACK_LINE = 128, error, "the backdrop's lines are two to a page"
 
 OWN_UNITS = 160         ; our car is this far in front of the eye, 256ths of a slice
 S_P2    = 2             ; where a stub's inks are: COLPF2, COLBK, COLPF1, COLPF0
@@ -65,55 +59,54 @@ S_BK    = 10
 S_P1    = 15
 S_P0    = 20
 S_TAIL  = 25            ; ...and where it goes on to
+SEGS    = NSTUBS - 8    ; stretches of road a frame may have
+TOPSTUB = STUBS + 8 * STUB      ; the top stretch's stub
+SYNC_AT = 112           ; VCOUNT with the road's bottom row behind the beam
+SYNC_TO = 118           ; ...and where it is too late to begin a frame
+LATE_AT = 62            ; a frame not done by here was shown half made
+
+; the sky: 80 lines over the road
+SKY_N   = RACE_END - RACE_TOP - 2 * VIEW_N
+CLOUD_0 = CLOUD_Y - RACE_TOP            ; the clouds' first line of it
+HILL_0  = SKY_N - HILL_N                ; the hills'
+DL_SKY  = DL0 + 7                       ; the list: the sky's lines begin here
+DL_CLOUD = DL_SKY + CLOUD_0
+DL_HILL = DL_CLOUD + 3 * CLOUD_N + (HILL_0 - CLOUD_0 - CLOUD_N)
+ROWENT  = DL_HILL + 3 * HILL_N          ; row 47's entry; row 0's is the last
+DL_END  = ROWENT + 3 * VIEW_N
 
         .zeropage
 eyeslice: .res 2
 eyefrac:  .res 1
 rx:     .res 3          ; the road's middle, 256ths of a pixel (and a half pixel, for rounding)
 rdx:    .res 4
-ry:     .res 3          ; rows climbed, 65,536ths
-rdy:    .res 3
 ddx:    .res 3          ; the slice's bend's (the third byte its sign)
-ddy:    .res 3
-atlo:   .res 1
-lasthi: .res 1
-sp:     .res 2          ; the row's slice
-zs:     .res 1          ; its zone, less the fraction's bit
+lasth:  .res 1          ; the last row's half slice ($FF: look again)
+lastk:  .res 1          ; ...and its slice, counted from the eye's
+lastv:  .res 1          ; ...and that slice's byte in the circuit's table
+tp0:    .res 2          ; the eye's slice in the table
+linek:  .res 1          ; the line's slice, counted from the eye's ($FF: out of sight)
+zb0:    .res 1          ; the eye's slice's two low bits
+half:   .res 1
+zs:     .res 1          ; the row's zone, less the half's bit
 zline:  .res 1          ; 8 on the line's slice
 zone:   .res 1
-top:    .res 1          ; the first row of the screen not yet taken
-ll:     .res 1
-alo:    .res 1
-ahi:    .res 1
-rowi:   .res 1
-dle:    .res 2          ; the rows' entries in the list being made: row 59's
-tp:     .res 2          ; the row's slice, in the circuit's table
-lastv:  .res 1          ; ...and its byte there
-instr:  .res 1
-lastb:  .res 1          ; the bottom row of the stretch being walked
-under:  .res 1          ; the zone of the stretch under it
+cur:    .res 1          ; the zone of the stretch being walked
+under:  .res 1          ; ...and of the one under it
+lastb:  .res 1          ; its bottom row
 nseg:   .res 1          ; stretches done
-climb:  .res 1          ; a rise has come into view: the rows from here are not where they stand
-dlp:    .res 2          ; into the sky's part of it
-stp:    .res 2          ; into the stubs
-cur:    .res 1
-since:  .res 1
-nsky:   .res 1
-count:  .res 1
-tens:   .res 1
-steps:  .res 1          ; the sky's shades that fit
-si:     .res 1          ; the stub being filled
+stp:    .res 2          ; the next stub to fill
 savex:  .res 1
-savey:  .res 1
 
         .segment "PMGFREE"
-        .bss
 _road_slices: .res 2    ; the lap's slices
-_road_hilly:  .res 1    ; the circuit has rises
-_road_top:    .res 1    ; rows of road in the frame just made
 _road_shift:  .res 1    ; how far the backdrop has moved, pixels
-_road_spare:  .res 2    ; (the rigs': turns of the wait for the last frame to be shown, in all)
-tend:   .res 2          ; the end of the circuit's table
+_road_spare:  .res 2    ; (the rigs': turns of the wait for the beam, in all)
+_road_begin:  .res 1    ; (VCOUNT when the last frame was begun,
+_road_end:    .res 1    ; and when it was done)
+_road_late:   .res 2    ; (frames that were not done in time)
+ledge:  .res VIEW_N     ; each row's left edge and its bias (tbias), the low byte: the players' sums
+ledhi:  .res NEAR_N     ; ...and for the near rows, which have no bias, the high
 theme:  .res THEME_LEN  ; the colours: the sky's eight, the far hills, the nearer, the cloud,
 T_FAR   = 8             ; the ground's two, the road's two, the kerb's two, the paint
 T_FAR2  = 9
@@ -126,48 +119,58 @@ zc_bk:  .res 16         ; a zone's four inks
 zc_p0:  .res 16
 zc_p1:  .res 16
 zc_p2:  .res 16
-bf_top:  .res 2         ; each set: the sky it was made for (its rows of road, its coarse scroll)
-bf_co:   .res 2
-bf_jmp:  .res 2         ; where its jump to the hills is, in the plain lines
-bf_st:   .res 2         ; and how many shades its stubs were chained for
 hb:      .res 2         ; the heading at the start of slice hbs, 256ths of a bend-slice
 hbs:     .res 2
 coarse:  .res 1
 fine:    .res 1
 lat:     .res 1
+shown:   .res 1         ; the coarse scroll the list was last written for
 
         .rodata
-; the backdrop's lines: the clouds', then the hills'
-bk_lo:  .repeat CLOUD_N + HILL_N, n
-        .byte   <(BACK + n * BACK_LINE)
+; where a row's entry is, from row 47's
+ti3:    .repeat VIEW_N, n
+        .byte   3 * (VIEW_N - 1 - n)
         .endrepeat
-bk_hi:  .repeat CLOUD_N + HILL_N, n
-        .byte   >(BACK + n * BACK_LINE)
+; an edge's shift, and its byte
+tand3:  .repeat 256, n
+        .byte   n & 3
         .endrepeat
-; where a row's entry is, from row 59's
-ti3:    .repeat SLOTS, n
-        .byte   3 * (SLOTS - 1 - n)
+tdiv4:  .repeat 256, n
+        .byte   n >> 2
         .endrepeat
-; a shift's part of the strips' table
-toff:   .byte   0, VIEW_N, 2 * VIEW_N, 3 * VIEW_N
-; the lists' ends (their jumps back), and row 59's entries
-END0    = DL0 + $3FD
-END1    = DL1 + $3FD
-dl_lo:  .byte   <DL0, <DL1
-dl_hi:  .byte   >DL0, >DL1
-end_lo: .byte   <END0, <END1
-end_hi: .byte   >END0, >END1
-ent_lo: .byte   <(END0 - 3 * SLOTS), <(END1 - 3 * SLOTS)
-ent_hi: .byte   >(END0 - 3 * SLOTS), >(END1 - 3 * SLOTS)
-head:   .byte   $70, $70, $70, $42, <HUD, >HUD, $82
-H_FIRST = 7                             ; the head: the first ten lines of sky,
-H_CLOUD = H_FIRST + CLOUD_Y - RACE_TOP  ; the clouds' strips,
-H_PLAIN = H_CLOUD + 3 * CLOUD_N         ; the plain lines after them
-PLAIN_0 = CLOUD_Y - RACE_TOP + CLOUD_N  ; ...of which the first is this line of the sky
-N_PLAIN = 140                           ; and there are never more than this
-        .assert CLOUD_Y - RACE_TOP = 10, error, "the head is written for ten lines over the clouds"
-SEGS    = 29            ; stretches of road a frame may have
-        .assert <TRACK = 0, error, "the circuit's table must begin a page"
+
+; The display list. The words; the sky, a blank line for each plain line of
+; it (ANTIC fetches nothing for one, and the program has the cycles) and a
+; strip for each line of cloud and of far hill, the line before each of the
+; seven shades interrupting, and the last for the road; the road's rows.
+.macro  SKYLINE n
+        .local  i
+        .if ((n .mod 10 = 9) .and (n < 70)) .or (n = SKY_N - 1)
+        i .set $80
+        .else
+        i .set 0
+        .endif
+        .if (n >= CLOUD_0) .and (n < CLOUD_0 + CLOUD_N)
+        .byte   $5E | i
+        .word   BACK + BACK_LINE * (n - CLOUD_0)
+        .elseif n >= HILL_0
+        .byte   $5E | i
+        .word   BACK + BACK_LINE * (CLOUD_N + n - HILL_0)
+        .else
+        .byte   i
+        .endif
+.endmacro
+dlimg:  .byte   $70, $70, $70, $42, <HUD, >HUD, $82
+        .repeat SKY_N, n
+        SKYLINE n
+        .endrepeat
+        .assert * - dlimg = ROWENT - DL0, error, "the rows' entries are not where ROWENT says"
+        .repeat VIEW_N
+        .byte   $4D, <NOTHING, >NOTHING
+        .endrepeat
+        .byte   $41, <DL0, >DL0
+DL_LEN  = * - dlimg
+        .assert DL_LEN < 512, error, "the list's copy is written for less than 512 bytes"
 
 ; a stub, its inks 0
 stub:   pha
@@ -185,107 +188,49 @@ stub:   pha
 
         .code
 
-; void road_init(void): the stubs, the lists' heads and jumps back, the
-; line of nothing
+; void road_init(void): the list, the stubs, the line of nothing
 _road_init:
         ldx     #47
         lda     #0
 @n:     sta     NOTHING,x
         dex
         bpl     @n
-        ldx     #1
-@set:   lda     end_lo,x
-        sta     dlp
-        lda     end_hi,x
-        sta     dlp+1
-        ldy     #0              ; the end jumps back to the head
-        lda     #$41
-        sta     (dlp),y
-        iny
-        lda     dl_lo,x
-        sta     (dlp),y
-        sta     rc_dl_lo,x
-        sta     dlp
-        iny
-        lda     dl_hi,x
-        sta     (dlp),y
-        sta     rc_dl_hi,x
-        sta     dlp+1
-        ldy     #H_FIRST-1      ; the head: the words
-@h:     lda     head,y
-        sta     (dlp),y
-        dey
-        bpl     @h
-        ; every line of sky a blank line, each tenth (the line before a
-        ; shade) one that interrupts, seven shades in all
-        ldy     #H_FIRST
-        lda     #10
-        sta     tens
-        lda     #7
-        sta     si
-@pl:    lda     #0
-        dec     tens
-        bne     @b
-        ldx     #10
-        stx     tens
-        ldx     si
-        beq     @b
-        dec     si
-        lda     #$80
-@b:     cpy     #H_CLOUD
-        bcc     @one
-        cpy     #H_PLAIN
-        bcs     @one
-        ora     #$5E            ; a cloud's strip: its address is the scroll's to give
-        sta     (dlp),y
-        iny
-        iny
-@one:   sta     (dlp),y
-        iny
-        cpy     #H_PLAIN + N_PLAIN
-        bcc     @pl
-        ldx     rc_back         ; (X was spent on the tens: which set is it?)
-        lda     dlp+1
-        cmp     dl_hi
-        bne     @x1
         ldx     #0
-        beq     @stubs
-@x1:    ldx     #1
-@stubs: lda     rc_st_lo,x
+@d:     lda     dlimg,x
+        sta     DL0,x
+        inx
+        bne     @d
+@e:     lda     dlimg + 256,x
+        sta     DL0 + 256,x
+        inx
+        cpx     #<DL_LEN
+        bne     @e
+        lda     #<STUBS
         sta     stp
-        lda     rc_st_hi,x
+        lda     #>STUBS
         sta     stp+1
-        lda     #NSTUBS
-        sta     count
+        ldx     #NSTUBS
 @st:    ldy     #STUB-1
 @c:     lda     stub,y
         sta     (stp),y
         dey
         bpl     @c
         jsr     stnext
-        dec     count
-        bne     @st
-        sec                     ; (stp is past the last: back to it)
-        lda     stp
-        sbc     #STUB
-        sta     stp
-        bcs     @l
-        dec     stp+1
-@l:     ldy     #S_TAIL         ; the last stub winds the chain back
-        lda     #<vwrap
-        sta     (stp),y
-        iny
-        lda     #>vwrap
-        sta     (stp),y
-        lda     #$FF
-        sta     bf_top,x
-        sta     bf_co,x
-        sta     bf_jmp,x
-        sta     bf_st,x
         dex
-        bmi     @done
-        jmp     @set
-@done:  rts
+        bne     @st
+        lda     #<vwrap         ; the last stub winds the chain back,
+        sta     STUBS + (NSTUBS - 1) * STUB + S_TAIL
+        lda     #>vwrap
+        sta     STUBS + (NSTUBS - 1) * STUB + S_TAIL + 1
+        lda     #<vroad         ; and the top stretch's goes on to wherever the next is
+        sta     TOPSTUB + S_TAIL
+        lda     #>vroad
+        sta     TOPSTUB + S_TAIL + 1
+        lda     #NSTUBS - 1
+        sta     rc_n
+        lda     #$FF
+        sta     shown
+        rts
 
 stnext: lda     stp
         clc
@@ -340,13 +285,11 @@ _road_theme:
         sta     zc_p2,x
 @no:    dex
         bpl     @z
-        ; the sky's stubs, both sets': the words', then a shade each
-        ldx     #1
-@set:   lda     rc_st_lo,x
+        ; the sky's stubs: the words', then a shade each
+        lda     #<STUBS
         sta     stp
-        lda     rc_st_hi,x
+        lda     #>STUBS
         sta     stp+1
-        stx     savex
         ldx     #0
 @st:    ldy     #S_P2
         lda     theme+T_CLOUD
@@ -364,66 +307,270 @@ _road_theme:
         inx
         cpx     #8
         bne     @st
-        ldx     savex
-        dex
-        bpl     @set
-        rts
-
-; void road_track(void): the circuit's table has been filled: where it ends
-_road_track:
-        clc
-        lda     _road_slices
-        adc     #<TRACK
-        sta     tend
-        lda     _road_slices+1
-        adc     #>TRACK
-        sta     tend+1
         rts
 
 ; void road_reset(void): the heading is to be found again (the car has been
-; put somewhere), and no frame is waiting to be shown (the race's screen is
-; not on)
+; put somewhere)
 _road_reset:
         lda     #0
-        sta     rc_ready
         sta     hb
         sta     hb+1
         sta     hbs
         sta     hbs+1
         rts
 
-; ---- a frame ----------------------------------------------------------------
-; void road_draw(void)
-_road_draw:
-@wait:  lda     rc_ready        ; the last one made is not yet showing
-        beq     @go
-        inc     _road_spare
-        bne     @wait
+; void road_sync(void): wait for the beam to leave the road's bottom row.
+; (A turn of the wait is 18 cycles: the rigs count them.)
+_road_sync:
+@w:     lda     VCOUNT
+        cmp     #SYNC_AT
+        bcc     @spin
+        cmp     #SYNC_TO
+        bcc     @go
+@spin:  inc     _road_spare
+        bne     @w
         inc     _road_spare+1
-        bne     @wait
-        beq     @wait
-@go:    ldx     rc_back
-        lda     ent_lo,x
-        sta     dle
-        lda     ent_hi,x
-        sta     dle+1
-        clc                     ; the road's stubs: from the set's last, back
-        lda     rc_st_lo,x
-        adc     #<((NSTUBS - 1) * STUB)
-        sta     stp
-        lda     rc_st_hi,x
-        adc     #>((NSTUBS - 1) * STUB)
-        sta     stp+1
+        jmp     @w
+@go:    rts
+
+; ---- the rows ----------------------------------------------------------------
+; On up the screen: x += dx >> 8, dx += the bend's.
+.macro  ROWNEXT
+        clc
+        lda     rx
+        adc     rdx+1
+        sta     rx
+        lda     rx+1
+        adc     rdx+2
+        sta     rx+1
+        lda     rx+2
+        adc     rdx+3
+        sta     rx+2
+        clc
+        lda     rdx
+        adc     ddx
+        sta     rdx
+        lda     rdx+1
+        adc     ddx+1
+        sta     rdx+1
+        lda     rdx+2
+        adc     ddx+2
+        sta     rdx+2
+        lda     rdx+3
+        adc     ddx+2
+        sta     rdx+3
+.endmacro
+
+; A row. zlo and zhi2 are its distance (the low byte, twice the high). Its
+; half slice: if that is the last row's, its entry is a plain one; else
+; `change` says. Then the strip: the edge's low two bits choose which of
+; the row's four, and the rest how far back into it the window is.
+.macro  ROWHEAD r, zlo, zhi2
+        .local  same
+        clc
+        lda     eyefrac
+        adc     #zlo
+        rol     a               ; (the sum's top two bits, nine in all)
+        and     #1
+        rol     a
+        adc     #zhi2
+        cmp     lasth
+        beq     same
+        ldx     #r
+        jsr     change          ; A: the row's instruction; the carry set
+        .byte   $2C             ; (BIT: over the next two bytes)
+same:   lda     #$4D
+        sta     ROWENT + 3 * (VIEW_N - 1 - r)
+.endmacro
+
+; A near row: hw its half width, lmax1 one more than the furthest right its
+; edge may be with some of it still to see, lmin the low byte of the
+; furthest left. Its edge is left of the screen as often as on it: then
+; the window is 64 bytes further on.
+.macro  ROWN    r, zlo, zhi2, hw, lmax1, lmin
+        .local  on, gone, next
+        ROWHEAD r, zlo, zhi2
+        lda     rx+1
+        sbc     #hw
+        tax
+        stx     ledge + r
+        lda     rx+2
+        sbc     #0
+        sta     ledhi + r
+        beq     on
+        cmp     #$FF
+        bne     gone
+        cpx     #lmin
+        bcc     gone
+        ldy     tand3,x
+        lda     rowtopn_lo + 4 * r,y
+        sbc     tdiv4,x
+        sta     ROWENT + 3 * (VIEW_N - 1 - r) + 1
+        lda     rowtopn_hi + 4 * r,y
+        sbc     #0
+        sta     ROWENT + 3 * (VIEW_N - 1 - r) + 2
+        bcs     next            ; (always)
+gone:   lda     #<NOTHING
+        sta     ROWENT + 3 * (VIEW_N - 1 - r) + 1
+        lda     #>NOTHING
+        sta     ROWENT + 3 * (VIEW_N - 1 - r) + 2
+        bne     next            ; (always)
+on:     cpx     #lmax1
+        bcs     gone
+        ldy     tand3,x
+        lda     rowtop1_lo + 4 * r,y
+        sbc     tdiv4,x         ; (the carry is clear: the table is one more)
+        sta     ROWENT + 3 * (VIEW_N - 1 - r) + 1
+        lda     rowtop1_hi + 4 * r,y
+        sbc     #0
+        sta     ROWENT + 3 * (VIEW_N - 1 - r) + 2
+next:   ROWNEXT
+.endmacro
+        .assert >NOTHING <> 0, error, "a branch counts on NOTHING not being in page 0"
+
+; A far row: its edge has a bias added (hwlo, hwhi: its half width less
+; the bias), so that it is never under 0 while any of the row shows; lmax1
+; is one more than the furthest right, with the bias.
+.macro  ROWF    r, zlo, zhi2, hwlo, hwhi, lmax1
+        .local  on, vis, gone, next
+        ROWHEAD r, zlo, zhi2
+        lda     rx+1
+        sbc     #hwlo
+        tax
+        stx     ledge + r
+        lda     rx+2
+        sbc     #hwhi
+        beq     on
+gone:   lda     #<NOTHING
+        sta     ROWENT + 3 * (VIEW_N - 1 - r) + 1
+        lda     #>NOTHING
+        sta     ROWENT + 3 * (VIEW_N - 1 - r) + 2
+        bne     next            ; (always)
+on:     cpx     #lmax1
+        bcs     gone
+        ldy     tand3,x
+        lda     rowtop1_lo + 4 * r,y
+        sbc     tdiv4,x         ; (the carry is clear: the table is one more)
+        sta     ROWENT + 3 * (VIEW_N - 1 - r) + 1
+        lda     rowtop1_hi + 4 * r,y
+        sbc     #0
+        sta     ROWENT + 3 * (VIEW_N - 1 - r) + 2
+next:   ROWNEXT
+.endmacro
+
+; ---- a frame ----------------------------------------------------------------
+; void road_draw(void): after road_sync
+_road_draw:
+        lda     VCOUNT
+        sta     _road_begin
         jsr     eye
         jsr     heading
-        jsr     rows
-        jsr     list
-        ldx     rc_back
+        ; the sky: its fine scroll, and its strips' addresses if the byte has changed
         lda     fine
-        sta     rc_hs,x
-        lda     #1
-        sta     rc_ready
-        rts
+        sta     HSCROL
+        lda     coarse
+        cmp     shown
+        beq     @sky
+        sta     shown
+        .repeat CLOUD_N, n      ; (the backdrop's even lines begin a page, its odd ones half of one)
+        .if (n .mod 2) = 0
+        sta     DL_CLOUD + 3 * n + 1
+        .endif
+        .endrepeat
+        .repeat HILL_N, n
+        .if ((CLOUD_N + n) .mod 2) = 0
+        sta     DL_HILL + 3 * n + 1
+        .endif
+        .endrepeat
+        ora     #$80
+        .repeat CLOUD_N, n
+        .if (n .mod 2) = 1
+        sta     DL_CLOUD + 3 * n + 1
+        .endif
+        .endrepeat
+        .repeat HILL_N, n
+        .if ((CLOUD_N + n) .mod 2) = 1
+        sta     DL_HILL + 3 * n + 1
+        .endif
+        .endrepeat
+@sky:
+        ; the rows
+        lda     #$FF
+        sta     lasth
+        sta     lastk
+        sta     lastv
+        sta     cur
+        lda     #0
+        sta     lastb
+        sta     nseg
+        clc
+        lda     eyeslice
+        sta     tp0
+        and     #3
+        sta     zb0
+        lda     eyeslice+1
+        adc     #>TRACK
+        sta     tp0+1
+        ldx     #0              ; the line: slices from the eye's
+        lda     eyeslice
+        ora     eyeslice+1
+        beq     @line
+        sec
+        lda     _road_slices
+        sbc     eyeslice
+        tax
+        lda     _road_slices+1
+        sbc     eyeslice+1
+        beq     @near
+        ldx     #$FF
+@near:  cpx     #VIEW_AHEAD + 1
+        bcc     @line
+        ldx     #$FF
+@line:  stx     linek
+        lda     #<(STUBS + (NSTUBS - 1) * STUB)
+        sta     stp
+        lda     #>(STUBS + (NSTUBS - 1) * STUB)
+        sta     stp+1
+        .include "rowcode.inc"
+        ; the top stretch: if it is too short, and there is one under it, it
+        ; is that one. Its stub is the far hills' own.
+        sec
+        lda     #VIEW_N
+        sbc     lastb
+        cmp     #2
+        bcs     @ok
+        lda     nseg
+        beq     @ok
+        ldx     lastb
+        ldy     ti3,x
+        lda     #$4D
+        sta     ROWENT,y
+        lda     under
+        sta     cur
+        dec     nseg
+@ok:    ldx     cur
+        lda     zc_p2,x
+        sta     TOPSTUB + S_P2
+        lda     zc_bk,x
+        sta     TOPSTUB + S_BK
+        lda     zc_p1,x
+        sta     TOPSTUB + S_P1
+        lda     zc_p0,x
+        sta     TOPSTUB + S_P0
+        sec
+        lda     #NSTUBS
+        sbc     nseg
+        sta     rc_n
+        lda     VCOUNT          ; (was it in time?)
+        sta     _road_end
+        cmp     #LATE_AT
+        bcc     @x
+        cmp     #SYNC_AT
+        bcs     @x
+        inc     _road_late
+        bne     @x
+        inc     _road_late+1
+@x:     rts
 
 ; the eye: OWN_UNITS behind the car, on its line across the road
 eye:    sec
@@ -643,191 +790,22 @@ bendat: clc
         sbc     #7
         rts
 
-; ---- the rows ----------------------------------------------------------------
-; X is the row. The slice it shows, and on a change of slice its bend and
-; its zone's bits; then its zone.
-.macro  ROWHEAD
-        clc
-        lda     eyefrac
-        adc     tz_lo,x
-        sta     atlo
-        lda     tz_hi,x
-        adc     #0
-        cmp     lasthi
-        beq     :+
-        jsr     slice
-:       lda     atlo
-        asl     a
-        lda     zs
-        bcs     :+
-        ora     zline
-        bcc     :++             ; (always)
-:       ora     #1
-:       sta     zone
-.endmacro
-
-; Row X of the screen shows zone `zone`: its instruction, which interrupts
-; if a stretch ends under it (then that stretch's stub is made).
-.macro  ZONEAT
-        .local  same, done
-        lda     zone
-        ldy     cur
-        bpl     :+              ; (the first row: its zone is the stretch's)
-        sta     cur
-:       cmp     cur
-        beq     same
-        txa
-        sec
-        sbc     lastb
-        cmp     #2
-        bcc     same
-        lda     nseg
-        cmp     #SEGS-1
-        bcs     same
-        lda     cur
-        sta     under
-        jsr     stretch
-        lda     zone
-        sta     cur
-        stx     lastb
-        lda     #$CD
-        bne     done            ; (always)
-same:   lda     #$4D
-done:   sta     instr
-.endmacro
-
-; The row's strip: alo, ahi. The road's left edge is (x >> 8) less the half
-; width; the window into the strip is counted back from the strip's top by
-; the edge's place, a quarter of it bytes, the rest the shift.
-.macro  ROWEDGE
-        .local  right, gone, have
-        sec
-        lda     rx+1
-        sbc     thw,x
-        sta     ll
-        lda     rx+2
-        sbc     #0
-        beq     right
-        cmp     #$FF
-        bne     gone
-        lda     ll              ; left of the screen: is any of it on?
-        cmp     tlmin,x
-        bcc     gone
-        and     #3
-        tay
-        txa
-        clc
-        adc     toff,y
-        tay
-        lda     ll
+; Row X is in another half slice than the row under it (A): on another
+; slice, that slice's bend and its zone's bits; then the row's zone, and
+; whether a stretch ends under it. Back with the row's instruction in A,
+; the carry set, X spent.
+change: sta     lasth
         lsr     a
-        lsr     a
-        sta     tmp1
-        sec
-        lda     rowtopn_lo,y
-        sbc     tmp1
-        sta     alo
-        lda     rowtopn_hi,y
-        sbc     #0
-        sta     ahi
-        bne     have            ; (always)
-right:  lda     tlmax,x
-        cmp     ll
-        bcc     gone
-        lda     ll
-        and     #3
-        tay
-        txa
-        clc
-        adc     toff,y
-        tay
-        lda     ll
-        lsr     a
-        lsr     a
-        sta     tmp1
-        sec
-        lda     rowtop_lo,y
-        sbc     tmp1
-        sta     alo
-        lda     rowtop_hi,y
-        sbc     #0
-        sta     ahi
-        bne     have            ; (always)
-gone:   lda     #<NOTHING
-        sta     alo
-        lda     #>NOTHING
-        sta     ahi
-have:
-.endmacro
-
-; Row X of the screen's entry in the list: instr, alo, ahi.
-.macro  ROWPUT
-        ldy     ti3,x
-        lda     instr
-        sta     (dle),y
-        iny
-        lda     alo
-        sta     (dle),y
-        iny
-        lda     ahi
-        sta     (dle),y
-.endmacro
-
-; On up the screen: x += dx >> 8, dx += the bend's.
-.macro  ROWNEXT
-        clc
-        lda     rx
-        adc     rdx+1
-        sta     rx
-        lda     rx+1
-        adc     rdx+2
-        sta     rx+1
-        lda     rx+2
-        adc     rdx+3
-        sta     rx+2
-        clc
-        lda     rdx
-        adc     ddx
-        sta     rdx
-        lda     rdx+1
-        adc     ddx+1
-        sta     rdx+1
-        lda     rdx+2
-        adc     ddx+2
-        sta     rdx+2
-        lda     rdx+3
-        adc     ddx+2
-        sta     rdx+3
-.endmacro
-
-; A = slices ahead of the eye, more than the last row's: on to that slice
-; of the circuit's table, round its end; its bend and rise if they are not
-; the last slice's, and its zone's bits. X is kept.
-slice:  tay
-        sec
-        sbc     lasthi
-        sty     lasthi
-        clc
-        adc     tp
-        sta     tp
-        bcc     @w
-        inc     tp+1
-@w:     lda     tp
-        cmp     tend
-        lda     tp+1
-        sbc     tend+1
-        bcc     slice0
-        lda     tp              ; (carry set)
-        sbc     _road_slices
-        sta     tp
-        lda     tp+1
-        sbc     _road_slices+1
-        sta     tp+1
-        bcs     @w              ; (always)
-slice0: ldy     #0
-        lda     (tp),y
-        cmp     lastv
+        tay                     ; the slice, counted from the eye's
+        lda     #0
+        rol     a
+        sta     half
+        cpy     lastk
         beq     @zone
+        sty     lastk
+        lda     (tp0),y
+        cmp     lastv
+        beq     @bits
         sta     lastv
         and     #$0F
         tay
@@ -840,47 +818,44 @@ slice0: ldy     #0
         sbc     #0
         eor     #$FF
         sta     ddx+2
-        lda     _road_hilly
-        beq     @zone
-        lda     lastv
-        lsr     a
-        lsr     a
-        lsr     a
-        lsr     a
-        tay
-        lda     tddy_lo,y
-        sta     ddy
-        lda     tddy_hi,y
-        sta     ddy+1
-        asl     a
-        lda     #0
-        sbc     #0
-        eor     #$FF
-        sta     ddy+2
-        lda     ddy
-        ora     ddy+1
-        beq     @zone
-        lda     climb           ; a rise: from this row on (unless one came sooner)
-        bne     @zone
-        inc     climb
-@zone:  lda     tp
-        and     #3
+        ldy     lastk
+@bits:  lda     #0
+        sta     zline
+        cpy     linek
+        bcc     @before
+        bne     @past
+        lda     #8
+        sta     zline
+@past:  tya                     ; past the line the slices count from it
+        sbc     linek
+        bcs     @two            ; (always)
+@before: tya
+        adc     zb0
+@two:   and     #3
         asl     a
         sta     zs
-        ldy     #0
-        lda     tp
-        bne     @nl
-        lda     tp+1
-        cmp     #>TRACK
-        bne     @nl
-        ldy     #8
-@nl:    sty     zline
-        rts
-
-; The stretch that has just ended takes its stub: zone cur's inks, at stp,
-; which goes back one. X is kept.
-stretch: stx    savex
-        ldx     cur
+@zone:  lda     half
+        bne     @or
+        lda     zline
+@or:    ora     zs
+        ldy     cur
+        bpl     @have
+        sta     cur             ; (the bottom row: its zone is the first stretch's)
+@have:  cmp     cur
+        beq     @plain
+        sta     zone
+        lda     nseg
+        cmp     #SEGS-1
+        bcs     @plain          ; no stub for another: the rest is this stretch
+        txa
+        sec
+        sbc     lastb
+        cmp     #2
+        bcc     @soon
+        lda     cur
+        sta     under
+        stx     lastb
+        tax                     ; the stretch that has ended takes its stub
         ldy     #S_P2
         lda     zc_p2,x
         sta     (stp),y
@@ -897,398 +872,16 @@ stretch: stx    savex
         lda     stp
         sbc     #STUB
         sta     stp
-        bcs     @x
+        bcs     @s
         dec     stp+1
-@x:     inc     nseg
-        ldx     savex
-        rts
-
-; each row's entry in the list (its strip, and whether it interrupts), and
-; the road's stubs. Until a rise comes into view a row is where it stands;
-; from there on, where it stands and what the road has climbed, on the
-; first row of the screen not taken: one that would be lower is behind a
-; crest, one that would be higher fills the rows between.
-rows:   lda     #0
-        sta     top
-        sta     lasthi
-        sta     lastb
-        sta     nseg
-        sta     climb
-        sta     ry
-        sta     ry+1
-        sta     ry+2
-        sta     rdy
-        sta     rdy+1
-        sta     rdy+2
-        sta     ddy
-        sta     ddy+1
-        sta     ddy+2
-        lda     #$FF
+@s:     inc     nseg
+        lda     zone
         sta     cur
-        sta     lastv
-        clc                     ; the eye's slice in the table
-        lda     eyeslice
-        adc     #<TRACK
-        sta     tp
-        lda     eyeslice+1
-        adc     #>TRACK
-        sta     tp+1
-        jsr     slice0
-        ldx     #0
-frow:   ROWHEAD
-        lda     climb
-        beq     :+
-        jmp     hjoin
-:       ZONEAT
-        ROWEDGE
-        ROWPUT
-        ROWNEXT
-        inx
-        cpx     #VIEW_N
-        beq     fdone
-        jmp     frow
-fdone:  stx     top
-        jmp     rdone
-
-hrow:   ROWHEAD
-hjoin:  lda     climb           ; (the first row of the rise: the rows under it are as they stood)
-        bmi     @on
-        stx     top
-        lda     #$FF
-        sta     climb
-@on:    ROWEDGE
-        txa
-        clc
-        adc     ry+2
-        bvs     hnext           ; (out of all reason)
+        lda     #$CD
         sec
-        sbc     top
-        bmi     hnext           ; behind a crest
-        sta     count           ; rows it fills, less one
-        inc     count
-        stx     rowi
-        ldx     top
-hfill:  cpx     #SLOTS
-        bcs     hfull
-        ZONEAT
-        ROWPUT
-hfull:  inx
-        dec     count
-        beq     hfilled
-        jmp     hfill
-hfilled: stx    top
-        ldx     rowi
-hnext:  ROWNEXT
-        clc
-        lda     ry
-        adc     rdy
-        sta     ry
-        lda     ry+1
-        adc     rdy+1
-        sta     ry+1
-        lda     ry+2
-        adc     rdy+2
-        sta     ry+2
-        lda     ddy             ; (a slice with no rise of its own: dy stays)
-        ora     ddy+1
-        beq     hup
-        clc
-        lda     rdy
-        adc     ddy
-        sta     rdy
-        lda     rdy+1
-        adc     ddy+1
-        sta     rdy+1
-        lda     rdy+2
-        adc     ddy+2
-        sta     rdy+2
-hup:    inx
-        cpx     #VIEW_N
-        beq     hdone
-        jmp     hrow
-hdone:  lda     top
-        cmp     #SLOTS
-        bcc     rdone
-        lda     #SLOTS
-        sta     top
-        ; the top stretch: if it is too short, and there is one under it,
-        ; it is that one; then its stub, the road's first
-rdone:  lda     top
-        sta     _road_top
-        sec
-        sbc     lastb
-        cmp     #2
-        bcs     @ok
-        lda     nseg
-        beq     @ok
-        ldx     lastb
-        ldy     ti3,x
-        lda     #$4D
-        sta     (dle),y
-        clc
-        lda     stp
-        adc     #STUB
-        sta     stp
-        bcc     @a
-        inc     stp+1
-@a:     lda     under
-        sta     cur
-        dec     nseg
-@ok:    jsr     stretch
-        ldx     rc_back
-        clc
-        lda     stp
-        adc     #STUB
-        sta     rc_rd_lo,x
-        lda     stp+1
-        adc     #0
-        sta     rc_rd_hi,x
         rts
-
-; ---- the sky ----------------------------------------------------------------
-; What of the sky's part of the list has changed since this set was last
-; made: the road's height (the jump to the hills, the hills, the stubs'
-; chain) and the backdrop's byte (the strips' addresses).
-list:   ldx     rc_back
-        sec                     ; the sky's lines: 176 less two a row of road
-        lda     #RACE_END - RACE_TOP
-        sbc     top
-        sbc     top
-        sta     nsky
-        lda     top
-        cmp     bf_top,x
-        beq     @scroll
-        sta     bf_top,x
-        jsr     height
-        jsr     hills
-        lda     coarse
-        cmp     bf_co,x
-        beq     @x
-        sta     bf_co,x
-        jmp     clouds
-@scroll: lda    coarse
-        cmp     bf_co,x
-        beq     @x
-        sta     bf_co,x
-        jsr     hillat          ; the hills' addresses alone: their lines are as they were
-        ldx     #0
-        ldy     #1
-@h:     clc
-        lda     bk_lo + CLOUD_N,x
-        adc     coarse
-        sta     (dlp),y
-        iny
-        lda     bk_hi + CLOUD_N,x
-        adc     #0
-        sta     (dlp),y
-        iny
-        iny
-        inx
-        cpx     #HILL_N
-        bne     @h
-        ldx     rc_back
-        jmp     clouds
-@x:     rts
-
-; the clouds' strips' addresses (X the set)
-clouds: clc
-        lda     dl_lo,x
-        adc     #H_CLOUD + 1
-        sta     dlp
-        lda     dl_hi,x
-        adc     #0
-        sta     dlp+1
-        ldx     #0
-        ldy     #0
-@c:     clc
-        lda     bk_lo,x
-        adc     coarse
-        sta     (dlp),y
-        iny
-        lda     bk_hi,x
-        adc     #0
-        sta     (dlp),y
-        iny
-        iny
-        inx
-        cpx     #CLOUD_N
-        bne     @c
-        ldx     rc_back
+@soon:  lda     #$FF            ; too soon after the last change: the next row looks again
+        sta     lasth
+@plain: lda     #$4D
+        sec
         rts
-
-; dlp = where the hills' fifteen lines are: before the top row's entry
-hillat: ldy     top
-        dey
-        clc
-        lda     ti3,y
-        adc     dle
-        sta     dlp
-        lda     dle+1
-        adc     #0
-        sta     dlp+1
-        sec
-        lda     dlp
-        sbc     #3 * HILL_N
-        sta     dlp
-        bcs     @x
-        dec     dlp+1
-@x:     rts
-
-; the hills' lines (X the set): strips, the last of which interrupts for
-; the road; one before a shade that still fits interrupts for that
-hills:  jsr     hillat
-        ; the first of them is line nsky - HILL_N of the sky: lines to the next tenth
-        sec
-        lda     nsky
-        sbc     #HILL_N
-        sta     count           ; (its line)
-        ldy     #0
-        ldx     #0
-@h:     lda     #$5E
-        sta     tmp1
-        ; does line count + 1 begin a shade that fits (ten times a shade's number, no nearer the road than three)?
-        lda     count
-        clc
-        adc     #1
-        sta     tmp2            ; the line after
-        cmp     #71             ; (seven shades: no line past 70 begins one)
-        bcs     @no
-        sec
-@ten:   sbc     #10
-        beq     @is
-        bcs     @ten
-        bcc     @no
-@is:    lda     nsky
-        sec
-        sbc     #3
-        cmp     tmp2
-        bcc     @no
-        lda     #$DE
-        sta     tmp1
-@no:    lda     tmp2
-        cmp     nsky
-        bne     @put
-        lda     #$DE            ; the last line: the road's interrupt
-        sta     tmp1
-@put:   lda     tmp1
-        sta     (dlp),y
-        iny
-        clc
-        lda     bk_lo + CLOUD_N,x
-        adc     coarse
-        sta     (dlp),y
-        iny
-        lda     bk_hi + CLOUD_N,x
-        adc     #0
-        sta     (dlp),y
-        iny
-        inc     count
-        inx
-        cpx     #HILL_N
-        bne     @h
-        ldx     rc_back
-        rts
-
-; The road is at another height (X the set): the jump to the hills moves
-; (the plain line it took the place of is put back), and the sky's stubs
-; are chained for the shades that now fit.
-height: lda     dl_lo,x
-        sta     ptr1
-        lda     dl_hi,x
-        sta     ptr1+1
-        ldy     bf_jmp,x
-        cpy     #$FF
-        beq     @new
-        ; the three bytes the old jump took: plain lines, the tenths interrupting
-        lda     #3
-        sta     count
-@old:   sty     tmp1
-        tya                     ; this byte's line of the sky: PLAIN_0 + (y - H_PLAIN)
-        sec
-        sbc     #H_PLAIN - PLAIN_0 - 1  ; (the line after it)
-        ldy     #0
-        cmp     #71
-        bcs     @w
-        sec
-@ten:   sbc     #10
-        beq     @is
-        bcs     @ten
-        bcc     @w
-@is:    ldy     #$80
-@w:     tya
-        ldy     tmp1
-        sta     (ptr1),y
-        iny
-        dec     count
-        bne     @old
-        ; the new one: the plain lines are nsky - PLAIN_0 - HILL_N, the last of them the jump's
-@new:   sec
-        lda     nsky
-        sbc     #PLAIN_0 + HILL_N + 1
-        clc
-        adc     #H_PLAIN
-        sta     bf_jmp,x
-        tay
-        jsr     hillat          ; (Y is spent)
-        ldy     bf_jmp,x
-        lda     #$01
-        sta     (ptr1),y
-        iny
-        lda     dlp
-        sta     (ptr1),y
-        iny
-        lda     dlp+1
-        sta     (ptr1),y
-        ; the shades that fit: one every ten lines, none within three of the road
-        sec
-        lda     nsky
-        sbc     #3
-        ldy     #0
-@t:     cmp     #10
-        bcc     @fit
-        sbc     #10
-        iny
-        cpy     #7
-        bcc     @t
-@fit:   tya
-        cmp     bf_st,x
-        beq     @x
-        pha
-        lda     bf_st,x         ; the stub that went on to the road's goes on to the next
-        cmp     #$FF
-        beq     @first
-        jsr     stubat
-        ldy     #S_TAIL
-        lda     #<vnext
-        sta     (ptr1),y
-        iny
-        lda     #>vnext
-        sta     (ptr1),y
-@first: pla
-        sta     bf_st,x
-        jsr     stubat          ; and the last shade's goes on to the road's
-        ldy     #S_TAIL
-        lda     #<vroad
-        sta     (ptr1),y
-        iny
-        lda     #>vroad
-        sta     (ptr1),y
-@x:     rts
-
-; ptr1 = stub A of set X
-stubat: tay
-        lda     rc_st_lo,x
-        sta     ptr1
-        lda     rc_st_hi,x
-        sta     ptr1+1
-        tya
-        beq     @x
-@a:     clc
-        lda     ptr1
-        adc     #STUB
-        sta     ptr1
-        bcc     @n
-        inc     ptr1+1
-@n:     dey
-        bne     @a
-@x:     rts
