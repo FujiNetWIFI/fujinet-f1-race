@@ -13,8 +13,12 @@ out = ["<!doctype html><meta charset=utf-8><title>FujiNet F1 Racer: checkpoint 2
        "<style>body{font:15px/1.4 system-ui,sans-serif;margin:2em;background:#16181c;color:#e6e6e6}"
        "h1,h2{font-weight:600}figure{display:inline-block;margin:0 12px 16px 0;vertical-align:top}"
        "figcaption{font-size:13px;color:#aab}img,video{display:block;image-rendering:pixelated;width:448px;border:1px solid #333}"
-       "audio{width:448px}</style>",
+       "audio{width:448px}table{border-collapse:collapse;margin:0 0 1em}td,th{border:1px solid #444;padding:3px 9px;text-align:left}"
+       "p,li{max-width:70ch}</style>",
        "<h1>FujiNet F1 Racer: the Atari 800 and 5200 clients</h1>"]
+notes = os.path.join(root, "notes.html")       # (what was run, the controls: written by hand)
+if os.path.exists(notes):
+    out.append(open(notes).read())
 for d, title in names.items():
     p = os.path.join(root, d)
     if not os.path.isdir(p):

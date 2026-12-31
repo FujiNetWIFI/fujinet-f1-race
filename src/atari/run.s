@@ -51,11 +51,8 @@ RUN_PHASE = 4
 RUN_GO    = 5
 RUN_HIT   = 6
 RUN_GAS   = 7           ; (the 5200: # has changed who has the throttle)
-.ifdef __ATARI5200__    ; VCOUNT by which C's turn must begin, for it to be done before the
-TICK_BY   = 80          ; beam has left the road (112): 64 lines there, the bank's two switches too,
-.else
-TICK_BY   = 86          ; 52 lines here
-.endif
+TICK_BY   = 86          ; VCOUNT by which C's turn must begin, for it to be done before the beam has
+                        ; left the road (112): 52 lines (it has been seen to take 46 on the 5200)
 TICK_MOST = 16          ; ...and how many frames it may wait for such a frame
 LINK_BY   = 72          ; VCOUNT past which (the road half shown) a frame takes nothing from the link
 RACE_GO   = 1
@@ -401,19 +398,11 @@ drive:  jsr     stick
         lda     VCOUNT
         sta     _run_at+2
         jsr     road_pre
-.ifndef NO_THINK
-.ifndef TEST_NO_NET
-        jsr     ns_busy         ; (a frame with a moment on its way in, or our word to send,
-        ora     busy            ; has no time to look for what is in sight: the last look stands)
-        ora     say_due
-        bne     @nothink
-.endif
-        jsr     spr_think
-@nothink:
-.endif
         ; C's turn (the link's housekeeping, once a second), in the time
-        ; this frame would wait for the beam: if there is not enough of it
-        ; left, the next frame's will do, or the one after.
+        ; this frame would wait for the beam, and before the look for what
+        ; is in sight, which such a frame goes without (the last look
+        ; stands): if there is not enough of the frame left, the next
+        ; frame's will do, or the one after.
         ; ...and so is what this frame has found for C (a moment that
         ; changes the lamps, our place or our laps; a thing to hit): if
         ; there is no time for it now, race_run gives it at its next start.
@@ -422,7 +411,7 @@ drive:  jsr     stick
         beq     @notev
         lda     VCOUNT
         cmp     #TICK_BY
-        bcs     tick_back
+        bcs     @think
         lda     #1
         sta     resume
         ldx     #0
@@ -440,16 +429,16 @@ drive:  jsr     stick
 .endif
         rts
 @notev: lda     tick_due
-        beq     tick_back
-        lda     _run_every      ; (a test build's rigs are answered every frame)
-        beq     @tick
+        beq     @think
+        lda     _run_every      ; (a test build's rigs are answered every frame: after the look, below)
+        beq     @think
         lda     VCOUNT
         cmp     #TICK_BY
         bcc     @tick
         inc     tick_due        ; (waiting: but not for ever)
         lda     tick_due
         cmp     #TICK_MOST
-        bcc     tick_back
+        bcc     @think
 @tick:  lda     #0
         sta     tick_due
         lda     #1
@@ -460,6 +449,21 @@ drive:  jsr     stick
         jsr     gave
 .endif
         rts
+@think:
+.ifndef NO_THINK
+.ifndef TEST_NO_NET
+        jsr     ns_busy         ; (a frame with a moment on its way in, or our word to send,
+        ora     busy            ; has no time to look for what is in sight: the last look stands)
+        ora     say_due
+        bne     @nothink
+.endif
+        jsr     spr_think
+@nothink:
+.endif
+        lda     _run_every
+        bne     tick_back
+        lda     tick_due
+        bne     @tick
 tick_back:
         lda     VCOUNT
         sta     _run_at+3
