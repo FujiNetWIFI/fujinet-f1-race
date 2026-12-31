@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# gates.sh -- the Atari client's checks that need no server: the test build
+# in asim (cycle-exact atari800), against the server's own Go.
+#
+#   tools/atarisim/gates.sh [OUTDIR]
+#
+#   the picture  the car stood at 225 places round the three circuits; the
+#                176 lines under the words must be the reference's, pixel
+#                for pixel (server/cmd/atcheck)
+#   the car      the scripted drive of server/internal/car's test, 6000
+#                steps: the same sum
+#   the pace     a lap driven flat out: a frame made for every frame shown
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")/../.." && pwd)
+OUT=$(realpath -m "${1:-$HERE/build/gates-atari}")
+ASIM=$HERE/tools/atarisim/asim
+MAP=$HERE/build/atari-test/f1.map
+ATR=$HERE/r2r/atari-test/f1.atr
+mkdir -p "$OUT"
+( cd "$HERE" && make atari TEST=1 > "$OUT/build.log" 2>&1 ) || { tail -20 "$OUT/build.log"; exit 1; }
+sym() { python3 - "$MAP" "$1" <<'PY'
+import re, sys
+t = open(sys.argv[1]).read().split("Exports list by name:")[1].split("Exports list by value:")[0]
+s = {n: int(a, 16) for n, a in re.findall(r"(\S+)\s+([0-9A-F]{6})\s+\S+", t)}
+print("%x" % s[sys.argv[2]])
+PY
+}
+fail=0
+
+echo "== the picture"
+( cd "$HERE/server" && go run ./cmd/atcheck -map "$MAP" -script "$OUT/places.txt" )
+"$ASIM" ${PAL:+-pal} "$ATR" "$OUT/places.txt" "$OUT" > "$OUT/places.log" 2>&1
+grep -q CRASH "$OUT/places.log" && { echo "the Atari crashed"; fail=1; }
+( cd "$HERE/server" && go run ./cmd/atcheck -shots "$OUT" ) | tail -5 || fail=1
+rm -f "$OUT"/p[0-9][0-9][0-9].mem
+
+echo "== the car"
+printf 'wait 300\npoke %s 1\nuntil %s 1 20000\npeek %s 2\n' "$(sym _test_cmd)" "$(sym _test_done)" "$(sym _test_sum)" > "$OUT/car.txt"
+"$ASIM" "$ATR" "$OUT/car.txt" "$OUT" > "$OUT/car.log" 2>&1
+got=$(grep -E "^$(sym _test_sum): " "$OUT/car.log" | awk '{print $3 $2}')
+want=$(cd "$HERE/server" && grep -o 'const want = 0x[0-9a-f]*' internal/car/car_test.go | tail -1 | sed 's/.*0x//')
+if [ "$got" = "$want" ]; then echo "the drive's sum is $got, as the server's"; else echo "the drive's sum is $got, the server's $want"; fail=1; fi
+
+echo "== the pace"
+# each circuit: three pulls back on the stick for the top gear, then a lap
+# and more flat out. A frame must be made for every frame shown; what is
+# left of the worst frame is told (a turn of the wait is 14 cycles).
+drawn=$(sym _race_drawn); spare=$(sym _road_spare)
+for track in 0 1 2; do
+    {
+        echo "wait 300"
+        echo "poke $(sym _test_track) $track"
+        echo "poke $(sym _test_cmd) 4"
+        for n in 1 2 3; do echo "wait 150"; echo "joy0 2"; echo "wait 4"; echo "joy0 0"; done
+        echo "trace pace$track.csv $spare,$(printf '%x' $((0x$spare + 1))),$drawn,$(printf '%x' $((0x$drawn + 1)))"
+        echo "wait 6000"
+        echo "trace off"
+    } > "$OUT/pace$track.txt"
+    "$ASIM" ${PAL:+-pal} "$ATR" "$OUT/pace$track.txt" "$OUT" > "$OUT/pace$track.log" 2>&1
+    python3 - "$OUT/pace$track.csv" $track <<'PY' || fail=1
+import sys
+rows = [[int(x, 16) for x in l.strip().split(",")[2:]] for l in open(sys.argv[1]) if l.strip()]
+spare = [r[0] | r[1] << 8 for r in rows]
+drawn = [r[2] | r[3] << 8 for r in rows]
+made = (drawn[-1] - drawn[0]) & 0xFFFF
+left = sorted(((spare[i] - spare[i - 1]) & 0xFFFF) * 14 for i in range(1, len(rows)) if drawn[i] != drawn[i - 1])
+print("circuit %s: %d frames made in %d shown; cycles to spare: least %d, median %d" %
+      (sys.argv[2], made, len(rows) - 1, left[0], left[len(left) // 2]))
+sys.exit(0 if made >= len(rows) - 2 else 1)
+PY
+done
+exit $fail

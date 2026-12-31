@@ -6,9 +6,10 @@
 // A place on the lap is a slice (8 m) and a fraction of one in 256ths
 // (1/32 m). A screen has N rows of road; row 0 is the bottom one. Each row
 // has a distance (Z, the same curve on every machine) and a half width
-// (HW). The middle of the road is carried up the screen row by row:
+// (HW). The middle of the road, x in 256ths of a pixel, is carried up the
+// screen row by row with its lean dx in 65,536ths of a pixel a row:
 //
-//	x += dx;  dx += DDX[bend of the slice this row shows]
+//	x += dx >> 8;  dx += DDX[bend of the slice this row shows]
 //
 // which is what makes a bend ahead lean the far road before the near.
 // Hills are the same sum in rows: a row that would be drawn no higher than
@@ -34,10 +35,10 @@ type View struct {
 	Hills bool
 	Z     []uint16  // a row's distance, 1/32 m
 	HW    []uint32  // half the road's width on it, 8.8 pixels
-	DDX   [15]int32 // a bend's change of lean a row, 16.16 pixels (index bend+7)
-	DDY   [15]int32 // a rise's, 16.16 rows
-	LatX  int32     // the bottom row's move for one step across, 16.16 pixels
-	LatD  int32     // and how much less each row up moves
+	DDX   [15]int32 // a bend's change of lean a row, 65,536ths of a pixel (index bend+7)
+	DDY   [15]int32 // a rise's, 65,536ths of a row
+	LatX  int32     // the bottom row's move for one step across, 256ths of a pixel
+	LatD  int32     // and how much less each row up moves, 65,536ths
 	Rise  int       // rows the road may climb over the flat horizon
 }
 
@@ -57,14 +58,31 @@ func NewView(w, n int, half0, lean float64, hills bool) *View {
 			v.DDY[b+7] = int32(float64(b) * 0.9 / track.MaxHill / float64(n) * 65536)
 		}
 	}
-	v.LatX = int32(half0 / LatEdge * 65536)
+	v.LatX = int32(half0 / LatEdge * 256)
 	v.LatD = int32(half0 / LatEdge / (float64(n) - 0.5) * 65536)
+	return v
+}
+
+// Stepped makes the half widths whole pixels, the same for every `rows`
+// rows: for a machine whose rows of road are ready-made, a few widths of
+// them. It returns v.
+func (v *View) Stepped(rows int) *View {
+	for i := 0; i < v.N; i += rows {
+		mid := v.HW[min(v.N-1, i+rows/2)]
+		if rows > 1 && i+rows/2 > 0 {
+			mid = (v.HW[min(v.N-1, i+rows/2)] + v.HW[i+rows/2-1]) / 2
+		}
+		whole := max(1, (mid+128)>>8) << 8
+		for k := i; k < min(v.N, i+rows); k++ {
+			v.HW[k] = whole
+		}
+	}
 	return v
 }
 
 // Row is a row of road.
 type Row struct {
-	X     int32  // the middle of the road, 16.16 pixels
+	X     int32  // the middle of the road, 256ths of a pixel
 	HW    uint32 // half its width, 8.8
 	Slice int    // the slice of the lap it shows
 	Frac  uint8  // and how far into it, 256ths
@@ -92,7 +110,7 @@ func Back(t *track.Track, slice int, frac uint8, lat int) Eye {
 // of it: where the sky begins.
 func (v *View) Rows(t *track.Track, e Eye) ([]Row, int) {
 	rows := make([]Row, v.N)
-	x := int32(v.W/2)<<16 - int32(e.Lat)*v.LatX
+	x := int32(v.W/2)<<8 - int32(e.Lat)*v.LatX
 	dx := int32(e.Lat) * v.LatD
 	var y, dy int32
 	top := 0
@@ -106,7 +124,7 @@ func (v *View) Rows(t *track.Track, e Eye) ([]Row, int) {
 			r.Y, r.Span = top, r.Y-top+1
 			top = r.Y + r.Span
 		}
-		x += dx
+		x += dx >> 8
 		dx += v.DDX[t.Curve(s)+7]
 		y += dy
 		dy += v.DDY[t.Hill(s)+7]
@@ -117,7 +135,7 @@ func (v *View) Rows(t *track.Track, e Eye) ([]Row, int) {
 // Spot is where a thing on the lap is on the screen.
 type Spot struct {
 	Row   int   // the row its foot is on
-	X     int32 // 16.16 pixels
+	X     int32 // 256ths of a pixel
 	HW    uint32
 	Y     int  // rows above the road's bottom row
 	Seen  bool // in front of the eye, near enough, and not behind a crest
@@ -138,6 +156,11 @@ func (v *View) Spot(t *track.Track, rows []Row, e Eye, slice int, frac uint8, la
 	i := sort.Search(v.N, func(k int) bool { return int(v.Z[k]) >= dz })
 	r := rows[i]
 	sp.Row, sp.HW, sp.Y, sp.Seen = i, r.HW, r.Y, r.Span > 0
-	sp.X = r.X + int32(lat)*int32(r.HW)*4 // lat/64 * hw<<8
+	sp.X = r.X + int32(lat)*int32(r.HW)>>6 // lat/64 of the half width
 	return sp
+}
+
+// Edges is the road on a row: it is columns left up to (not with) right.
+func (r *Row) Edges() (left, right int) {
+	return int((r.X - int32(r.HW) + 128) >> 8), int((r.X + int32(r.HW) + 128) >> 8)
 }

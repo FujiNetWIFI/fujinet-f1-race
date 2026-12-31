@@ -43,6 +43,7 @@ type Scene struct {
 	Base int // the canvas's line of road row 0
 	X0   int // the canvas's column of the picture's column 0
 	Own  int // the road row the player's own car stands on
+	RowH int // canvas lines a row of road is tall (0: 1)
 }
 
 // Build makes the scene on a view whose road's bottom row is canvas line base.
@@ -141,8 +142,8 @@ func (sc *Scene) Draws(o SpriteOpts) []Draw {
 			})
 		}
 		d.Sp = sp
-		d.X = sc.X0 + int((spot.X+0x8000)>>16) - sp.W/2
-		d.Y = sc.Base - spot.Y + 1 - sp.H
+		d.X = sc.X0 + int((spot.X+128)>>8) - sp.W/2
+		d.Y = sc.Base - spot.Y*max(1, sc.RowH) + 1 - sp.H
 		d.Row = spot.Row
 		out = append(out, d)
 	}
@@ -155,7 +156,7 @@ func (sc *Scene) Draws(o SpriteOpts) []Draw {
 				continue
 			}
 			sx, sy := perM(spot.HW)/float64(max(1, o.XStep)), perM(spot.HW)*o.Aspect
-			spot.X += int32(lat) * int32(spot.HW) * 4
+			spot.X += int32(lat) * int32(spot.HW) >> 6
 			var sp *Sprite
 			switch th.Kind {
 			case track.KGantry:
@@ -199,7 +200,7 @@ func (sc *Scene) Draws(o SpriteOpts) []Draw {
 		}
 		place(sp, spot, Draw{Kind: DCar, Car: n})
 	}
-	own := road.Spot{Row: sc.Own, X: int32(v.W/2) << 16, HW: v.HW[sc.Own], Y: sc.Own}
+	own := road.Spot{Row: sc.Own, X: int32(v.W/2) << 8, HW: v.HW[sc.Own], Y: sc.Own}
 	turn := 0
 	if st.Speed > 0 {
 		turn = st.Tick / 2

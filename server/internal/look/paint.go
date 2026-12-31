@@ -152,8 +152,7 @@ func (sc *Scene) Road(c *Canvas, o RoadOpts) []Edge {
 		}
 		since++
 		e.Band = band
-		e.L = int((r.X - int32(r.HW)<<8 + 0x8000) >> 16)
-		e.R = int((r.X + int32(r.HW)<<8 + 0x8000) >> 16)
+		e.L, e.R = r.Edges()
 		e.Kerb = (int(r.HW)*int(o.Kerb*256) + 128<<8) >> 16
 		if e.Kerb < max(1, o.KerbMin) {
 			e.Kerb = 0
@@ -174,7 +173,7 @@ func (sc *Scene) Road(c *Canvas, o RoadOpts) []Edge {
 		if o.Dash > 0 && dash == 0 && r.HW >= 6<<8 {
 			dash = 1
 		}
-		mid := int((r.X + 0x8000) >> 16)
+		mid := int((r.X + 128) >> 8)
 		for k := 0; k < r.Span; k++ {
 			y := e.Y - k
 			if y <= limit {

@@ -75,3 +75,24 @@ func TestTouchAndHit(t *testing.T) {
 		t.Errorf("not put back on the road: %+v", c)
 	}
 }
+
+// ScriptSum is the drive's sum as a small machine can keep it: sixteen bits,
+// times 31 and a byte for every byte of the car after every step. The
+// clients' own cars, driven the same way, must come to the same.
+func scriptSum() uint16 {
+	var sum uint16
+	script(6000, func(_ int, c *Car) {
+		for _, b := range []byte{byte(c.Slice), byte(c.Slice >> 8), byte(c.Frac), byte(c.Frac >> 8), byte(c.Speed), byte(c.Speed >> 8),
+			byte(c.Lat), byte(uint16(c.Lat) >> 8), byte(c.Wheel), c.Gear, c.Wreck, c.Laps} {
+			sum = sum*31 + uint16(b)
+		}
+	})
+	return sum
+}
+
+func TestScriptSum(t *testing.T) {
+	const want = 0x293d // (tools/atarisim/gates.sh expects the same of the Atari's car)
+	if got := scriptSum(); got != want {
+		t.Errorf("the drive's small sum is %#04x, not %#04x", got, want)
+	}
+}

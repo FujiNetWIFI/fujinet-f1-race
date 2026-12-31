@@ -1,0 +1,38 @@
+/*
+ * atari.h -- where the Atari client keeps the chips and the graphics
+ * (f1.cfg; hw.inc is the assembly's copy).
+ */
+#ifndef ATARI_H
+#define ATARI_H
+
+#include <stdint.h>
+
+#ifdef __ATARI5200__
+#define GTIA_BASE   0xC000
+#define POKEY_BASE  0xE800
+#define TEXT_ADDR   0x1000
+#define PMG_ADDR    0x1800
+#define TRACK_ADDR  0x3000
+#define CHB_ROM_PG  0xF8        /* the BIOS's font */
+#define RTCLOK_ADDR 0x02        /* the crt0's clock, its low byte */
+#else
+#define GTIA_BASE   0xD000
+#define POKEY_BASE  0xD200
+#define TEXT_ADDR   0x6300
+#define PMG_ADDR    0x7000
+#define TRACK_ADDR  0x5D00
+#define CHB_ROM_PG  0xE0        /* the OS font */
+#define RTCLOK_ADDR 0x14
+#endif
+#define HUD_ADDR    (TEXT_ADDR + 960)
+#define TRACK_MAX   1152        /* slices: a lap of 9 km and a little */
+
+#ifdef __ATARI5200__
+#define GTIA_PAL    0x0E        /* (NTSC only) */
+#else
+#define GTIA_PAL    (*(volatile uint8_t *)(GTIA_BASE + 0x14))
+#endif
+#define GTIA_GRACTL (*(volatile uint8_t *)(GTIA_BASE + 0x1D))
+#define POKEY_RANDOM (*(volatile uint8_t *)(POKEY_BASE + 0x0A))
+
+#endif

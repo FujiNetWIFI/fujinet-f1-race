@@ -1,0 +1,144 @@
+// atcheck holds the Atari client's picture to the reference, pixel for
+// pixel: it writes a script for tools/atarisim/asim that stands the car at
+// places round the circuits and takes the screen at each, and then reads
+// those screens against what internal/look says they should be.
+//
+//	atcheck -map build/atari-test/f1.map -script build/check/script.txt
+//	atcheck -shots build/check
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+
+	"fujif1/internal/look"
+	"fujif1/internal/track"
+	"fujif1/tracks"
+)
+
+func check(err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "atcheck:", err)
+		os.Exit(1)
+	}
+}
+
+// place is a place the car is stood: a circuit, a slice and its fraction's
+// top byte, and across the road.
+type place struct{ track, slice, frac, lat int }
+
+// places: the line, a straight, each sharp bend from before it to its
+// middle, the edges of the road and beyond, and every circuit's rises.
+func places(all []*track.Track) []place {
+	var out []place
+	for n, t := range all {
+		out = append(out, place{n, 0, 0, 0}, place{n, t.Slices - 2, 128, 22}, place{n, 1, 200, -40})
+		for s := 0; s < t.Slices; s++ {
+			c, was := t.Curve(s), t.Curve(s-1)
+			if c != was && (c >= 4 || c <= -4) && len(out) < 400 {
+				out = append(out, place{n, (s - 6 + t.Slices) % t.Slices, 77, 0}, place{n, (s - 2 + t.Slices) % t.Slices, 13, 30},
+					place{n, s, 250, -64}, place{n, (s + 2) % t.Slices, 131, 100})
+			}
+			if h, hw := t.Hill(s), t.Hill(s-1); h != hw && h != 0 && s%5 == 0 {
+				out = append(out, place{n, (s - 5 + t.Slices) % t.Slices, 60, -10}, place{n, s, 0, 0})
+			}
+		}
+		for _, lat := range []int{-127, -80, 64, 127} {
+			out = append(out, place{n, t.Slices / 3, 99, lat})
+		}
+	}
+	return out
+}
+
+// field is what the 176 lines under the words should be: 160 colour
+// register values a line.
+func field(t *track.Track, p place) []uint8 {
+	st := &look.State{Track: t, Me: look.Car{Slice: p.slice, Frac: uint8(p.frac), Lat: p.lat}}
+	c := look.NewCanvas(look.AtW, look.AtLines)
+	sc := look.Build(look.AtariView, st, look.AtLines-1, 0)
+	sc.RowH = look.AtRowH
+	lines := look.AtariField(c, sc)
+	skyline := look.AtLines - look.AtRowH*len(lines)
+	sky, class := look.AtariColours(look.ThemeOf(t.Theme))
+	out := make([]uint8, look.AtW*(look.AtLines-look.AtTop))
+	for y := look.AtTop; y < look.AtLines; y++ {
+		for x := 0; x < look.AtW; x++ {
+			cl := c.Pix[y*look.AtW+x]
+			v := class[cl]
+			if cl == look.CSky0 {
+				v = sky[look.AtariSkyStep(y, skyline)]
+			}
+			out[(y-look.AtTop)*look.AtW+x] = v
+		}
+	}
+	return out
+}
+
+func main() {
+	mapFile := flag.String("map", "", "the client's map file, for the script")
+	script := flag.String("script", "", "write asim's script here")
+	shots := flag.String("shots", "", "the folder of asim's screens to check")
+	flag.Parse()
+	all, err := tracks.All()
+	check(err)
+	list := places(all)
+	if *script != "" {
+		text, err := os.ReadFile(*mapFile)
+		check(err)
+		sym := func(name string) int {
+			m := regexp.MustCompile(`(?m)\b` + name + `\s+([0-9A-F]{6})\s`).FindSubmatch(text)
+			if m == nil {
+				check(fmt.Errorf("no %s in %s", name, *mapFile))
+			}
+			v, _ := strconv.ParseInt(string(m[1]), 16, 32)
+			return int(v)
+		}
+		cmd, tr, slice, frac, lat := sym("_test_cmd"), sym("_test_track"), sym("_car_slice"), sym("_car_frac"), sym("_car_lat")
+		out := "wait 300\n"
+		last := -1
+		for n, p := range list {
+			if p.track != last {
+				out += fmt.Sprintf("poke %x %x\npoke %x 3\nwait 30\n", tr, p.track, cmd)
+				last = p.track
+			}
+			out += fmt.Sprintf("poke %x %x\npoke %x %x\npoke %x 0\npoke %x %x\npoke %x 0\npoke %x %x\nwait 14\nshot p%03d\n",
+				slice, p.slice&255, slice+1, p.slice>>8, frac, frac+1, p.frac, lat, lat+1, p.lat&255, n)
+		}
+		check(os.WriteFile(*script, []byte(out), 0o644))
+		fmt.Printf("%d places\n", len(list))
+		return
+	}
+	// asim's screen is 384 by 240, two to a colour clock: the picture's
+	// first pixel is at (32, 40) of it
+	const left, top = 32, 24 + look.AtTop
+	bad := 0
+	for n, p := range list {
+		scr, err := os.ReadFile(filepath.Join(*shots, fmt.Sprintf("p%03d.scr", n)))
+		check(err)
+		want := field(all[p.track], p)
+		diff, first := 0, ""
+		for y := 0; y < look.AtLines-look.AtTop; y++ {
+			for x := 0; x < look.AtW; x++ {
+				got := scr[(top+y)*384+left+2*x] &^ 1
+				if w := want[y*look.AtW+x] &^ 1; got != w {
+					if diff == 0 {
+						first = fmt.Sprintf(" (first at %d,%d: $%02X, should be $%02X)", x, y+look.AtTop, got, w)
+					}
+					diff++
+				}
+			}
+		}
+		if diff > 0 {
+			bad++
+			fmt.Printf("place %d (circuit %d slice %d+%d across %d): %d pixels differ%s\n", n, p.track, p.slice, p.frac, p.lat, diff, first)
+		}
+	}
+	fmt.Printf("%d places, %d wrong\n", len(list), bad)
+	if bad > 0 {
+		os.Exit(1)
+	}
+}
