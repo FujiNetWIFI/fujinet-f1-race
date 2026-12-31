@@ -26,8 +26,9 @@ void title(void)
     centre(10, "A QUALIFYING LAP FOR THE GRID,");
     centre(11, "THEN THE RACE.");
 #ifdef __ATARI5200__
-    centre(14, "STICK: STEER.  FIRE: BRAKE.");
-    centre(15, "UP: A LOWER GEAR.  DOWN: A HIGHER.");
+    centre(13, "STICK: STEER.  LOWER BUTTONS: BRAKE.");
+    centre(14, "UP: A LOWER GEAR.  DOWN: A HIGHER.");
+    centre(15, "#: THE GAS BY HAND (UPPER BUTTONS).");
 #else
     centre(14, "STICK: STEER.  FIRE: BRAKE.");
     centre(15, "FORWARD: A LOWER GEAR.  BACK: A HIGHER.");

@@ -1,21 +1,21 @@
 /*
- * input.c -- controller 1 on the 5200: the analog stick, its two buttons
- * and the keypad (FujiBarrage's, from FujiBlast's and M.U.L.E.'s). The
- * keypad's keys stand for the Atari's:
+ * input.c -- controller 1 on the 5200, for the screens of words: the
+ * analog stick, its buttons and the keypad (FujiNet Golf's, from
+ * FujiBarrage's, FujiBlast's and M.U.L.E.'s). The race reads the
+ * controller itself (src/atari/run.s). The keypad's keys stand for the
+ * Atari's:
  *
- *   top button     the button (the swing gauge, pick)
- *   lower button   M: the map
- *   START          RETURN
- *   *              ESC: close the map or the card; leave the room
- *   #              S: the scorecard
- *   4, 6           turn the view (play.c: a digit means that on the hole)
- *   0-9            the digits (the waiting room: a course's number)
+ *   the lower buttons   the button
+ *   START               RETURN
+ *   *                   ESC: back; leave the room
+ *   0-9                 the digits
  *
  * The stick is the crt0's VBI's copy of the pots (PADDL0/1, 114 at rest),
- * read through a dead zone; the top button is GTIA's TRIG0, the lower one
- * SKSTAT bit 3 (clear while held, for the controller CONSOL picks). The
- * keypad comes from the crt0's keypad IRQ, which latches one press (its
- * code + 1) in fuji_a5200_key.
+ * read through a dead zone; the lower side buttons are GTIA's TRIG0, the
+ * upper ones SKSTAT bit 3 (clear while held, for the controller CONSOL
+ * picks): the race's throttle, nothing here. The keypad comes from the
+ * crt0's keypad IRQ, which latches one press (its code + 1) in
+ * fuji_a5200_key.
  */
 #ifdef __ATARI5200__
 
@@ -42,7 +42,7 @@ extern volatile uint8_t fuji_a5200_key;     /* crt0.s */
 uint8_t inp_dir, inp_btn, ev_btn, ev_key;
 uint8_t inp_hook, inp_hook_dir, inp_hook_btn, inp_hook_key;
 
-static uint8_t btn_prev, btn_latch, key_latch, low_prev;
+static uint8_t btn_prev, btn_latch, key_latch;
 
 void input_init(void)
 {
@@ -51,7 +51,7 @@ void input_init(void)
 
 void input_poll(void)
 {
-    uint8_t dir = 0, btn, low, k, x = PADDL0, y = PADDL1;
+    uint8_t dir = 0, btn, k, x = PADDL0, y = PADDL1;
 
     if (y < STICK_LO)
         dir |= IN_UP;
@@ -62,10 +62,6 @@ void input_poll(void)
     else if (x > STICK_HI)
         dir |= IN_RIGHT;
     btn = TRIG0 == 0;
-    low = (SKSTAT & 0x08) == 0;
-    if (low && !low_prev)
-        key_latch = 'M';
-    low_prev = low;
 
     k = fuji_a5200_key;
     if (k) {
@@ -74,8 +70,6 @@ void input_poll(void)
             key_latch = KEY_RETURN;
         else if (k == K_STAR)
             key_latch = KEY_ESC;
-        else if (k == K_HASH)
-            key_latch = 'S';
         else if (k < K_STAR)
             key_latch = '0' + k - 1;        /* the digits */
     }
