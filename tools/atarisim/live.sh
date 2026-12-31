@@ -11,13 +11,15 @@
 #                                         build on an 800; BOTS=n; LAPS=n;
 #                                         EXTRA: as rig.sh's, e.g. other clients;
 #                                         ASIM=tools/atarisim/asim-hw: the emulator
-#                                         with the hardware's ways, hardware.patch)
+#                                         with the hardware's ways, hardware.patch;
+#                                         REPORT=1: read OUTDIR's run again)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=$(realpath -m "${1:-$HERE/build/live-atari}")
 BOTS=${BOTS:-7}
 LAPS=${LAPS:-2}
 mkdir -p "$OUT"
+if [ -z "${REPORT:-}" ]; then    # (REPORT=1: only read a run that was made)
 ( cd "$HERE" && make atari${K48:+48} XFLAGS=-DRIG_AUTO > "$OUT/build.log" 2>&1 ) || { tail -20 "$OUT/build.log"; exit 1; }
 tap() { printf '%s\nwait 6\n%s\nwait %s\n' "$1" "$2" "${3:-24}"; }
 down() { tap "joy0 2" "joy0 0"; }
@@ -29,7 +31,7 @@ race() {    # $1: its name; the cursor is on START
     echo "poke @race_auto 1"
     echo "untilne @race_ctl 0 1200"            # the lamps are out
     echo "shot $1-go"
-    echo "trace $1.csv @road_spare,@road_spare+1,@race_drawn,@race_drawn+1,@road_late,@road_end,@race_ctl,@net_bad"
+    echo "trace $1.csv @road_spare,@road_spare+1,@race_drawn,@race_drawn+1,@road_late,@road_end,@race_ctl,@net_bad,@ns_hid"
     echo "until @dsp_mode 0 14400"              # the race's screen is gone: the board
     echo "trace off"
     echo "wait 60"
@@ -52,7 +54,7 @@ race() {    # $1: its name; the cursor is on START
     echo "until @dsp_mode 1 1200"               # the grid
     echo "wait 200"; echo "shot grid"
     echo "untilne @race_ctl 0 1200"
-    echo "trace r1.csv @road_spare,@road_spare+1,@race_drawn,@race_drawn+1,@road_late,@road_end,@race_ctl,@net_bad"
+    echo "trace r1.csv @road_spare,@road_spare+1,@race_drawn,@race_drawn+1,@road_late,@road_end,@race_ctl,@net_bad,@ns_hid"
     echo "wait 600"; echo "shot r1-a"
     echo "wait 900"; echo "shot r1-b"
     echo "until @dsp_mode 0 21600"
@@ -69,22 +71,40 @@ race() {    # $1: its name; the cursor is on START
     echo "poke @race_auto 1"
     echo "until @dsp_mode 1 1200"
     echo "untilne @race_ctl 0 1200"
-    echo "trace r2.csv @road_spare,@road_spare+1,@race_drawn,@race_drawn+1,@road_late,@road_end,@race_ctl,@net_bad"
+    echo "trace r2.csv @road_spare,@road_spare+1,@race_drawn,@race_drawn+1,@road_late,@road_end,@race_ctl,@net_bad,@ns_hid"
     echo "wait 900"; echo "shot r2-a"
     echo "until @dsp_mode 0 21600"
     echo "trace off"
     echo "wait 60"; echo "shot r2-result"
     echo "peek @net_bad 1"
+    echo "peek @ns_hid 1"
 } > "$OUT/live.txt"
 SECS=${SECS:-900} "$HERE/tools/atarisim/rig.sh" "$OUT/live.txt" "$OUT" > "$OUT/rig.log" 2>&1 || true
+fi
 grep -E "CRASH|until" "$OUT/rig.log" | grep -v "frame 12[0-9] " || true
 # (ASIM=tools/atarisim/asim-hw, the emulator with the hardware's ways: a byte from the link read late, or lost)
 if grep -q "^HW" "$OUT/asim.log" 2>/dev/null; then
     echo "the hardware's ways: $(grep -c '^HW late' "$OUT/asim.log") bytes read late, $(grep -c '^HW' "$OUT/asim.log") notes in all"
+    # an interrupt of the display's that an IRQ hid must have been run by that IRQ's handler (nstream.s: HIDDEN)
+    hid=$(grep -c '^HW lost nmi' "$OUT/asim.log" || true)
+    ran=$(grep "^$(printf '%04x' "$((16#$(tail -1 "$OUT/script.txt" | cut -d' ' -f2)))"): " "$OUT/asim.log" | tail -1 | cut -d' ' -f2 || true)
+    echo "interrupts of the display's hidden by an IRQ: $hid (mod 256: $((hid % 256))); the client ran, mod 256: $((16#${ran:-0}))"
+    [ "$((hid % 256))" = "$((16#${ran:-0}))" ] || hidfail=1
     grep "^HW" "$OUT/asim.log" | grep -v "^HW late" | sort | uniq -c | sort -rn | head -5
 fi
 for f in "$OUT"/*.scr; do python3 "$HERE/tools/atarisim/topng.py" "$f" > /dev/null; done
-fail=0
+fail=${hidfail:-0}
+# the race's words are white on black (an OS that puts its own colour back
+# over ours every blank made them grey)
+python3 - "$OUT/r1-a.scr" <<'PY' || fail=1
+import sys
+d = open(sys.argv[1], "rb").read()
+words = set(d[24 * 384:40 * 384]) - {0}
+lamps = {c for c in words if c >> 4 in (3, 4)}        # (the lamps are red players)
+if words - lamps != {0x0E}:
+    print("the race's words are not white: colours", sorted("%02x" % c for c in words))
+    sys.exit(1)
+PY
 for t in q r1 r2; do
     [ -f "$OUT/$t.csv" ] || { echo "$t: no trace"; fail=1; continue; }
     python3 - "$OUT/$t.csv" $t <<'PY' || fail=1

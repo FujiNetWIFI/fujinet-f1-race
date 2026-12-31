@@ -104,7 +104,7 @@ with CEFLAGS (Makefile), then `make asim A800=elsewhere`. A8HW_HOLD=1, A8HW_NMI=
  #endif /* FALCON_CPUASM */
  
  /* Triggers a Non-Maskable Interrupt */
-+static int a8hw_irq_x = -1, a8hw_irq_y = -1;
++static int a8hw_irq_x = -1, a8hw_irq_y = -1, a8hw_irq_f = -1;
  void CPU_NMI(void)
  {
  	UBYTE S;
@@ -112,24 +112,25 @@ with CEFLAGS (Makefile), then `make asim A800=elsewhere`. A8HW_HOLD=1, A8HW_NMI=
  #ifndef FALCON_CPUASM
  	UBYTE data;
  #endif
-@@ -381,6 +385,12 @@
+@@ -381,6 +385,13 @@
  	if(CPU_delayed_nmi > 0)
  		CPU_GO(ANTIC_xpos_limit + CPU_delayed_nmi);
  
 +	/* a8hw: an IRQ's entry begun 4 cycles before the NMI hides it (Altirra HRM, Missed NMIs) */
-+	if (!getenv("A8HW_NMI") && a8hw_irq_y == ANTIC_ypos && a8hw_irq_x == ANTIC_xpos_limit - 4) {
++	if (!getenv("A8HW_NMI") && a8hw_irq_f == Atari800_nframes && a8hw_irq_y == ANTIC_ypos && a8hw_irq_x == ANTIC_xpos_limit - 4) {
 +		if (ANTIC_NMIST & 0x40) ++lost_blanks; else ++lost_dlis;
-+		fprintf(stderr, "HW lost nmi: blanks %d dlis %d line %d\n", lost_blanks, lost_dlis, ANTIC_ypos);
++		fprintf(stderr, "HW lost nmi: blanks %d dlis %d line %d x %d from %02X%02X irqst %02X frame %d pc %04X nmist %02X\n", lost_blanks, lost_dlis, ANTIC_ypos, a8hw_irq_x,
++			MEMORY_mem[0x100 + ((CPU_regS + 3) & 0xFF)], MEMORY_mem[0x100 + ((CPU_regS + 2) & 0xFF)], POKEY_IRQST, Atari800_nframes, CPU_regPC, ANTIC_NMIST);
 +		return;
 +	}
  	S = CPU_regS;
  	PHW(CPU_regPC);
  	PHPB0;
-@@ -403,6 +413,7 @@
+@@ -403,6 +414,7 @@
  /* Check pending IRQ, helps in (not only) Lucasfilm games */
  #define CPUCHECKIRQ \
  	if (CPU_IRQ && !(CPU_regP & CPU_I_FLAG) && ANTIC_xpos < ANTIC_xpos_limit) { \
-+		a8hw_irq_x = ANTIC_xpos; a8hw_irq_y = ANTIC_ypos; \
++		a8hw_irq_x = ANTIC_xpos; a8hw_irq_y = ANTIC_ypos; a8hw_irq_f = Atari800_nframes; \
  		CPUCHECKIRQ_SAVE_S; \
  		PHPC; \
  		PHPB0; \

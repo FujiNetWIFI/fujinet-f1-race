@@ -6,8 +6,9 @@
  *   -os ROM  Atari's own OS (10K OS B for an 800, 16K for an XL) in place of
  *            the built-in AltirraOS: the timing rigs' (the path to a handler
  *            is the ROM's)
- *   -5200 BIOS  a 5200 with its 2K BIOS; the image is a 32K cartridge (no
- *            FujiNet cartridge behind it: a TEST=1 build, which needs none)
+ *   -5200 BIOS  a 5200 with its 2K BIOS; the image is a 32K cartridge or a
+ *            128K Super Cart (no FujiNet cartridge behind it: a TEST=1
+ *            build, which needs none)
  *
  * Built against a cycle-exact libatari800 (Makefile): ANTIC's stolen cycles
  * fall where the chip's do, so a store's place on its line is the machine's.
@@ -45,6 +46,7 @@
  * (see Makefile). GPLv3.
  */
 #include <stdio.h>
+#include <sys/stat.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -252,7 +254,11 @@ int main(int argc, char **argv)
 	args[na++] = pal ? "-pal" : "-ntsc";
 	realtime = netsio != NULL;
 	if (netsio) { args[na++] = "-netsio"; args[na++] = (char *)netsio; args[na++] = "-nopatchall"; }
-	if (bios) { args[na++] = "-cart"; args[na++] = argv[ai]; args[na++] = "-cart-type"; args[na++] = "4"; }  /* a 32K 5200 cartridge */
+	if (bios) {     /* a 32K 5200 cartridge, or a 128K Super Cart (a read of $BFD0 + 4n: bank n; of $BFE0 on: the last) */
+		struct stat st;
+		args[na++] = "-cart"; args[na++] = argv[ai]; args[na++] = "-cart-type";
+		args[na++] = !stat(argv[ai], &st) && st.st_size == 131072 ? "72" : "4";
+	}
 	else if (strcmp(argv[ai], "-")) args[na++] = argv[ai];     /* "-": no disk (FujiNet boots it) */
 	args[na] = NULL;
 	outdir = argv[ai + 2];

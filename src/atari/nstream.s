@@ -76,6 +76,8 @@ _ns_overs: .res 1
 .endif
         .import _vbi_owed, _vbi_rest
 _ns_taken: .res 1       ; bytes taken from the ring, mod 256 (SC_CREDIT)
+_ns_hid:  .res 1        ; (the rigs': interrupts of the display's that an IRQ hid, and ran)
+        .export _ns_hid
 .ifdef __ATARI5200__
 rxhead: .res 1          ; the IRQ writes here
 .else
@@ -490,6 +492,60 @@ norm:   cmp     #255            ; 255 is 0 mod 255
         lda     #0
 @n:     rts
 
+; ---- an interrupt of the display's that an IRQ hid -------------------------
+; A 6502 that has begun an IRQ's entry four cycles before an NMI comes never
+; takes the NMI (the Altirra Hardware Reference Manual: missed NMIs). With
+; a byte from the link every half a millisecond and an interrupt of the
+; display's on every few lines, a real machine would lose one every few
+; seconds: a stub not run, and every colour under it a stretch late for a
+; frame; or a vertical blank not counted.
+;
+; ANTIC knows it asked (NMIST), and every handler of ours answers it
+; (NMIRES: the OS's for the blank, dsp.s's stubs for theirs). So an IRQ
+; handler that finds NMIST set, twice running (an NMI that was only about
+; to be taken has been by the second look, and answered), has hidden one:
+; it runs it from here, as if it had been interrupted by it. The stub's
+; WSYNC is still on the interrupt's own line: nothing shows.
+.ifndef __ATARI5200__
+        .import vbi
+NMIST   = $D40F
+NMIRES  = $D40F
+VDSLST  = $0200
+.macro  HIDDEN  dli, blank       ; (eight cycles when there is none)
+        bit     NMIST
+        bmi     dli
+        bvs     blank
+.endmacro
+; ...and out of the way, what is done about one: dli, blank as above; go: on
+; with the IRQ
+.macro  HIDDEN_FAR dli, blank, go
+dli:    bit     NMIST           ; an interrupt of the list's?
+        bpl     go
+        inc     _ns_hid
+        lda     #>go            ; as if it had interrupted us there
+        pha
+        lda     #<go
+        pha
+        php
+        jmp     (VDSLST)
+blank:  bit     NMIST           ; the vertical blank?
+        bvc     go
+        inc     _ns_hid
+        lda     #>go
+        pha
+        lda     #<go
+        pha
+        php
+        pha                     ; (as the OS comes to the blank's code: A, X and Y pushed,
+        txa                     ; ANTIC answered)
+        pha
+        tya
+        pha
+        sta     NMIRES
+        jmp     vbi
+.endmacro
+.endif
+
 ; ---- the IRQs ------------------------------------------------------------
 ; The OS's IRQ handler pushed A and jumps here through VSERIN / VSEROR.
 
@@ -581,7 +637,8 @@ owes:   tya
 ; repeats forever once no serial byte comes to end it.
 irq:    pha
 .ifndef __ATARI5200__
-        lda     #$20            ; (a byte in: the quick way, without the OS)
+        HIDDEN  irq_d, irq_v
+irq_go: lda     #$20            ; (a byte in: the quick way, without the OS)
         bit     IRQST
         beq     in_fast
 .endif
@@ -617,6 +674,7 @@ irq_put: sta    rxring          ; (rxhead is this store's low byte)
 in_owe: txa
         pha
         jmp     owes
+        HIDDEN_FAR irq_d, irq_v, irq_go
 .endif
 
 .if (.not .defined(__ATARI5200__)) .and (.not .defined(ATARI48))
@@ -625,7 +683,8 @@ in_owe: txa
 ; Nothing else is enabled.
 irq_ram:
         pha
-        lda     #$20
+        HIDDEN  ram_d, ram_v
+ram_go: lda     #$20
         bit     IRQST
         beq     in_fast
         lda     #$10
@@ -652,6 +711,7 @@ ir_none: lda    #0
         sta     IRQEN
         pla
         rti
+        HIDDEN_FAR ram_d, ram_v, ram_go
 .endif
 
 swapirq: ldx     #1

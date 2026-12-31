@@ -96,7 +96,7 @@ exec unshare -rn ${ALIAS:+-m} bash -c '
     bots=
     trap "kill -- -$fn $srv \$bots 2>/dev/null; true" EXIT
     for i in $(seq 40); do ss -ltn | grep -q ":9918 " && break; sleep 0.25; done
-    if [ -n "${EXTRA:-}" ]; then bash -c "$EXTRA" > "$RIG/extra.log" 2>&1 & bots="$bots $!"; fi
+    if [ -n "${EXTRA:-}" ]; then setsid bash -c "$EXTRA" > "$RIG/extra.log" 2>&1 & bots="$bots -$!"; fi   # (its own group: all of it is killed)
     sleep 1
     xl=-xl; [ -z "${K48:-}" ] || xl=
     "$ASIM" $xl ${PAL:+-pal} ${OS:+-os "$OS"} -netsio 9997 - "$OUT/script.txt" "$OUT" > "$OUT/asim.log" 2>&1 || true

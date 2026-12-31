@@ -51,7 +51,7 @@
         .export _palhue
         .import own_col
         .export _race_ticks
-        .export _vbi_owed, _vbi_rest
+        .export _vbi_owed, _vbi_rest, vbi
         .import _snd_vbi
 .ifdef __ATARI5200__
         .import vbi_tail        ; (crt0.s: the clock, the pots, then out)
@@ -75,7 +75,7 @@ nx_c1:   .res 1
 nx_c2:   .res 1
 
         .segment "ZEROPAGE"
-dli_idx: .res 1         ; the text row the next DLI loads
+dli_idx: .res 1         ; the text row the next DLI is for, and 5: VCOUNT / 4 after it
 dli_x:   .res 1         ; (X, while a stub's tail uses it)
 rc_n:    .res 1         ; the stub the road's second stretch begins at
 
@@ -299,6 +299,10 @@ _dsp_vwait:
 ; ---- the text screen's DLI: the next row's colours, ready since the last --
 ; Nothing before the WSYNC but the PHA. The three stores are in by cycle 11
 ; of the row's first line, which ANTIC has to itself from cycle 26.
+;
+; Which row it is the beam says (VCOUNT), not a count of the interrupts:
+; if one is ever lost, the row it was for keeps the colours of the row over
+; it, the next is put right a line into itself, and the rest never knew.
 tdli:   pha
         sta     WSYNC
         lda     nx_c2
@@ -307,25 +311,38 @@ tdli:   pha
         sta     COLBK
         lda     nx_c1
         sta     COLPF1
+.ifndef __ATARI5200__
+        sta     NMIRES          ; (answered: see the race's, below. The 5200's BIOS has done it)
+.endif
         txa
         pha
+        lda     VCOUNT          ; 20 + 4r on the line after row r's interrupt
+        lsr     a
+        lsr     a
+        tax
+        cpx     dli_idx         ; the row those colours were readied for?
+        beq     @ok
+        lda     _rw_c2-4,x      ; no (one was lost): this row's own, now
+        sta     COLPF2
+        lda     _rw_bk-4,x
+        sta     COLBK
+        lda     _rw_c1-4,x
+        sta     COLPF1
+@ok:    inx
+        stx     dli_idx
         jsr     prep
         pla
         tax
         pla
         rti
 
-prep:   ldx     dli_idx
-        inx
-        stx     dli_idx
-        cpx     #ROWS
-        bcc     @ok
-        ldx     #ROWS-1
-@ok:    lda     _rw_bk,x
+; the colours of the row after the one the next interrupt is on (X: that
+; interrupt's row and 5)
+prep:   lda     _rw_bk-4,x
         sta     nx_bk
-        lda     _rw_c1,x
+        lda     _rw_c1-4,x
         sta     nx_c1
-        lda     _rw_c2,x
+        lda     _rw_c2-4,x
         sta     nx_c2
         rts
 
@@ -335,7 +352,15 @@ prep:   ldx     dli_idx
 ; first. No CLI in here: this may have interrupted the serial port's IRQ
 ; handler before it acknowledged its byte, and with IRQs back on the same
 ; IRQ would be taken again inside, and the byte stored twice.
-vnext:  lda     VDSLST
+;
+; Each answers ANTIC (NMIRES) as it goes: NMIST then says "an interrupt of
+; the display's that nothing has answered" only when one was lost, which is
+; how the IRQ handlers find the one they hid (nstream.s: HIDDEN).
+vnext:
+.ifndef __ATARI5200__           ; (the 5200's BIOS has answered already)
+        sta     NMIRES
+.endif
+        lda     VDSLST
         clc
         adc     #STUB
         sta     VDSLST
@@ -344,7 +369,11 @@ vnext:  lda     VDSLST
 @x:     pla
         rti
 
-vwrap:  lda     #<STUBS
+vwrap:
+.ifndef __ATARI5200__
+        sta     NMIRES
+.endif
+        lda     #<STUBS
         sta     VDSLST
         lda     #>STUBS
         sta     VDSLST+1
@@ -385,7 +414,11 @@ ownregs:
         rts
 
 ; the top stretch's stub goes on to the next stretch's, wherever that is
-vroad:  stx     dli_x
+vroad:
+.ifndef __ATARI5200__
+        sta     NMIRES
+.endif
+        stx     dli_x
         ldx     rc_n
         lda     stub_lo,x
         sta     VDSLST
@@ -435,7 +468,6 @@ vbi:
         cli
 @irq:   lda     #0
         sta     ATRACT
-        sta     dli_idx
         inc     _vbi_count
         inc     ticks
         lda     is_pal
@@ -463,8 +495,14 @@ vbi:
         sta     COLBK
         lda     _rw_c1
         sta     COLPF1
+.ifndef __ATARI5200__           ; (the OS's first stage puts its shadow of this
+        sta     COLOR0+1        ; one back every blank, AltirraOS's and the XL's:
+.endif                          ; the shadows say what we do)
         lda     _rw_c2
         sta     COLPF2
+.ifndef __ATARI5200__
+        sta     COLOR0+2
+.endif
         lda     #0
         sta     PRIOR
 .ifndef __ATARI5200__
@@ -474,6 +512,8 @@ vbi:
         lda     #0
 .endif
         sta     GRACTL          ; no players on text (they'd keep their last byte)
+        ldx     #5              ; row 0's interrupt is the next: row 1's colours
+        stx     dli_idx
         jsr     prep
         jmp     @tail
         ; the race
@@ -489,8 +529,14 @@ vbi:
         sta     COLBK
         sta     COLPF2
         sta     COLPF3          ; (the tyres: the missiles are a fifth player)
+.ifndef __ATARI5200__
+        sta     COLOR0+2        ; (the OS's shadows: see the words' screen above)
+.endif
         lda     #$0E
         sta     COLPF1
+.ifndef __ATARI5200__
+        sta     COLOR0+1
+.endif
         lda     #$11            ; players over the picture, the missiles a player of their own
         sta     PRIOR
 .ifndef __ATARI5200__
