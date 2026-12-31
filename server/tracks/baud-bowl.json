@@ -1,0 +1,148 @@
+{
+ "name": "BAUD BOWL",
+ "theme": "day",
+ "points": [
+  {
+   "x": 100,
+   "y": 300
+  },
+  {
+   "x": 350,
+   "y": 300
+  },
+  {
+   "x": 600,
+   "y": 300
+  },
+  {
+   "x": 760,
+   "y": 260
+  },
+  {
+   "x": 820,
+   "y": 160
+  },
+  {
+   "x": 760,
+   "y": 60
+  },
+  {
+   "x": 600,
+   "y": 30
+  },
+  {
+   "x": 440,
+   "y": 80
+  },
+  {
+   "x": 320,
+   "y": 50
+  },
+  {
+   "x": 160,
+   "y": 30
+  },
+  {
+   "x": 40,
+   "y": 90
+  },
+  {
+   "x": 0,
+   "y": 200
+  },
+  {
+   "x": 30,
+   "y": 280
+  }
+ ],
+ "items": [
+  {
+   "kind": "stand",
+   "at": 56,
+   "side": -1
+  },
+  {
+   "kind": "stand",
+   "at": 56,
+   "side": 1
+  },
+  {
+   "kind": "sign",
+   "at": 120,
+   "side": 1,
+   "text": "FUJI"
+  },
+  {
+   "kind": "sign",
+   "at": 200,
+   "side": -1,
+   "text": "TNFS"
+  },
+  {
+   "kind": "tree",
+   "at": 260,
+   "side": 0,
+   "count": 6,
+   "every": 40
+  },
+  {
+   "kind": "sign",
+   "at": 420,
+   "side": 1,
+   "text": "N:"
+  },
+  {
+   "kind": "post",
+   "at": 500,
+   "side": 0,
+   "count": 4,
+   "every": 24
+  },
+  {
+   "kind": "tree",
+   "at": 760,
+   "side": 1,
+   "count": 5,
+   "every": 48
+  },
+  {
+   "kind": "sign",
+   "at": 900,
+   "side": -1,
+   "text": "SIO"
+  },
+  {
+   "kind": "tree",
+   "at": 1000,
+   "side": -1,
+   "count": 8,
+   "every": 32
+  },
+  {
+   "kind": "sign",
+   "at": 1200,
+   "side": 1,
+   "text": "LOBBY"
+  },
+  {
+   "kind": "tree",
+   "at": 1400,
+   "side": 0,
+   "count": 6,
+   "every": 56
+  },
+  {
+   "kind": "sign",
+   "at": 1700,
+   "side": -1,
+   "text": "8BIT"
+  },
+  {
+   "kind": "post",
+   "at": 1800,
+   "side": 0,
+   "count": 4,
+   "every": 24
+  }
+ ]
+}

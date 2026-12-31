@@ -1,0 +1,14 @@
+build/
+_cache/
+data/
+gen/
+r2r/
+*.o
+*.lst
+*.map
+__pycache__/
+server/f1d
+server/refview
+# the clips: tools/look.sh makes them again
+docs/look/*.mp4
+docs/look/clip-*/
