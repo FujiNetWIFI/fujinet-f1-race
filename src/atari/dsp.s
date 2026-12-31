@@ -47,6 +47,8 @@
         .export rc_n
         .export _os_off, _os_on
         .export vnext, vwrap, vroad, vown, vownw
+        .export _lamp_on, _lamp_col
+        .export _palhue
         .import own_col
         .export _race_ticks
         .export _vbi_owed, _vbi_rest
@@ -93,6 +95,9 @@ fifth:      .res 1
 masked:     .res 1
 twice:      .res 1
 os_gone:    .res 1      ; the OS ROM is switched out
+_lamp_on:   .res 1      ; the start's lamps are up: the players are theirs, over the words
+_lamp_col:  .res 5      ; ...and each one's colour
+lamp_was:   .res 1
 os_msk:     .res 1      ; ...and the IRQs it had on
 
         .rodata
@@ -262,6 +267,17 @@ reset_ram:
         sta     PORTB
         jmp     ($FFFC)
 .endif
+
+; uint8_t __fastcall__ palhue(uint8_t colour): a colour as this machine
+; shows it. A PAL GTIA shows a hue about one step on from an NTSC one's:
+; it is backed off. (X is kept.)
+_palhue:
+        ldy     is_pal
+        beq     @x
+        cmp     #$20
+        bcc     @x
+        sbc     #$10
+@x:     rts
 
 ; void dsp_vwait(void): until a vertical blank has passed
 _dsp_vwait:
@@ -501,8 +517,46 @@ _vbi_rest:
 @snd:   jmp     _snd_vbi
 .endif
 
+; The players' places, sizes and colours for the frame to come: the things
+; on the road's (sprites.s). While the start's lamps are up, the lamps'
+; instead: five of them over the second row of words, the four players and
+; the four missiles side by side; then the words' interrupt goes on to
+; give the road's things theirs (vlamps), a line under them.
+LAMP_X  = 48 + 30               ; the first lamp's left edge; they are 20 apart
 players:
-        ldx     #7
+        lda     _lamp_on
+        cmp     lamp_was
+        beq     @same
+        sta     lamp_was
+        cmp     #0
+        beq     @plain
+        lda     #<vlamps
+        sta     STUBS + 25
+        lda     #>vlamps
+        bne     @tail           ; (always)
+@plain: lda     #<vnext
+        sta     STUBS + 25
+        lda     #>vnext
+@tail:  sta     STUBS + 26
+@same:  lda     _lamp_on
+        beq     things
+        ldx     #3
+@l:     lda     lampx,x
+        sta     HPOSP0,x
+        lda     _lamp_col,x
+        sta     COLPM0,x
+        lda     #1
+        sta     SIZEP0,x
+        lda     lampm,x
+        sta     HPOSM0,x
+        dex
+        bpl     @l
+        lda     #$55
+        sta     SIZEM
+        lda     _lamp_col+4
+        sta     COLPF3
+        rts
+things: ldx     #7
 @hp:    lda     _pm_x,x
         sta     HPOSP0,x
         dex
@@ -517,6 +571,19 @@ players:
         lda     _pm_sizem
         sta     SIZEM
         rts
+
+; the words' stub goes on here while the lamps are up
+vlamps: stx     dli_x
+        jsr     things
+        lda     #0
+        sta     COLPF3          ; (the tyres again)
+        ldx     dli_x
+        jmp     vnext
+
+        .rodata
+lampx:  .byte   LAMP_X, LAMP_X + 20, LAMP_X + 40, LAMP_X + 60
+lampm:  .byte   LAMP_X + 92, LAMP_X + 88, LAMP_X + 84, LAMP_X + 80  ; (missile 3 is the leftmost)
+        .code
 
 vbi_leave:
 .ifdef __ATARI5200__

@@ -28,7 +28,11 @@ extern volatile uint8_t vbi_count;  /* +1 each display frame */
 #else
 #define PLAT_ID   1
 #endif
-/* ...and what it asks of the server: the table only when it is shown */
+/* ...and what it asks of the server: the table only when it is shown; the
+ * three nearest cars (it has players for no more), six times a second (a
+ * moment is a thousand cycles of its frame for every eight bytes) */
 #define PLAT_CAPS CAP_BOARDS
+#define MAX_CARS  3
+#define SNAP_RATE 6
 
 #endif

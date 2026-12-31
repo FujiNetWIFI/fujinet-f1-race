@@ -32,7 +32,7 @@ echo "== the picture"
 ( cd "$HERE/server" && go run ./cmd/atcheck -map "$MAP" -script "$OUT/places.txt" )
 "$ASIM" -xl ${PAL:+-pal} "$ATR" "$OUT/places.txt" "$OUT" > "$OUT/places.log" 2>&1
 grep -q CRASH "$OUT/places.log" && { echo "the Atari crashed"; fail=1; }
-( cd "$HERE/server" && go run ./cmd/atcheck -shots "$OUT" ) | tail -5 || fail=1
+( cd "$HERE/server" && go run ./cmd/atcheck ${PAL:+-pal} -shots "$OUT" ) | tail -5 || fail=1
 rm -f "$OUT"/p[0-9][0-9][0-9].mem
 
 echo "== the car"

@@ -106,7 +106,7 @@ func main() {
 	out := flag.String("o", "../gen/atari", "where the files go")
 	where := flag.String("rows", "c000-d000,d800-fc20", "where the rows' strips are kept: FROM-TO in hex, each a stretch of memory")
 	under := flag.Int("under", 0x3DA-112*3-5*48-4*48-5*16-5, "bytes under the ROM, after the players' tables, for their pictures")
-	lowSpr := flag.Int("low", 0x200, "bytes of low memory for more of them (the rest go with the program)")
+	lowSpr := flag.String("low", "512,208,128,128", "bytes in each stretch of low memory they may have (segments SPRLOW, SPRLOW1...; the rest go with the program)")
 	flag.Parse()
 	check(os.MkdirAll(*out, 0o755))
 	v := look.AtariView
@@ -357,8 +357,14 @@ func main() {
 		"        .export shp_lo, shp_hi, shp_h, wrow, soff, swidth, ssize, styre, stl, str, tthing\n")
 	var slo, shi, sh []string
 	room := *under // bytes left under the ROM for pictures (after these tables)
-	low := *lowSpr // ...and in the stretch of low memory they may have
-	var osPart, lowPart, mainPart strings.Builder
+	var low []int  // ...and in each stretch of low memory they may have
+	for _, part := range strings.Split(*lowSpr, ",") {
+		var n int
+		fmt.Sscan(part, &n)
+		low = append(low, n)
+	}
+	lowPart := make([]strings.Builder, len(low))
+	var osPart, mainPart strings.Builder
 	for kind := 0; kind < look.AtKinds; kind++ {
 		for wi := range look.AtWidths {
 			shape := look.AtariShape(kind, wi)
@@ -373,14 +379,20 @@ func main() {
 				bytes = append(bytes, fmt.Sprintf("$%02X", b))
 			}
 			line := fmt.Sprintf("%s: .byte %s\n", label, strings.Join(bytes, ","))
-			switch {
-			case room >= shape.H:
+			placed := false
+			if room >= shape.H {
 				room -= shape.H
 				osPart.WriteString(line)
-			case low >= shape.H:
-				low -= shape.H
-				lowPart.WriteString(line)
-			default:
+				placed = true
+			}
+			for k := range low {
+				if !placed && low[k] >= shape.H {
+					low[k] -= shape.H
+					lowPart[k].WriteString(line)
+					placed = true
+				}
+			}
+			if !placed {
 				mainPart.WriteString(line)
 			}
 		}
@@ -432,8 +444,14 @@ func main() {
 	list("str", nums(str))
 	list("tthing", nums([]int{int(classDay[look.CBoardY]), int(classDay[look.CBoardB]), int(classDay[look.CBoardW]), int(classDay[look.CKerbB]), int(classDay[look.CLight])}))
 	sp.WriteString(osPart.String())
-	sp.WriteString("        .segment \"SPRLOW\"\n")
-	sp.WriteString(lowPart.String())
+	for k := range lowPart {
+		name := "SPRLOW"
+		if k > 0 {
+			name = fmt.Sprintf("SPRLOW%d", k)
+		}
+		fmt.Fprintf(&sp, "        .segment \"%s\"\n", name)
+		sp.WriteString(lowPart[k].String())
+	}
 	sp.WriteString("        .rodata\n")
 	sp.WriteString(mainPart.String())
 	check(os.WriteFile(filepath.Join(*out, "spr.s"), []byte(sp.String()), 0o644))

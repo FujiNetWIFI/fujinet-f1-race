@@ -17,7 +17,7 @@
         .export _race_run, _run_init, _run_pose
         .export _race_ctl, _race_steps, _race_touched, _race_hold, _race_drawn, _race_mine
         .export _green, _clk_min, _clk_sec, _clk_60, _clk_on, _car_steps, _run_len, _run_heard, _run_every, _run_at
-        .import _car_step, _others_step, _race_ticks, _road_sync, road_pre, road_rows, _own_put, spr_think, spr_apply
+        .import _car_step, _others_step, _race_ticks, _road_sync, road_pre, road_rows, _own_put, spr_think, spr_apply, snd_pitch
         .import _o_n, _o_seat, _o_flags, _o_slice_lo, _o_slice_hi, _o_frac_lo, _o_frac_hi
         .import _o_speed_lo, _o_speed_hi, _o_lat, _o_wheel
         .importzp _car_slice, _car_frac, _car_speed, _car_lat, _car_wheel, _car_gear, _car_wreck
@@ -50,8 +50,8 @@ DO_UP     = 4
 DO_DOWN   = 8
 STEER_MAX = 32
 SAY_EVERY = 6           ; steps between our words to the server
-LINK_BYTES = 14         ; bytes from the server taken apart a frame (a moment is 46: it is spread)
-MAX_CARS  = 4
+LINK_BYTES = 14         ; bytes from the server taken apart a frame (a moment is 39: it is spread)
+MAX_CARS  = 3           ; (plat.h has the same)
 G_PHASE   = 2           ; a moment's bytes (proto.h)
 G_GREEN   = 3
 G_PLACE   = 8
@@ -505,7 +505,12 @@ players:
 @neg:   cmp     #<(-8)
         bcs     @p
         dex
-@p:     cpx     pose
+@p:     lda     VCOUNT          ; (a frame whose rows were done late: nothing is put up, it can wait one)
+        cmp     #LATE_ROWS
+        bcc     @time
+        cmp     #112
+        bcc     @late
+@time:  cpx     pose
         beq     @x
         stx     pose
         txa
@@ -515,6 +520,8 @@ players:
 .else
 @x:     jmp     spr_apply
 .endif
+@late:  rts
+LATE_ROWS = 56          ; (VCOUNT: sixteen lines over the road)
 
 ; ---- the words over the picture ---------------------------------------------
 ; The clock, every frame it runs; the speed, every eighth; the gear, when
@@ -539,6 +546,10 @@ words:  lda     _clk_on
         sta     HUD + 19
 @speed: inc     hudn
         lda     hudn
+        and     #3
+        bne     :+
+        jsr     snd_pitch       ; (the engine's note, every fourth frame)
+:       lda     hudn
         and     #7
         beq     :+
         jmp     @gear

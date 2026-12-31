@@ -18,6 +18,7 @@
 #include "plat.h"
 #include "input.h"
 #include "atari.h"
+#include "sound.h"
 
 extern const uint8_t test_tracks[], test_at_lo[], test_at_hi[], test_len_lo[], test_len_hi[], test_count;
 extern uint8_t race_hold;
@@ -122,6 +123,7 @@ int main(void)
         car_gear = car_wreck = car_laps = 0;
         race_ctl = RACE_GO;
         race_enter();
+        snd_race(1);
         test_done = 0;
         while (test_cmd != 1 && test_cmd != 5 && test_cmd < 3) {
             race_hold = test_cmd == 2;

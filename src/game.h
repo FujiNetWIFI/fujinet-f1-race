@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include "proto.h"
 #include "scr.h"
+#include "plat.h"
 
 #define NONE 0xFF
 

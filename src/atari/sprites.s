@@ -24,7 +24,7 @@
 ;
         .export _own_put, _own_colour, _spr_init, _spr_reset, spr_think, spr_apply
         .export own_col
-        .import tlivery, tcolours
+        .import tlivery, tcolours, _palhue
         .import shp_lo, shp_hi, shp_h, wrow, soff, swidth, ssize, styre, stl, str, tthing
         .import ledge, ledhi, ti3
         .import _pm_x, _pm_col, _pm_size, _pm_sizem
@@ -182,6 +182,7 @@ _spr_reset:
         bne     @m
 @t:     tax
         lda     tcolours,x
+        jsr     _palhue
         sta     tree
         rts
 
@@ -189,6 +190,7 @@ _spr_reset:
 _own_colour:
         tax
         lda     tlivery,x
+        jsr     _palhue
         sta     own_col
         rts
 
@@ -424,6 +426,7 @@ cars:   ldx     _o_n
         ldx     count
         ldy     _o_seat,x
         lda     tlivery,y
+        jsr     _palhue
         sta     ccol
         lda     #K_CAR
         sta     ckind
@@ -573,11 +576,13 @@ things: lda     _thing_n
         lda     (ptr2),y
         tay
         lda     tthing,y
+        jsr     _palhue
         jmp     @c
 @leaf:  lda     tree
         jmp     @c
 @fixed: tay
         lda     tthing,y
+        jsr     _palhue
 @c:     sta     ccol
         jsr     place
         bcc     @skip

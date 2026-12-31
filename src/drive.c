@@ -19,7 +19,7 @@
 #include "nstrans.h"
 
 static uint8_t phase;           /* the room's, as the last moment had it */
-static uint8_t lamps, shown_lap, shown_place, racing, home;
+static uint8_t lamps, shown_lap, shown_place, racing, home, field;
 static uint16_t at_slice;       /* the slice our car was last looked at on */
 static uint8_t tnext;           /* the first thing at or after it */
 
@@ -114,7 +114,7 @@ static void moment(const uint8_t *cars)
     }
     if (racing && snap[G_PLACE] != shown_place) {
         shown_place = snap[G_PLACE];
-        hud_place(shown_place, racers());
+        hud_place(shown_place, field);
     }
     if (racing && !home) {
         /* home: the lap run in qualifying, the laps in the race */
@@ -141,6 +141,7 @@ void drive_enter(void)
     race_ctl = racing ? 0 : RACE_RIDE;
     race_mine = racing ? my_seat : 0xFF;
     race_livery = racing ? my_seat : 0;
+    field = racers();
     clk_on = 0;
     clock_from(snap + G_CLOCK);
     if (racing) {                       /* (till the moment says where: the line) */
@@ -156,6 +157,7 @@ void drive_enter(void)
     if (!racing)
         hud_say("WATCHING");
     race_enter();
+    snd_race(1);
     moment(0);
     hud_lamps(lamps);
 }
@@ -203,6 +205,7 @@ void drive_event(uint8_t ev)
         break;
     case RUN_TICK:
         racing = my_seat < SEATS && (SEAT_FLAGS(my_seat) & SEAT_RACING);
+        field = racers();
         if (lamps == 6 && (clk_min || clk_sec >= 2))    /* the green has been seen */
             lit(7);
         break;
@@ -211,7 +214,6 @@ void drive_event(uint8_t ev)
 
 void drive_leave(void)
 {
-    snd_engine(0xFF, 0);
-    snd_tyres(0);
+    snd_race(0);
     race_leave();
 }

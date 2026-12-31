@@ -114,6 +114,7 @@ func main() {
 	script := flag.String("script", "", "write asim's script here")
 	shots := flag.String("shots", "", "the folder of asim's screens to check")
 	dump := flag.Int("dump", -1, "with -shots: print this place's pixels that differ (x, line: got, should be)")
+	palTV := flag.Bool("pal", false, "with -shots: a PAL machine's screens (its hues are a step back: dsp.s's palhue)")
 	flag.Parse()
 	all, err := tracks.All()
 	check(err)
@@ -158,6 +159,13 @@ func main() {
 		scr, err := os.ReadFile(filepath.Join(*shots, fmt.Sprintf("p%03d.scr", n)))
 		check(err)
 		want := field(all[p.track], p)
+		if *palTV {
+			for k, v := range want {
+				if v >= 0x20 {
+					want[k] = v - 0x10
+				}
+			}
+		}
 		diff, first := 0, ""
 		for y := 0; y < look.AtLines-look.AtTop; y++ {
 			for x := 0; x < look.AtW; x++ {

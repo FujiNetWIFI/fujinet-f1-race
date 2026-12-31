@@ -40,7 +40,7 @@
         .exportzp eyeslice, eyefrac
         .import tddx_lo, tddx_hi, tcolours
         .importzp rc_n
-        .import vnext, vwrap, vroad, vown, vownw
+        .import vnext, vwrap, vroad, vown, vownw, _palhue
         .importzp _car_slice, _car_frac, _car_lat
         .importzp ptr1, ptr2, tmp1, tmp2
 
@@ -55,10 +55,10 @@
         .assert BACK_LINE = 128, error, "the backdrop's lines are two to a page"
 
 OWN_UNITS = 160         ; our car is this far in front of the eye, 256ths of a slice
-S_P2    = 2             ; where a stub's inks are: COLPF2, COLBK, COLPF1, COLPF0
-S_BK    = 10
-S_P1    = 15
-S_P0    = 20
+S_BK    = 2             ; where a stub's inks are, in the order they are stored: the ground
+S_P0    = 10            ; (COLBK), the road (COLPF0), the kerb (COLPF1), and last the paint
+S_P1    = 15            ; (COLPF2), which is in the middle of the road: the fourth store
+S_P2    = 20            ; lands some thirty pixels into the line
 S_TAIL  = 25            ; ...and where it goes on to
 SEGS    = NSTUBS - 8    ; stretches of road a frame may have
 TOPSTUB = STUBS + 8 * STUB      ; the top stretch's stub
@@ -178,13 +178,13 @@ DL_LEN  = * - dlimg
 stub:   pha
         lda     #0
         sta     WSYNC
-        sta     COLPF2
-        lda     #0
         sta     COLBK
+        lda     #0
+        sta     COLPF0
         lda     #0
         sta     COLPF1
         lda     #0
-        sta     COLPF0
+        sta     COLPF2
         jmp     vnext
         .assert * - stub = STUB, error, "the stub is not STUB bytes"
 
@@ -268,6 +268,9 @@ _road_theme:
 @at:    tax
         ldy     #0
 @c:     lda     tcolours,x
+        sty     savex
+        jsr     _palhue
+        ldy     savex
         sta     theme,y
         inx
         iny

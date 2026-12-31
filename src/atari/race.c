@@ -183,8 +183,6 @@ static void words(uint8_t row, uint8_t col, const char *s)
  *    245 KM/H        *****          GEAR 1
  */
 #define DIGIT 0x10              /* '0' on the screen */
-#define LAMP_ON  0x0A           /* a star */
-#define LAMP_OFF 0x0E           /* a dot */
 
 void hud_enter(void)
 {
@@ -230,20 +228,48 @@ void __fastcall__ hud_place(uint8_t place, uint8_t of)
 
 static uint8_t said;
 
+/* The start's lamps: five of them over the second row of words, each its
+ * own player (the fifth the four missiles side by side), so each has its
+ * own colour: dark, red, and all green (dsp.s gives the chip their places
+ * while lamp_on is set, and the road's things theirs a line lower). */
+#define LAMP_AT  (32 + 8)       /* the players' line of the second row of words */
+#define LAMP_RED   0x34
+#define LAMP_DARK  0x04
+#define LAMP_GREEN 0xC8
+extern uint8_t lamp_on, lamp_col[5];
+uint8_t __fastcall__ palhue(uint8_t colour);    /* dsp.s */
+static const uint8_t lamp[8] = { 0x3C, 0x7E, 0xFF, 0xFF, 0xFF, 0xFF, 0x7E, 0x3C };
+
+static void lamp_lines(uint8_t on)
+{
+    uint8_t n, k;
+    for (n = 0; n < 8; ++n) {
+        k = on ? lamp[n] : 0;
+        *(uint8_t *)(PMG_ADDR + 0x300 + LAMP_AT + n) = k;
+        *(uint8_t *)(PMG_ADDR + 0x400 + LAMP_AT + n) = k;
+        *(uint8_t *)(PMG_ADDR + 0x500 + LAMP_AT + n) = k;
+        *(uint8_t *)(PMG_ADDR + 0x600 + LAMP_AT + n) = k;
+        *(uint8_t *)(PMG_ADDR + 0x700 + LAMP_AT + n) = k;
+    }
+}
+
 void __fastcall__ hud_lamps(uint8_t lit)
 {
-    uint8_t *d = HUDROW + 40 + 16, n;
-    if (said)
-        return;
-    memset(HUDROW + 40 + 12, 0, 16);
-    if (lit == 7)
-        return;
-    if (lit == 6) {
-        words(1, 17, "GO!");
+    uint8_t n;
+    if (lit == 7) {
+        if (lamp_on) {
+            lamp_lines(0);
+            lamp_on = 0;
+        }
         return;
     }
-    for (n = 0; n < 5; ++n, d += 2)
-        *d = n < lit ? LAMP_ON : LAMP_OFF;
+    for (n = 0; n < 5; ++n)
+        lamp_col[n] = palhue(lit == 6 ? LAMP_GREEN : n < lit ? LAMP_RED : LAMP_DARK);
+    if (!lamp_on) {
+        lamp_on = 1;
+        dsp_vwait();            /* (the chip has their places before their lines are there) */
+        lamp_lines(1);
+    }
 }
 
 void __fastcall__ hud_say(const char *s)
@@ -265,6 +291,7 @@ void race_enter(void)
     os_off();                   /* (the car's picture and the road's tables are under the ROM) */
     memset(pm_x, 0, 8);
     pm_sizem = 0;
+    lamp_on = 0;
     spr_reset();
     own_colour(race_livery);
     own_put(1);

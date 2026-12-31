@@ -71,9 +71,25 @@ car:    dex
         sta     _o_slice_lo,x
         sta     _o_slice_hi,x
 @same:  lda     touch
-        beq     next
+        beq     @out
         lda     _car_wreck
-        bne     next
+        beq     @alive
+@out:   jmp     next
+@alive:
+        sec                     ; (a slice or two from ours at the most: else it is not near, lap's end or no)
+        lda     _o_slice_lo,x
+        sbc     _car_slice
+        cmp     #2
+        bcc     @close
+        cmp     #$FF
+        bcc     @far
+@close: jmp     @look
+@far:   ; ...unless ours is at the lap's end and it is at its beginning
+        lda     _o_slice_hi,x
+        ora     _o_slice_lo,x
+        beq     @look
+        jmp     next
+@look:
         ; how far in front of ours it is: its fraction less ours, and its
         ; slice less ours less the borrow, which must be 0 (or the lap)
         sec
@@ -98,7 +114,8 @@ car:    dex
         lda     tmp4
         adc     _road_slices+1
         ora     tmp3
-        bne     next
+        beq     @near
+        jmp     next
 @near:  lda     tmp1
         ora     tmp2
         beq     @no

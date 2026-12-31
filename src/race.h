@@ -8,6 +8,7 @@
 #define RACE_H
 
 #include <stdint.h>
+#include "plat.h"               /* (MAX_CARS: how many other cars this machine takes) */
 
 /* the car's inputs for a step */
 #define STEER_MAX 32

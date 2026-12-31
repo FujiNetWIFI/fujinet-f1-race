@@ -52,7 +52,7 @@ DEADLINE = int(os.environ.get("DEADLINE", "105"))   # the last cycle a WSYNC sto
 INKS = int(os.environ.get("INKS", "25"))
 FRAMES = int(os.environ.get("FRAMES", "600"))
 ROMS = os.environ.get("ROMS", os.path.join(ROOT, "_cache/roms"))
-INK_REGS = ("G16", "G17", "G18", "G1a")         # COLPF0-2, COLBK
+INK_REGS = tuple(os.environ.get("INKREGS", "G16,G17,G18,G1a").split(","))    # COLPF0-2, COLBK
 SW, SH = 384, 240
 
 MACHINES = {

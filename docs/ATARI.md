@@ -1,0 +1,70 @@
+# FujiNet F1 Racer on the Atari 8-bit
+
+How the Atari client holds sixty frames a second, and what it costs.
+
+## The picture
+
+Nothing is drawn. The road is 48 rows of ANTIC mode D (two scanlines
+each); every row is a ready-made strip, one for each of its four pixel
+shifts, and a frame is the address in each row's display-list entry.
+`server/cmd/atarigen` writes the strips and every table from the server's
+own road and car numbers, and `server/internal/look/atari.go` and
+`atarispr.go` are the exact model of the screen: the picture gate
+(`tools/atarisim/gates.sh`) compares the two pixel for pixel at 255 places.
+
+- **Colours** change down the road with the zones (kerb, grass, tarmac
+  shades): a chain of 27-byte interrupt stubs in RAM, each `pha / lda # /
+  sta WSYNC / four stores`. The ground, the road and the kerb are in by
+  cycle 20 of the line; the centre-line paint, which is mid-road, is the
+  fourth store (cycle 27 to 38).
+- **Sky**: blank lines (no DMA), clouds and far hills as strips slid with
+  HSCROL; a scroll rewrites one byte of each strip's address.
+- **One display list, one set of stubs**, written straight in: `road_sync`
+  waits for the beam to leave the road's bottom row, and the rows are done
+  before it is back at the top one (by line 96 of 127 at worst in the
+  gates). What the stick did is on the screen the next frame.
+- **The rows** are 48 copies of the same code with each row's numbers in
+  it (`ROWN`/`ROWF`, `gen/atari/rowcode.inc`): about 146 cycles a row,
+  10,000 a frame.
+- **Players**: the player's car is P1+P2 (livery), P3 (white), M2+M3
+  (tyres). Over its lines the same players are the three nearest far
+  things, handed back by an interrupt on row 21. P0 and M0+M1 are the
+  nearest near thing. What is in sight is worked out in the time a frame
+  has left over (cars one frame, roadside things the next); putting it up
+  is short and comes right after the rows.
+- **The start's lamps** are the four players and the four missiles side
+  by side over the second row of words, each its own colour.
+
+## Memory: two builds
+
+The strips are 12.3K. On a 64K XL/XE they live in the RAM under the OS
+ROM (`$C000-$CFFF`, `$D800-$FC1F`) with the tables only the race reads;
+`start.s` loads each chunk at `$4000` and moves it up, and the ROM is
+switched out while the race's screen is on (`os_off`: the 6502's vectors
+in that RAM point at our NMI entry, which is the OS's cycle for cycle, and
+at the serial port's own IRQ). A 48K 400/800 has its own build (plain sky,
+near rows in two shifts, the lobby's screens loaded again from the disk
+when a room is left).
+
+## The race's loop
+
+`run.s` is the whole of a frame: the stick, the car's steps (`car.s`, the
+server's model step for step), the other cars' (`others.s`), the lamps'
+countdown, the clock and the speed on the screen, the server's moments
+taken apart as they come and our car's word sent. It returns to C
+(`drive.c`) only for what is rare. The link (`nstream.s`) decodes a frame
+as its bytes arrive, fourteen a frame, and sends one at a stroke.
+
+## The budget (NTSC, the race's screen on)
+
+19,300 CPU cycles a frame for the program (`calib.s` measures it). The
+road takes about 10,000; the car, the other cars and the upkeep 1,500; the
+players 1,500 to 2,500; the link what comes (a byte in is 61 cycles of
+interrupt and 65 of decoding).
+
+## The gates
+
+    tools/atarisim/gates.sh          the picture, the car, the pace (no server)
+    PAL=1 tools/atarisim/gates.sh    ...on a PAL machine
+    tools/atarisim/live.sh           a whole evening against a private server
+    tools/atarisim/dlicheck.py -log  where the interrupts' stores land
