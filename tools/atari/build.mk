@@ -16,21 +16,23 @@ CFLAGS := -t atari -Os -Cl -O --cpu 6502 -DUSING_FUJINET_LIB=1 \
 AFLAGS := -t atari --asm-include-dir src/atari --asm-include-dir gen/atari --bin-include-dir gen/atari
 
 SRC_C := src/atari/scr.c src/atari/plat.c src/atari/input.c src/atari/race.c
-SRC_S := src/atari/start.s src/atari/dsp.s src/atari/road.s src/atari/car.s src/atari/sprites.s src/atari/snd.s src/atari/blobs.s \
-	gen/atari/tables.s gen/atari/rows.s
+SRC_S := src/atari/start.s src/atari/dsp.s src/atari/run.s src/atari/road.s src/atari/car.s src/atari/others.s src/atari/sprites.s src/atari/snd.s src/atari/blobs.s \
+	gen/atari/tables.s
 ifeq ($(TEST),1)
   CFLAGS += -DTEST_BUILD -DTEST_NO_NET
+  AFLAGS += --asm-define TEST_NO_NET
   SRC_C += src/test.c
   SRC_S += gen/atari/testtrack.s src/atari/calib.s
   B := build/atari-test
   R := r2r/atari-test
   LIBS :=
 else
-  SRC_C += src/main.c src/menus.c src/net.c src/appkey.c src/room.c src/atari/nsatari.c
+  SRC_C += src/main.c src/menus.c src/net.c src/appkey.c src/room.c src/drive.c src/atari/nsatari.c
   SRC_S += src/atari/nstream.s
   LIBS := --lib-path $(FNLIB) fujinet-atari-$(FUJINET_LIB).lib
 endif
 CFLAGS += $(XFLAGS)
+AFLAGS += $(patsubst -D%,--asm-define %,$(filter -D%,$(XFLAGS)))
 
 HDR := $(wildcard src/*.h src/platform-specific/*.h src/atari/*.h src/atari/*.inc gen/atari/*.inc) gen/config.h
 OBJ := $(patsubst %,$(B)/%.o,$(SRC_C) $(SRC_S))

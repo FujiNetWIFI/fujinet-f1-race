@@ -68,6 +68,7 @@ const (
 const (
 	ActSet   = 1 // args: which setting, its new value (16 bits)
 	ActStart = 2 // the host starts
+	ActStep  = 3 // args: which setting, 1 (the next) or 0 (the one before): for a client with no list to pick from
 )
 
 // Errors.
@@ -101,6 +102,7 @@ const (
 	HelloWatch = 1 // do not seat me
 
 	CapWindow = 1 // I hold only a piece of the circuit at a time
+	CapBoards = 2 // send me the table only when it is shown (qualifying's times, the result), or when I ask
 )
 
 // The platforms, for the server's count of who plays on what.

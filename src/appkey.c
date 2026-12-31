@@ -2,7 +2,7 @@
  * appkey.c -- the lobby's handoff (from M.U.L.E.'s src/net.c). The FujiNet
  * lobby keeps its keys under creator 1, app 1:
  *   key 0     the player's name, shared by every FujiNet game
- *   key 0x14  FujiNet Golf's server: tcp://host:port/?table=id
+ *   key 0x16  FujiNet F1 Racer's server: tcp://host:port/?table=id
  * Without them we ask for a name and list the default server's rooms; the
  * room picked goes back in that key, so a reboot sits down there again.
  */
@@ -15,10 +15,10 @@
 #define AK_CREATOR 1
 #define AK_APP     1
 #define AK_NAME    0
-#define AK_SERVER  GOLF_APPKEY
+#define AK_SERVER  F1_APPKEY
 
 #ifdef __CC65__
-#pragma bss-name (push, "BSS2")     /* low memory: MAIN is full */
+#pragma bss-name (push, "BSS2")     /* low memory: it is free */
 #endif
 char my_name[NAME_LEN + 1];
 char srv_host[61];
@@ -36,7 +36,7 @@ static uint8_t ak_read(uint8_t key)
     uint16_t count = 0;
     uint8_t ok;
     memset(akbuf, 0, sizeof(akbuf));
-#ifdef NO_APPKEYS                       /* a test build: no lib code (the 7800's bank 0 is small) */
+#ifdef NO_APPKEYS                       /* a test build: no lib code */
     (void)count;
     (void)ok;
     return 0;
@@ -84,7 +84,7 @@ static uint8_t parse(const char *u)
         while (*++p >= '0' && *p <= '9')
             srv_port = srv_port * 10 + (*p - '0');
     if (!srv_port)
-        srv_port = GOLF_PORT;
+        srv_port = F1_PORT;
     srv_table[0] = 0;
     p = strstr(p, "table=");
     if (p) {

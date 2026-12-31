@@ -28,5 +28,7 @@ extern volatile uint8_t vbi_count;  /* +1 each display frame */
 #else
 #define PLAT_ID   1
 #endif
+/* ...and what it asks of the server: the table only when it is shown */
+#define PLAT_CAPS CAP_BOARDS
 
 #endif

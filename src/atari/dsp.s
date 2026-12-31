@@ -28,6 +28,13 @@
 ; blank that never came (a real Atari loses one now and then) costs
 ; nothing.
 ;
+; While the race's screen is on, the OS ROM is switched out (os_off): the
+; road's strips are in the RAM under it. The 6502's vectors are then in
+; that RAM too, and point here: the NMI's does what the OS's does, in the
+; same eleven cycles; the IRQ's is the serial port's own (nstream.s), and
+; nothing else may interrupt.
+; The vertical blank then ends here, not in the OS.
+;
 ; The VBI stays short: IRQs go back on first unless it came in over an IRQ
 ; handler; it writes the registers the OS's second stage would copy, and
 ; skips that stage (CRITIC). When it has come in over the serial port's
@@ -38,6 +45,7 @@
         .export _dl_text, _rw_bk, _rw_c1, _rw_c2
         .export _pm_x, _pm_col, _pm_size, _pm_sizem, _vbi_count
         .export rc_n
+        .export _os_off, _os_on
         .export vnext, vwrap, vroad
         .export _race_ticks
         .export _vbi_owed, _vbi_rest
@@ -82,6 +90,8 @@ is_pal:     .res 1
 fifth:      .res 1
 masked:     .res 1
 twice:      .res 1
+os_gone:    .res 1      ; the OS ROM is switched out
+os_msk:     .res 1      ; ...and the IRQs it had on
 
         .rodata
 ; the stubs (and past the last, the first: a road of one stretch has no second)
@@ -147,9 +157,109 @@ _dsp_init:
         ldx     #>vbi
         jsr     SETVBV
 .endif
+.ifndef __ATARI5200__
+        sei                     ; the 6502's vectors, in the RAM under the OS
+        lda     PORTB
+        and     #$FE
+        sta     PORTB
+        ldx     #5
+@v:     lda     ramvec,x
+        sta     $FFFA,x
+        dex
+        bpl     @v
+        lda     PORTB
+        ora     #$01
+        sta     PORTB
+        cli
+.endif
         lda     #$C0
         sta     NMIEN
         rts
+
+.ifndef __ATARI5200__
+        .rodata
+ramvec: .word   nmi_ram, reset_ram, irq_ram
+        .code
+
+; void os_off(void): the OS ROM out, its RAM in. Only the serial port may
+; interrupt from here (the keyboard's IRQ is the OS's to take).
+_os_off:
+        sei
+        lda     #0
+        sta     NMIEN
+        lda     POKMSK
+        sta     os_msk
+        and     #$38
+        sta     POKMSK
+        sta     IRQEN
+        lda     PORTB
+        and     #$FE
+        sta     PORTB
+        lda     #1
+        sta     os_gone
+        lda     #$C0
+        sta     NMIEN
+        cli
+        rts
+
+; void os_on(void): and back
+_os_on: sei
+        lda     #0
+        sta     NMIEN
+        sta     os_gone
+        lda     PORTB
+        ora     #$01
+        sta     PORTB
+        lda     os_msk          ; (the serial port's as they now are)
+        and     #$C7
+        sta     os_msk
+        lda     POKMSK
+        and     #$38
+        ora     os_msk
+        sta     POKMSK
+        sta     IRQEN
+        lda     #$FF            ; no key waiting
+        sta     CH
+        lda     #$C0
+        sta     NMIEN
+        cli
+        rts
+
+; the NMI, as the OS takes it
+nmi_ram:
+        bit     NMIST
+        bpl     @vbi
+        jmp     (VDSLST)
+@vbi:   cld
+        pha
+        txa
+        pha
+        tya
+        pha
+        sta     NMIRES
+        jmp     vbi
+
+.ifdef TEST_NO_NET
+; the IRQ (a build with no link: there should be none)
+irq_ram:
+        pha
+        lda     #0
+        sta     IRQEN
+        lda     POKMSK
+        sta     IRQEN
+        pla
+        rti
+.else
+        .import irq_ram         ; (nstream.s: the serial port's)
+.endif
+
+; RESET with the ROM out (a real machine's RESET puts it back first)
+reset_ram:
+        lda     PORTB
+        ora     #$01
+        sta     PORTB
+        jmp     ($FFFC)
+.endif
 
 ; void dsp_vwait(void): until a vertical blank has passed
 _dsp_vwait:
@@ -298,6 +408,9 @@ vbi:
         sta     PRIOR
 .ifndef __ATARI5200__
         sta     GPRIOR
+        lda     CHBAS           ; (the OS's letters: its second stage would have put them there)
+        sta     CHBASE
+        lda     #0
 .endif
         sta     GRACTL          ; no players on text (they'd keep their last byte)
         jsr     prep
@@ -324,6 +437,10 @@ vbi:
 .endif
         lda     #3
         sta     GRACTL
+.ifndef __ATARI5200__
+        lda     #>FONT          ; (the OS's letters are out with its ROM)
+        sta     CHBASE
+.endif
 .ifdef __ATARI5200__
         jsr     players
 @tail:  jsr     _snd_vbi
@@ -372,7 +489,15 @@ vbi_leave:
         sta     CRITIC
         jmp     vbi_tail
 .else
-        lda     KEYDEL          ; the keyboard's debounce, stage 2's job
+        lda     os_gone         ; with the OS out, the blank ends here
+        beq     @os
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
+@os:    lda     KEYDEL          ; the keyboard's debounce, stage 2's job
         beq     @kd
         dec     KEYDEL
 @kd:    lda     #1              ; no stage 2 (see above)

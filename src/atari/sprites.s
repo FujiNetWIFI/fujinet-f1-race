@@ -7,12 +7,13 @@
 ; tyres (the missiles are a fifth player, and black).
 ;
         .export _own_put, _own_colour
-        .import town, tlivery
+        .import tlivery
         .import _pm_x, _pm_col, _pm_size, _pm_sizem
         .importzp ptr1, tmp1
 
         .include "hw.inc"
         .include "tables.inc"
+        .include "osdata.inc"
 
 PM_TOP  = 32                    ; the players' line of the screen's first
 OWN_AT  = PM_TOP + OWN_FOOT - OWN_H + 1

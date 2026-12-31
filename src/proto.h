@@ -52,6 +52,7 @@
 #define NSETTINGS      5
 #define ACT_SET        1
 #define ACT_START      2
+#define ACT_STEP       3
 #define ERR_VERSION    1
 #define ERR_NOROOM     2
 #define ERR_FULL       3
@@ -70,6 +71,7 @@
 #define CAR_OFF        16
 #define HELLO_WATCH    1
 #define CAP_WINDOW     1
+#define CAP_BOARDS     2
 
 /* where things are in S_ROOM, a row of S_TABLE and S_SNAP */
 #define R_REV          0

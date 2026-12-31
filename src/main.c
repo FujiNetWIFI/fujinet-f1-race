@@ -1,10 +1,11 @@
 /*
- * main.c -- FujiNet Golf: a round of golf for up to eight on FujiNet.
+ * main.c -- FujiNet F1 Racer: a race for up to eight on FujiNet.
  *
  * The appkeys (the lobby's, or our own from last time) say who we are and
  * which room; without them, the title, the name and the list of rooms. In
- * a room the server's STATE says which screen to show: the waiting room,
- * the hole, the scorecard. Leaving a room goes back to the rooms.
+ * a room the server's phase says which screen to show: the waiting room,
+ * the race, the board (qualifying's times, the result). Leaving a room
+ * goes back to the rooms.
  */
 #include <string.h>
 #include "game.h"
@@ -12,63 +13,88 @@
 #include "input.h"
 #include "plat.h"
 #include "sound.h"
+#include "race.h"
 
-#if SCR_COLS < 32
-#define TXT_UNKNOWN "UNKNOWN MACHINE"
-#else
-#define TXT_UNKNOWN "IT DOES NOT KNOW THIS MACHINE"
-#endif
-#define JOIN_WAIT 900           /* frames for the first STATE before giving up */
+#define JOIN_WAIT 900           /* frames for the room before giving up */
 
-enum { S_NONE, S_WAIT, S_PLAY, S_CARD };
+enum { S_NONE, S_WAIT, S_RACE, S_BOARD };
 
 uint8_t my_seat = NONE;
 uint8_t watching;
 
-static uint8_t screen_for(void)
+/* the screen the room's phase means (the race's only when its circuit is here) */
+static uint8_t screen_for(uint8_t phase)
 {
-    switch (st[O_PHASE]) {
-    case PH_PLAY:
-        return S_PLAY;
-    case PH_CARD:
-    case PH_OVER:
-        return S_CARD;
+    switch (phase) {
+    case PH_LOBBY:
+        return S_WAIT;
+    case PH_QDONE:
+    case PH_RESULTS:
+        return S_BOARD;
     }
-    return S_WAIT;
+    return trk_ok ? S_RACE : S_WAIT;
 }
 
-/* Play in srv_table. 1: come back to it (the link dropped); 0: we left, or
+/* Race in srv_table. 1: come back to it (the link dropped); 0: we left, or
  * it would not have us. */
 static uint8_t play_room(void)
 {
-    uint8_t r, shown = S_NONE, want, phase = 0xFF;
+    uint8_t r, ev, shown = S_NONE, want, phase = PH_LOBBY, board = 0xFF;
     uint16_t t = 0;
 
-    message("JOINING", srv_table, 1);
+    message("GOING INTO", srv_table, 1);
     if (!net_open()) {
         message("NO ANSWER FROM", srv_host, 0);
         return 0;
     }
     net_hello();
     for (;;) {
-        tick();
-        r = net_poll();
-        if (r == NET_ERROR) {
+        if (shown == S_RACE) {
+            ev_btn = 0;
+            ev_key = KEY_NONE;
+            r = 0;
+            switch (ev = race_run()) {  /* (frames, until there is something to do) */
+            case RUN_FRAME:
+                r = net_frame(run_len);
+                break;
+            case RUN_KEY:
+                ev_key = KEY_ESC;
+                break;
+            case RUN_PHASE:
+                r = NET_SNAP;
+                drive_event(ev);
+                break;
+            case RUN_TICK:
+                r = net_upkeep(64);
+                /* fall through */
+            default:
+                drive_event(ev);
+            }
+        } else {
+            tick();
+            r = net_poll();
+        }
+        if (r & NET_ERROR) {
+            if (shown == S_RACE)
+                drive_leave();
             net_close();
-            message("THE SERVER SAID NO", net_err == ERR_VERSION ? "UPDATE FUJINET GOLF" :
-                    net_err == ERR_CAPS ? TXT_UNKNOWN : "NO SUCH ROOM", 0);
+            message("THE SERVER SAID NO", net_err == ERR_VERSION ? "UPDATE FUJINET F1 RACER" :
+                    net_err == ERR_FULL ? "THE ROOM IS FULL" : "NO SUCH ROOM", 0);
             return 0;
         }
-        if (r == NET_LOST) {
+        if (r & NET_LOST) {
+            if (shown == S_RACE)
+                drive_leave();
             message("CONNECTION LOST", "TRYING AGAIN", 120);
             return 1;
         }
-        if (ev_key == KEY_ESC && !(shown == S_PLAY && play_esc())) {
-            net_leave();
+        if (ev_key == KEY_ESC) {
+            if (shown == S_RACE)
+                drive_leave();
             net_close();
             return 0;
         }
-        if (!net_heard) {
+        if (!net_heard || room[R_REV] == 0xFF) {
             if (++t > JOIN_WAIT) {
                 net_close();
                 message("NO ANSWER FROM", srv_host, 0);
@@ -76,54 +102,40 @@ static uint8_t play_room(void)
             }
             continue;
         }
-        if (r == NET_STATE) {
-            my_seat = st[O_SEAT];
-            cat_check();
-        }
-        if (!cat_ok)
-            continue;                   /* the words first */
-        want = screen_for();
-        if (want != shown || (want == S_CARD && st[O_PHASE] != phase)) {
+        if (r & NET_ROOM)
+            phase = room[R_PHASE];
+        if (r & NET_SNAP)
+            phase = snap[G_PHASE] >> 4;
+        want = screen_for(phase);
+        if (want != shown || (want == S_BOARD && phase != board)) {
+            if (shown == S_RACE)
+                drive_leave();
             shown = want;
-            phase = st[O_PHASE];
+            board = phase;
             switch (want) {
             case S_WAIT:
                 wait_enter();
                 break;
-            case S_PLAY:
-                play_enter();
+            case S_RACE:
+                drive_enter();
                 break;
             default:
-                card_enter();
+                board_enter(phase == PH_RESULTS);
             }
-        } else if (r == NET_STATE) {
-            if (shown == S_WAIT)
-                wait_state();
-            else if (shown == S_PLAY)
-                play_state();
-            else
-                card_state();
+            continue;
         }
-        if (net_said) {
-            net_said = 0;
-            if (shown == S_WAIT)
-                wait_text();
-            else if (shown == S_PLAY)
-                play_text();
-            else
-                card_text();
-        }
-        if (r == NET_SCRIPT && shown == S_PLAY)
-            play_script();
         switch (shown) {
         case S_WAIT:
+            if (r & NET_ROOM)
+                wait_room();
             wait_frame();
             break;
-        case S_PLAY:
-            play_frame();
+        case S_RACE:
             break;
         default:
-            card_frame();
+            if (r & (NET_TABLE | NET_ROOM))
+                board_table();
+            board_frame();
         }
     }
 }
@@ -134,8 +146,7 @@ int main(void)
 {
     uint8_t asked = 0;
     plat_init();
-    view_init();
-    test_check();
+    race_init();
     appkey_load();
     if (!my_name[0] || !srv_table[0]) {
         title();

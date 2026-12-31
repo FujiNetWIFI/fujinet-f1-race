@@ -76,7 +76,10 @@ func (c *conn) flush(now time.Time) {
 		c.write(f, now)
 		c.roomRev = g.Rev
 	}
-	if c.tableRev != g.TRev {
+	// (a client that shows the order only on the boards is spared it while
+	// it drives: every change of place in the race would be a long frame)
+	boards := g.Phase == proto.PhQDone || g.Phase == proto.PhResults || c.tableRev < 0
+	if c.tableRev != g.TRev && (c.hello.Caps&proto.CapBoards == 0 || boards) {
 		f := proto.Frame(proto.STable, g.Table().Bytes())
 		if !c.fits(len(f)) {
 			return

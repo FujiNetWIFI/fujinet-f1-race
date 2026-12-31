@@ -22,21 +22,21 @@ sym() { python3 - "$MAP" "$1" <<'PY'
 import re, sys
 t = open(sys.argv[1]).read().split("Exports list by name:")[1].split("Exports list by value:")[0]
 s = {n: int(a, 16) for n, a in re.findall(r"(\S+)\s+([0-9A-F]{6})\s+\S+", t)}
-print("%x" % s[sys.argv[2]])
+print("%04x" % s[sys.argv[2]])
 PY
 }
 fail=0
 
 echo "== the picture"
 ( cd "$HERE/server" && go run ./cmd/atcheck -map "$MAP" -script "$OUT/places.txt" )
-"$ASIM" ${PAL:+-pal} "$ATR" "$OUT/places.txt" "$OUT" > "$OUT/places.log" 2>&1
+"$ASIM" -xl ${PAL:+-pal} "$ATR" "$OUT/places.txt" "$OUT" > "$OUT/places.log" 2>&1
 grep -q CRASH "$OUT/places.log" && { echo "the Atari crashed"; fail=1; }
 ( cd "$HERE/server" && go run ./cmd/atcheck -shots "$OUT" ) | tail -5 || fail=1
 rm -f "$OUT"/p[0-9][0-9][0-9].mem
 
 echo "== the car"
 printf 'wait 300\npoke %s 1\nuntil %s 1 20000\npeek %s 2\n' "$(sym _test_cmd)" "$(sym _test_done)" "$(sym _test_sum)" > "$OUT/car.txt"
-"$ASIM" "$ATR" "$OUT/car.txt" "$OUT" > "$OUT/car.log" 2>&1
+"$ASIM" -xl "$ATR" "$OUT/car.txt" "$OUT" > "$OUT/car.log" 2>&1
 got=$(grep -E "^$(sym _test_sum): " "$OUT/car.log" | awk '{print $3 $2}')
 want=$(cd "$HERE/server" && grep -o 'const want = 0x[0-9a-f]*' internal/car/car_test.go | tail -1 | sed 's/.*0x//')
 if [ "$got" = "$want" ]; then echo "the drive's sum is $got, as the server's"; else echo "the drive's sum is $got, the server's $want"; fail=1; fi
@@ -58,7 +58,7 @@ for track in 0 1 2; do
         echo "wait 6000"
         echo "trace off"
     } > "$OUT/pace$track.txt"
-    "$ASIM" ${PAL:+-pal} "$ATR" "$OUT/pace$track.txt" "$OUT" > "$OUT/pace$track.log" 2>&1
+    "$ASIM" -xl ${PAL:+-pal} "$ATR" "$OUT/pace$track.txt" "$OUT" > "$OUT/pace$track.log" 2>&1
     python3 - "$OUT/pace$track.csv" $track <<'PY' || fail=1
 import sys
 rows = [[int(x, 16) for x in l.strip().split(",")[2:]] for l in open(sys.argv[1]) if l.strip()]

@@ -153,6 +153,26 @@ func (g *Game) Action(seat, act, a, b int) int {
 		}
 		g.Set[a] = b
 		g.changed()
+	case proto.ActStep:
+		// the circuit after this one in the library, or the one before, round and round
+		if a != proto.SetTrack {
+			return proto.ErrBadArg
+		}
+		nums := g.lib.Nums()
+		at := 0
+		for n, num := range nums {
+			if num == g.Set[proto.SetTrack] {
+				at = n
+			}
+		}
+		if b != 0 {
+			at = (at + 1) % len(nums)
+		} else {
+			at = (at + len(nums) - 1) % len(nums)
+		}
+		g.Set[a] = nums[at]
+		g.Entry = g.lib.Get(nums[at])
+		g.changed()
 	case proto.ActStart:
 		g.start()
 	default:

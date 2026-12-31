@@ -254,11 +254,12 @@ func AtariField(c *Canvas, sc *Scene) []AtLine {
 	return lines
 }
 
-// The player's own car: players 0 and 1 side by side for the livery, each
-// dot two clocks wide; player 2 four times as wide for the white of the
-// wing and the helmet; missiles 0 and 1, four times as wide and black (the
-// missiles are a fifth player), for the tyres. It stands where it stands:
-// in the middle, its foot on row OwnRow's lower line.
+// The player's own car: two players side by side for the livery, each dot
+// two clocks wide; a third four times as wide for the white of the wing
+// and the helmet; two missiles, four times as wide and black (the missiles
+// are a fifth player), for the tyres. It stands where it stands: in the
+// middle, its foot on row OwnRow's lower line. (atarispr.go: which players,
+// and the other cars.)
 const (
 	AtOwnW    = 32  // clocks across
 	AtOwnH    = 29  // lines
@@ -301,29 +302,6 @@ func AtariOwn(steer int) AtCar {
 		}
 	}
 	return car
-}
-
-// AtariSprites puts the player's own car on the field.
-func AtariSprites(c *Canvas, st *State) {
-	car := AtariOwn(st.Me.Steer)
-	livery := CBody + uint8(st.Me.Livery)
-	for j := 0; j < AtOwnH; j++ {
-		y := AtOwnFoot - AtOwnH + 1 + j
-		if j >= car.Tyres { // (the missiles: under the players)
-			c.HLine(AtOwnX+AtTyreL, AtOwnX+AtTyreL+AtTyreW, y, CTyre)
-			c.HLine(AtOwnX+AtTyreR, AtOwnX+AtTyreR+AtTyreW, y, CTyre)
-		}
-		for i := 0; i < 8; i++ {
-			if car.White[j]&(0x80>>i) != 0 {
-				c.HLine(AtOwnX+4*i, AtOwnX+4*i+4, y, CLine)
-			}
-		}
-		for i := 0; i < 16; i++ {
-			if car.Livery[j]&(0x8000>>i) != 0 {
-				c.HLine(AtOwnX+2*i, AtOwnX+2*i+2, y, livery)
-			}
-		}
-	}
 }
 
 // atariSky is the sky's eight shades, top to horizon, in the machine's
@@ -377,7 +355,7 @@ func init() {
 			for _, d := range draws {
 				c.Put(d.Sp, d.X, d.Y)
 			}
-			AtariSprites(c, st)
+			AtariSprites(c, sc)
 			img := c.Image(tint(th, near(gtia)))
 			sky := atariSky(th, near(gtia))
 			for y := AtTop; y < AtLines; y++ {

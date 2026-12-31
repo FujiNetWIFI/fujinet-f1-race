@@ -34,11 +34,11 @@
 ; of it: a row is 150 cycles, a change of slice or of zone some 100 more.
 ;
         .export _road_init, _road_sync, _road_draw, _road_theme, _road_reset
+        .export road_pre, road_rows
         .export _road_slices, _road_shift, _road_spare, _road_end, _road_late, _road_begin
         .export ledge, ledhi, tand3, tdiv4, ti3
         .exportzp eyeslice, eyefrac
         .import tddx_lo, tddx_hi, tcolours
-        .import rowtop1_lo, rowtop1_hi, rowtopn_lo, rowtopn_hi
         .importzp rc_n
         .import vnext, vwrap, vroad
         .importzp _car_slice, _car_frac, _car_lat
@@ -46,6 +46,7 @@
 
         .include "hw.inc"
         .include "tables.inc"
+        .include "osdata.inc"
 
         .assert LAT_X = 288, error, "the eye's sums are written for LAT_X 288"
         .assert LAT_D = 1552, error, "the eye's sums are written for LAT_D 1552"
@@ -98,6 +99,12 @@ nseg:   .res 1          ; stretches done
 stp:    .res 2          ; the next stub to fill
 savex:  .res 1
 
+; an edge's shift, and its byte: tables, made at start-up
+        .segment "MIDBSS"
+tand3:  .res 256
+        .segment "HIGH3"
+tdiv4:  .res 256
+
         .segment "PMGFREE"
 _road_slices: .res 2    ; the lap's slices
 _road_shift:  .res 1    ; how far the backdrop has moved, pixels
@@ -130,13 +137,6 @@ shown:   .res 1         ; the coarse scroll the list was last written for
 ; where a row's entry is, from row 47's
 ti3:    .repeat VIEW_N, n
         .byte   3 * (VIEW_N - 1 - n)
-        .endrepeat
-; an edge's shift, and its byte
-tand3:  .repeat 256, n
-        .byte   n & 3
-        .endrepeat
-tdiv4:  .repeat 256, n
-        .byte   n >> 2
         .endrepeat
 
 ; The display list. The words; the sky, a blank line for each plain line of
@@ -196,6 +196,15 @@ _road_init:
         dex
         bpl     @n
         ldx     #0
+@t:     txa
+        and     #3
+        sta     tand3,x
+        txa
+        lsr     a
+        lsr     a
+        sta     tdiv4,x
+        inx
+        bne     @t
 @d:     lda     dlimg,x
         sta     DL0,x
         inx
@@ -459,12 +468,16 @@ next:   ROWNEXT
 .endmacro
 
 ; ---- a frame ----------------------------------------------------------------
-; void road_draw(void): after road_sync
+; void road_draw(void): a frame, whole (with the screen off)
 _road_draw:
+        jsr     road_pre
+        ; (and on into the rows)
+
+; What may be written only with the beam under the road (after road_sync):
+; the sky's scroll, then the rows and their stubs.
+road_rows:
         lda     VCOUNT
         sta     _road_begin
-        jsr     eye
-        jsr     heading
         ; the sky: its fine scroll, and its strips' addresses if the byte has changed
         lda     fine
         sta     HSCROL
@@ -571,6 +584,12 @@ _road_draw:
         bne     @x
         inc     _road_late+1
 @x:     rts
+
+; What a frame needs before the beam is waited for: where the eye is, and
+; which way it looks. (Nothing the screen shows is written.)
+road_pre:
+        jsr     eye
+        jmp     heading
 
 ; the eye: OWN_UNITS behind the car, on its line across the road
 eye:    sec

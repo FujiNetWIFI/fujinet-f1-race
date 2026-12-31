@@ -142,6 +142,47 @@ func TestMeeting(t *testing.T) {
 	}
 }
 
+// A client that takes the table only on the boards gets none while it
+// drives, however the order changes, and the result when the result is
+// shown.
+func TestBoardsOnly(t *testing.T) {
+	_, addr := up(t)
+	c, err := client.Dial(addr, proto.Hello{Room: "dev2", Name: "CY", Cars: 4, Rate: 8, Caps: proto.CapBoards})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.Driver = bot.Driver{Skill: bot.Easy}
+	started, driving, tables := false, 0, 0
+	deadline := time.Now().Add(60 * time.Second)
+	for time.Now().Before(deadline) {
+		before := c.Frames[proto.STable]
+		if err := c.Drive(); err != nil {
+			t.Fatal(err)
+		}
+		if !started && c.Room.Rev != 0 {
+			c.Act(proto.ActSet, proto.SetLaps, 1)
+			c.Act(proto.ActSet, proto.SetBots, 5)
+			c.Act(proto.ActSet, proto.SetQualify, 0)
+			c.Act(proto.ActStart, 0, 0)
+			started = true
+		}
+		switch c.Snap.Phase {
+		case proto.PhRace, proto.PhFlag:
+			driving++
+			tables += c.Frames[proto.STable] - before
+		case proto.PhResults:
+			if c.Table.Phase == proto.PhResults && len(c.Table.Rows) == 6 {
+				if driving < 20 || tables > 1 { // (one may be on its way as the race begins)
+					t.Errorf("%d tables came in %d moments of the race", tables, driving)
+				}
+				return
+			}
+		}
+	}
+	t.Errorf("no result in a minute: phase %d, table %+v", c.Snap.Phase, c.Table)
+}
+
 // The lists, and the answers to those who cannot come in.
 func TestDoor(t *testing.T) {
 	_, addr := up(t)

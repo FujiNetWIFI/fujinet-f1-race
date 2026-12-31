@@ -68,7 +68,7 @@ A client not heard from for thirty seconds is dropped.
 | 2-9 | room id, NUL padded |
 | 10-17 | name, NUL padded |
 | 18 | platform (`Plat*`) |
-| 19 | caps: 1 `CapWindow`, the client holds only a piece of the circuit at a time |
+| 19 | caps: 1 `CapWindow`, the client holds only a piece of the circuit at a time; 2 `CapBoards`, send the table only while qualifying's times or the result are shown, or when asked (`R`) |
 | 20 | how many other cars a moment may hold, 1 to 7 |
 | 21 | moments a second it wants, 1 to 15 |
 
@@ -94,6 +94,7 @@ kept by for a line that stutters. A car never goes backward.
 |---|---|---|
 | 1 `ActSet` | setting, value | the host changes a setting, in the waiting room |
 | 2 `ActStart` | — | the host starts |
+| 3 `ActStep` | setting, 1 or 0 | the host takes the circuit after this one in the library (1) or the one before (0), round and round: for a client with no list to pick from |
 
 Settings: 0 the circuit's number, 1 laps (1-20), 2 bots (0-7), 3 their skill
 (0-2), 4 a qualifying lap (0, 1).

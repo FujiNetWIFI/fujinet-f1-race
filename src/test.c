@@ -94,12 +94,22 @@ int main(void)
 {
     plat_init();
     race_init();
+    run_every = 0;              /* (a look at the rig's orders every frame) */
     for (;;) {
-        if (test_track >= test_count ||
-            !track_load(test_tracks + (test_at_lo[test_track] | (uint16_t)test_at_hi[test_track] << 8),
-                        test_len_lo[test_track] | (uint16_t)test_len_hi[test_track] << 8))
+        if (test_track >= test_count)
             for (;;)
                 ;
+        {
+            const uint8_t *p = test_tracks + (test_at_lo[test_track] | (uint16_t)test_at_hi[test_track] << 8);
+            uint16_t len = test_len_lo[test_track] | (uint16_t)test_len_hi[test_track] << 8;
+            track_begin();
+            for (; len > 96; len -= 96, p += 96)
+                track_feed(p, 96);
+            track_feed(p, (uint8_t)len);
+            if (!track_end())
+                for (;;)
+                    ;
+        }
         if (test_cmd == 3)
             test_cmd = 2;
         else if (test_cmd == 4)
@@ -110,11 +120,12 @@ int main(void)
         car_lat = 0;
         car_wheel = 0;
         car_gear = car_wreck = car_laps = 0;
+        race_ctl = RACE_GO;
         race_enter();
         test_done = 0;
         while (test_cmd != 1 && test_cmd != 5 && test_cmd < 3) {
             race_hold = test_cmd == 2;
-            race_frame();
+            race_run();
             if (test_cmd == 6) {        /* (the race's screen on, or off if the rig has poked dsp_dma) */
                 calib();
                 test_cmd = 0;

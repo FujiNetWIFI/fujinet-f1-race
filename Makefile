@@ -57,7 +57,7 @@ _cache/atari/picoboot.bin:
 # from the server's own (server/cmd/atarigen); it builds in the defoogi
 # container (its cc65).
 gen-atari: gen/config.h
-	cd server && go run ./cmd/atarigen -o ../gen/atari -rows 0x8000
+	cd server && go run ./cmd/atarigen -o ../gen/atari
 
 atari: gen-atari _cache/fujinet-lib/$(FUJINET_LIB)-atari/fujinet-atari-$(FUJINET_LIB).lib _cache/atari/picoboot.bin
 	defoogi make -f tools/atari/build.mk FUJINET_LIB=$(FUJINET_LIB) $(if $(TEST),TEST=$(TEST)) $(if $(XFLAGS),XFLAGS="$(XFLAGS)")

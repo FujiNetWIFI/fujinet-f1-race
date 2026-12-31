@@ -18,9 +18,10 @@
 #else
 #define GTIA_BASE   0xD000
 #define POKEY_BASE  0xD200
-#define TEXT_ADDR   0x6300
-#define PMG_ADDR    0x7000
-#define TRACK_ADDR  0x5D00
+#define TEXT_ADDR   0x9200
+#define PMG_ADDR    0xA800
+#define TRACK_ADDR  0x8C00
+#define FONT_ADDR   0xA000
 #define CHB_ROM_PG  0xE0        /* the OS font */
 #define RTCLOK_ADDR 0x14
 #endif

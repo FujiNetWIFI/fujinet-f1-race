@@ -15,51 +15,114 @@ void road_sync(void);
 void road_draw(void);
 void __fastcall__ road_theme(uint8_t n);
 void road_reset(void);
+void run_init(void);            /* run.s */
 extern uint8_t road_shift;
 uint8_t race_ticks(void);       /* dsp.s */
 /* sprites.s */
 void __fastcall__ own_put(uint8_t pose);
 void __fastcall__ own_colour(uint8_t livery);
 /* dsp.s */
+void os_off(void);
+void os_on(void);
 extern uint8_t dsp_dma, dsp_mode;
 extern uint8_t pm_x[8], pm_col[4], pm_size[4], pm_sizem;
 
+#define CHBAS  (*(volatile uint8_t *)0x02F4)
+#define SKSTAT (*(volatile uint8_t *)0xD20F)
+#define KBCODE (*(volatile uint8_t *)0xD209)
+void dsp_vwait(void);
 #define TRACK ((uint8_t *)TRACK_ADDR)
 #define HUDROW ((uint8_t *)HUD_ADDR)
 
 uint8_t track_theme;
 char track_name[13];
-uint8_t race_hold;              /* (a rig's: 1 and the car stands where it is put) */
-uint16_t race_drawn;            /* frames made (the rigs count them against the display's) */
 
-/* The circuit's bytes: a head of 20, then its runs (slices, bend, rise). A
- * slice here is one byte: the bend + 7 in its low four bits, the rise + 7
- * in its high. */
-uint8_t track_load(const uint8_t *blob, uint16_t len)
+#pragma bss-name (push, "HIGH2")
+uint8_t things[MAX_THINGS][4];
+#pragma bss-name (pop)
+uint8_t thing_n;
+
+/* The circuit's bytes, as they come: a head of 20, then its runs (slices,
+ * bend, rise), then its things (slice, kind and side, which words), then
+ * the signs' words, which this machine has no letters small enough for.
+ * A slice here is one byte: the bend + 7 in its low four bits, and its
+ * top bit set if something stands beside it that a car can hit. */
+static uint8_t head[20], grp[4], gn, runs, nthings, stage, bad;
+static uint16_t at;
+
+void track_begin(void)
 {
-    uint16_t at = 0;
-    uint8_t runs, n, k, v;
-    const uint8_t *p;
-    if (len < 20 || blob[0] != 1)
-        return 0;
-    road_slices = blob[2] | (uint16_t)blob[3] << 8;
-    if (road_slices > TRACK_MAX || len < 20 + 3 * (uint16_t)blob[4])
-        return 0;
-    track_theme = blob[1];
-    memcpy(track_name, blob + 8, 12);
-    track_name[12] = 0;
-    runs = blob[4];
-    p = blob + 20;
-    for (n = 0; n < runs; ++n, p += 3) {
-        v = (uint8_t)(p[1] + 7) | (uint8_t)(p[2] + 7) << 4;
-        for (k = p[0]; k; --k) {
-            if (at >= road_slices)
-                return 0;
-            TRACK[at++] = v;
+    stage = gn = bad = 0;
+    at = 0;
+    thing_n = 0;
+    track_name[0] = 0;
+}
+
+static void run(void)
+{
+    uint8_t k, v = (uint8_t)(grp[1] + 7);       /* (no rises on this machine: look/atari.go) */
+    for (k = grp[0]; k; --k) {
+        if (at >= road_slices) {
+            bad = 1;
+            return;
+        }
+        TRACK[at++] = v;
+    }
+}
+
+void __fastcall__ track_feed(const uint8_t *p, uint8_t n)
+{
+    uint8_t c;
+    for (; n; --n) {
+        c = *p++;
+        switch (stage) {
+        case 0:
+            head[gn++] = c;
+            if (gn == 20) {
+                gn = 0;
+                road_slices = head[2] | (uint16_t)head[3] << 8;
+                if (head[0] != 1 || road_slices > TRACK_MAX || road_slices < 2 * VIEW_AHEAD)
+                    bad = 1;
+                track_theme = head[1];
+                memcpy(track_name, head + 8, 12);
+                track_name[12] = 0;
+                runs = head[4];
+                nthings = head[5];
+                stage = runs ? 1 : nthings ? 2 : 3;
+            }
+            break;
+        case 1:
+            grp[gn++] = c;
+            if (gn == 3) {
+                gn = 0;
+                if (!bad)
+                    run();
+                if (!--runs)
+                    stage = nthings ? 2 : 3;
+            }
+            break;
+        case 2:
+            grp[gn++] = c;
+            if (gn == 4) {
+                gn = 0;
+                memcpy(things[thing_n++], grp, 4);
+                if (!--nthings)
+                    stage = 3;
+            }
+            break;
         }
     }
-    if (at != road_slices)
+}
+
+uint8_t track_end(void)
+{
+    if (bad || stage != 3 || at != road_slices)
         return 0;
+    for (gn = 12; gn && track_name[gn - 1] == ' '; --gn)
+        track_name[gn - 1] = 0;
+    for (gn = 0; gn < thing_n; ++gn)            /* what can be hit: beside the road, and no grandstand */
+        if ((things[gn][2] & 0x30) && (things[gn][2] & 7) != 3)
+            TRACK[things[gn][0] | (uint16_t)things[gn][1] << 8] |= 0x80;
     memcpy(TRACK + at, TRACK, VIEW_AHEAD);      /* (a row never looks round the table's end) */
     road_theme(track_theme);
     road_reset();
@@ -68,31 +131,37 @@ uint8_t track_load(const uint8_t *blob, uint16_t len)
 
 void race_init(void)
 {
+    /* the race's letters: the OS's, which will be out with its ROM */
+    memcpy((void *)FONT_ADDR, (void *)((uint16_t)CHBAS << 8), 0x400);
     road_init();
+    run_init();
 }
 
-static uint8_t held, pose;
 uint8_t race_livery;            /* whose car ours is: the seat */
 
-#define PORTA  (*(volatile uint8_t *)0xD300)
-#define TRIG0  (*(volatile uint8_t *)0xD010)
+#ifdef RIG_AUTO
+/* (a rig's build: hands for the car, when race_auto is poked. run.s calls
+ * this after its own reading of the stick.) */
+uint8_t race_auto;
+static const uint16_t auto_up[3] = { 3400, 6200, 9200 };
+static const uint16_t auto_most[8] = { 12136, 11500, 10000, 8600, 7400, 6400, 5600, 5000 };
 
-/* The stick: left and right steer, and the wheel comes back by itself; the
- * button brakes, and the throttle is on unless it does; forward is a lower
- * gear, back a higher. (Read here, not through input.c: this is every
- * frame's.) */
-static void stick(void)
+void rig_stick(void)
 {
-    uint8_t f, dir = ~PORTA & 15;
-    in_steer = (dir & IN_LEFT) ? -STEER_MAX : (dir & IN_RIGHT) ? STEER_MAX : 0;
-    f = TRIG0 ? DO_GAS : DO_BRAKE;
-    if ((dir & IN_UP) && !(held & IN_UP))
-        f |= DO_DOWN;
-    if ((dir & IN_DOWN) && !(held & IN_DOWN))
+    int8_t lat = car_lat >> 8, bend = (int8_t)(TRACK[car_slice + 3] & 15) - 7, here = (int8_t)(TRACK[car_slice] & 15) - 7;
+    uint8_t hard = bend < 0 ? -bend : bend, f;
+    if (race_ctl & RACE_HOME)
+        return;
+    lat += here * 2;                    /* (hold to the inside of a bend) */
+    in_steer = lat > 4 ? -STEER_MAX : lat < -4 ? STEER_MAX : lat > 0 ? -10 : lat < 0 ? 10 : 0;
+    f = car_speed > auto_most[hard] ? DO_BRAKE : DO_GAS;
+    if (car_gear < 3 && car_speed > auto_up[car_gear])
         f |= DO_UP;
-    held = dir;
+    else if (car_gear && car_speed < auto_up[car_gear - 1] - 600)
+        f |= DO_DOWN;
     in_flags = f;
 }
+#endif
 
 static void words(uint8_t row, uint8_t col, const char *s)
 {
@@ -102,50 +171,103 @@ static void words(uint8_t row, uint8_t col, const char *s)
         *d++ = c < 96 ? c - 32 : c;
 }
 
+/* ---- the words over the picture: two rows of forty ----
+ *    LAP 1/5      TIME 0'00"00       5TH/8
+ *    245 KM/H        *****          GEAR 1
+ */
+#define DIGIT 0x10              /* '0' on the screen */
+#define LAMP_ON  0x54           /* a ball */
+#define LAMP_OFF 0x0E           /* a dot */
+
+void hud_enter(void)
+{
+    memset(HUDROW, 0, 80);
+    words(0, 14, "TIME 0'00\"00");
+    words(1, 3, "0 KM/H");
+    words(1, 33, "GEAR 1");
+}
+
+void __fastcall__ hud_lap(uint8_t lap, uint8_t of)
+{
+    uint8_t *d = HUDROW + 1;
+    if (!of) {
+        words(0, 1, "QUALIFYING");
+        return;
+    }
+    words(0, 1, "LAP       ");
+    d += 4;
+    if (lap >= 10)
+        *d++ = DIGIT + lap / 10;
+    *d++ = DIGIT + lap % 10;
+    *d++ = '/' - 32;
+    if (of >= 10)
+        *d++ = DIGIT + of / 10;
+    *d = DIGIT + of % 10;
+}
+
+void __fastcall__ hud_place(uint8_t place, uint8_t of)
+{
+    static const char suffix[] = "STNDRDTH";
+    uint8_t *d = HUDROW + 33, k;
+    if (!place) {
+        memset(d, 0, 6);
+        return;
+    }
+    k = place > 3 ? 6 : (place - 1) * 2;
+    d[0] = DIGIT + place;
+    d[1] = suffix[k] - 32;
+    d[2] = suffix[k + 1] - 32;
+    d[3] = '/' - 32;
+    d[4] = DIGIT + of;
+}
+
+static uint8_t said;
+
+void __fastcall__ hud_lamps(uint8_t lit)
+{
+    uint8_t *d = HUDROW + 40 + 16, n;
+    if (said)
+        return;
+    memset(HUDROW + 40 + 12, 0, 16);
+    if (lit == 7)
+        return;
+    if (lit == 6) {
+        words(1, 17, "GO!");
+        return;
+    }
+    for (n = 0; n < 5; ++n, d += 2)
+        *d = n < lit ? LAMP_ON : LAMP_OFF;
+}
+
+void __fastcall__ hud_say(const char *s)
+{
+    uint8_t n;
+    memset(HUDROW + 40 + 12, 0, 16);
+    said = s != 0;
+    if (said) {
+        n = strlen(s);
+        words(1, 12 + (16 - n) / 2, s);
+    }
+}
+
 void race_enter(void)
 {
     dsp_dma = 0;
-    frame_wait();
-    memset(HUDROW, 0, 80);
-    words(0, 1, "LAP 1/3");
-    words(0, 14, track_name);
+    dsp_vwait();
     memset((void *)(PMG_ADDR + 0x300), 0, 0x500);   /* missiles, players */
+    os_off();                   /* (the car's picture and the road's tables are under the ROM) */
     own_colour(race_livery);
-    pose = 1;
-    own_put(pose);
+    own_put(1);
     road_reset();
     road_draw();                /* (the screen is off: no beam to wait for) */
     dsp_mode = 1;
     dsp_dma = 0x3E;             /* the picture, players and missiles a line at a time */
 }
 
-/* A frame: when the beam has left the road, the stick and the car's steps,
- * then the picture, which is on the screen before the beam is back. */
-void race_frame(void)
-{
-    uint8_t n, p;
-    road_sync();
-    stick();
-    n = race_ticks();
-    if (race_hold)
-        n = 0;
-    while (n) {
-        car_step();
-        in_flags &= DO_GAS | DO_BRAKE;
-        --n;
-    }
-    p = car_wheel < -8 ? 0 : car_wheel > 8 ? 2 : 1;     /* the car leans into its turns */
-    if (p != pose) {
-        pose = p;
-        own_put(p);
-    }
-    road_draw();
-    ++race_drawn;
-}
-
 void race_leave(void)
 {
     dsp_dma = 0;
-    frame_wait();
+    dsp_vwait();
     dsp_mode = 0;
+    os_on();
 }

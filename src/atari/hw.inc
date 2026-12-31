@@ -15,13 +15,17 @@ STUBS   = $2800         ; the interrupts' stubs
 TRACK   = $3000         ; the circuit, a byte a slice
 BACK    = $A000         ; the clouds and the far hills (in the cartridge)
 .else
+; a 64K XL/XE (f1.cfg). The road's strips are in the RAM under the OS ROM
+; ($C000-$CFFF, $D800-$FFF9), which is switched out while the race's
+; screen is on.
 GTIA    = $D000
 POKEY   = $D200
-TEXT    = $6300         ; a text screen, 24 x 40
-PMG     = $7000         ; PMBASE (single-line)
-DLS     = $6800         ; the race's display list
-STUBS   = $7800         ; the interrupts' stubs
-TRACK   = $5D00         ; the circuit, a byte a slice
+TRACK   = $8C00         ; the circuit, a byte a slice
+TEXT    = $9200         ; a text screen, 24 x 40
+DLS     = $9800         ; the race's display list
+STUBS   = $9A00         ; the interrupts' stubs
+FONT    = $A000         ; the race's letters (the OS's, copied: its ROM is out)
+PMG     = $A800         ; PMBASE (single-line)
 BACK    = $B100         ; the clouds and the far hills (gen/atari/back.bin)
 .endif
 HUD     = TEXT + 960    ; the race's two rows of words
@@ -29,6 +33,7 @@ NOTHING = HUD + 80      ; a line of nothing, 48 bytes
 DLTEXT  = NOTHING + 64  ; the text screen's display list
 DL0     = DLS           ; the race's (it must not cross a 1K line)
 ANTIC   = $D400
+PORTB   = $D301
 MISSILES = PMG + $0300
 PLAYERS = PMG + $0400
 
@@ -55,11 +60,17 @@ CHBASE  = ANTIC + $09
 WSYNC   = ANTIC + $0A
 VCOUNT  = ANTIC + $0B
 NMIEN   = ANTIC + $0E
+NMIRES  = ANTIC + $0F
+NMIST   = ANTIC + $0F
 
 AUDF1   = POKEY + $00
 AUDC1   = POKEY + $01
 AUDCTL  = POKEY + $08
 SKCTL   = POKEY + $0F
+SKSTAT  = POKEY + $0F
+KBCODE  = POKEY + $09
+IRQEN   = POKEY + $0E
+IRQST   = POKEY + $0E
 
 .ifdef __ATARI5200__
 ; the crt0's (src/atari5200/crt0.s) vectors and zero-page shadows
@@ -75,6 +86,13 @@ COLOR4  = $10
 RTCLOK  = $02           ; (its low byte; $01 the high)
 .else
 VDSLST  = $0200
+VSERIN  = $020A
+VSEROR  = $020C
+VSEROC  = $020E
+VIMIRQ  = $0216
+VVBLKI  = $0222
+POKMSK  = $0010
+CH      = $02FC
 SDMCTL  = $022F
 SDLSTL  = $0230
 GPRIOR  = $026F

@@ -21,11 +21,19 @@
 ; disk, appkeys) and holds the socket's data until ns_begin.
 ;
 ; Receiving is the serial input IRQ into a 256-byte ring; ns_frame takes
-; bytes out a frame at a time (COBS, 0-terminated), decodes it in place and
-; checks its Fletcher-16. Sending goes through a 32-byte ring and the
-; output-ready IRQ.
+; the bytes out as they come and decodes them as it goes (COBS,
+; 0-terminated, a Fletcher-16 at the end), so a long frame's work is spread
+; over the frames it took to arrive. Sending goes through a 64-byte ring
+; and the output-ready IRQ; ns_send puts a whole frame there at once, or
+; none of it.
 ;
-        .export _ns_begin, _ns_end, _ns_reset, _ns_put, _ns_frame
+; While the race's screen is on, the OS ROM is out (dsp.s) and the IRQ
+; comes straight to irq_ram here: a byte in is 72 cycles.
+;
+        .export _ns_begin, _ns_end, _ns_reset, _ns_put, _ns_frame, _ns_send, _ns_tbuf
+.ifndef __ATARI5200__
+        .export irq_ram
+.endif
         .export _ns_on, _ns_audf3, _ns_skctl, _ns_err, _ns_taken, _ns_fbuf
         .importzp ptr1
 
@@ -47,11 +55,14 @@ IRQST   = $D20E
 SKCTL   = $D20F
 SKSTAT  = $D20F
 
-TXSIZE  = 32
+TXSIZE  = 64
+TMAX    = 24            ; a frame we send, before its sum
 FMAX    = 136           ; a frame, encoded (STREAM_MAX_FRAME 128 + COBS)
 
         .segment "PMGFREE"      ; cleared by gfx_init
-_ns_fbuf: .res FMAX             ; the frame coming in, then decoded
+fpad:     .res 2                ; (two nothings before it: the sum runs two bytes behind)
+_ns_fbuf: .res FMAX             ; the frame coming in, decoded
+_ns_tbuf: .res TMAX + 2         ; the frame going out: type, payload (ns_send adds its sum)
 
         .segment "BSS2"         ; cleared at start-up
 _ns_on:   .res 1        ; 1 while the stream is on
@@ -74,6 +85,15 @@ txidle: .res 1          ; bit 7: the output is idle
 txt0:   .res 1          ; RTCLOK when ns_put found the send ring full
 flen:   .res 1          ; bytes in _ns_fbuf
 fover:  .res 1          ; the frame overflowed: skip to its 0
+code:   .res 1          ; bytes still to come of this block of the frame
+blk:    .res 1          ; ...and the block's first byte ($FF: a full one, no 0 after it)
+begun:  .res 1          ; a block of this frame has come
+irqx:   .res 1
+tn:     .res 1
+t1:     .res 1
+t2:     .res 1
+bs:     .res 1
+be:     .res 1
 vsave:  .res 6
 txring: .res TXSIZE
 s1:     .res 1
@@ -94,6 +114,12 @@ _ns_reset:
         sta     txn
         sta     flen
         sta     fover
+        sta     code
+        sta     begun
+        sta     s1
+        sta     s2
+        sta     fpad
+        sta     fpad+1
         sta     _ns_taken
         sta     _ns_err
         rts
@@ -222,73 +248,22 @@ _ns_put:
         plp
         rts
 
-; uint8_t ns_frame(void): take bytes up to a frame's end. 0: no whole frame
-; yet; 255: a bad one (dropped); else the frame is decoded in _ns_fbuf
-; (type, payload) and this is its length, the sum left off.
-_ns_frame:
-@next:  ldx     rxtail
-        cpx     rxhead
-        bne     @have
-        lda     #0
-        rts
-@have:  lda     rxring,x
-        inx
-        stx     rxtail
-        inc     _ns_taken
-        tay
-        beq     @end
-        ldx     flen
-        cpx     #FMAX
-        bcs     @ovf
-        sta     _ns_fbuf,x
-        inc     flen
-        bne     @next
-@ovf:   sta     fover
-        bne     @next
-@end:   ldx     flen
-        sty     flen            ; 0: the next frame starts
-        lda     fover
-        sty     fover
-        bne     @bad
-        txa
-        beq     @next           ; an empty frame: nothing
-        ; COBS in place: code bytes become 0s, the data moves down one
-        stx     ptr1            ; encoded length
-        ldx     #0              ; read
-        ldy     #0              ; write
-@blk:   lda     _ns_fbuf,x      ; the code: 1 + bytes before the next 0
-        sta     s1
-        sta     ptr1+1
-        inx
-@cp:    dec     ptr1+1
-        beq     @zero
-        cpx     ptr1
-        bcs     @bad
-        lda     _ns_fbuf,x
-        sta     _ns_fbuf,y
-        inx
-        iny
-        bne     @cp
-@zero:  cpx     ptr1
-        bcs     @dec            ; the last block: no 0 after it
-        lda     s1              ; nor after a full (255) block
-        cmp     #$FF
-        beq     @blk
-        lda     #0
+; uint8_t ns_frame(void): take what bytes have come, up to a frame's end.
+; 0: no whole frame yet; 255: a bad one (dropped); else the frame is in
+; _ns_fbuf (type, payload) and this is its length, the sum left off.
+;
+; COBS: a block's first byte is one more than the bytes that follow it
+; before the next 0 of the data (or its end); so the bytes are stored as
+; they come, and a 0 between blocks (but not after a block of 254). The
+; sum's two (ones' complement: mod 255) run two bytes behind, since the
+; frame's last two bytes are the sum itself.
+.macro  EMIT
+        .local  over, done
+        cpy     #FMAX
+        bcs     over
         sta     _ns_fbuf,y
         iny
-        bne     @blk
-@dec:   ; y = decoded length; the last two bytes are the sum
-        cpy     #3
-        bcc     @bad
-        dey
-        dey
-        sty     ptr1
-        lda     #0
-        sta     s1
-        sta     s2
-        tax
-@sum:   lda     _ns_fbuf,x      ; ones' complement sums: mod 255
+        lda     _ns_fbuf-3,y
         clc
         adc     s1
         adc     #0
@@ -297,20 +272,185 @@ _ns_frame:
         adc     s2
         adc     #0
         sta     s2
-        inx
-        cpx     ptr1
-        bne     @sum
+        jmp     done
+over:   lda     #1
+        sta     fover
+done:
+.endmacro
+
+_ns_frame:
+        ldx     rxtail
+        ldy     flen
+        jmp     nf_next
+nf_none:  stx     rxtail
+        sty     flen
+        lda     #0
+        tax
+        rts
+nf_next:  cpx     rxhead
+        beq     nf_none
+        lda     rxring,x
+        bne     :+
+        jmp     nf_end
+:       inx
+        inc     _ns_taken
+        dec     code
+        bmi     nf_code
+        EMIT
+        jmp     nf_next
+nf_code:  sta     code            ; (the block's first byte: one more than its bytes)
+        lda     begun
+        beq     nf_first
+        lda     blk
+        cmp     #$FF
+        beq     nf_first
+        lda     #0
+        EMIT
+nf_first: lda     #1
+        sta     begun
+        lda     code
+        sta     blk
+        dec     code
+        jmp     nf_next
+nf_end:   inx
+        stx     rxtail
+        inc     _ns_taken
+        lda     begun
+        beq     nf_nothing        ; an empty frame: nothing
+        lda     fover
+        ora     code            ; (a block cut short)
+        bne     nf_bad
+        cpy     #3
+        bcc     nf_bad
         lda     s1
         jsr     norm
-        cmp     _ns_fbuf,x
-        bne     @bad
+        cmp     _ns_fbuf-2,y
+        bne     nf_bad
         lda     s2
         jsr     norm
-        cmp     _ns_fbuf+1,x
-        bne     @bad
-        lda     ptr1
+        cmp     _ns_fbuf-1,y
+        bne     nf_bad
+        dey
+        dey
+        tya
+        pha
+        jsr     nf_clear
+        pla
+        ldx     #0
         rts
-@bad:   lda     #255
+nf_bad:   jsr     nf_clear
+        lda     #255
+        ldx     #0
+        rts
+nf_nothing: jsr   nf_clear
+        ldx     rxtail
+        ldy     #0
+        jmp     nf_next
+nf_clear: lda     #0
+        sta     flen
+        sta     fover
+        sta     code
+        sta     begun
+        sta     s1
+        sta     s2
+        rts
+
+; uint8_t __fastcall__ ns_send(uint8_t n): send the frame in _ns_tbuf (n
+; bytes: type, payload): its sum, COBS, a 0. All of it goes into the ring
+; at once, or (0) none: the ring has no room, or the stream is off.
+_ns_send:
+        sta     tn
+        lda     _ns_on
+        beq     @no
+        lda     #$20
+        bit     _ns_err
+        bne     @no
+        lda     #TXSIZE - 5     ; its bytes, the sum's two, COBS's one or two, the 0
+        sec
+        sbc     txn
+        bcc     @no
+        cmp     tn
+        bcs     @go
+@no:    lda     #0
+        tax
+        rts
+@go:    ldx     #0
+        stx     t1
+        stx     t2
+@s:     lda     _ns_tbuf,x
+        clc
+        adc     t1
+        adc     #0
+        sta     t1
+        clc
+        adc     t2
+        adc     #0
+        sta     t2
+        inx
+        cpx     tn
+        bne     @s
+        lda     t1
+        jsr     norm
+        sta     _ns_tbuf,x
+        inx
+        lda     t2
+        jsr     norm
+        sta     _ns_tbuf,x
+        inx
+        stx     tn
+        php
+        sei
+        ldx     #0
+@blk:   stx     bs              ; a block: how far to the next 0, or the end
+        ldy     #1
+@scan:  cpx     tn
+        beq     @put
+        lda     _ns_tbuf,x
+        beq     @put
+        inx
+        iny
+        bne     @scan
+@put:   stx     be
+        tya
+        jsr     ring
+        ldy     bs
+@d:     cpy     be
+        beq     @dn
+        lda     _ns_tbuf,y
+        jsr     ring
+        iny
+        bne     @d
+@dn:    ldx     be
+        cpx     tn
+        beq     @end            ; (it ended with the frame; else with a 0: on past it)
+        inx
+        bne     @blk
+@end:   lda     #0
+        jsr     ring
+        bit     txidle          ; idle: the first byte straight out
+        bpl     @x
+        ldx     txtail
+        lda     txring,x
+        sta     SEROUT
+        inx
+        txa
+        and     #TXSIZE-1
+        sta     txtail
+        dec     txn
+        lsr     txidle
+@x:     plp
+        lda     #1
+        ldx     #0
+        rts
+
+; A into the send ring (IRQs are off; X is spent)
+ring:   ldx     txhead
+        sta     txring,x
+        inx
+        txa
+        and     #TXSIZE-1
+        sta     txhead
+        inc     txn
         rts
 
 norm:   cmp     #255            ; 255 is 0 mod 255
@@ -422,6 +562,58 @@ brkirq: lda     POKMSK          ; not #$7F: that enables the timers too
         sta     IRQEN
         pla
         rti
+
+.ifndef __ATARI5200__
+; The IRQ while the OS ROM is out (dsp.s: the 6502's vector is in the RAM
+; under it): the serial port's byte in, into the ring; its byte out; its
+; last byte gone. Nothing else is enabled.
+irq_ram:
+        pha
+        lda     #$20
+        bit     IRQST
+        bne     @out
+        lda     #$DF
+        sta     IRQEN
+        lda     POKMSK
+        sta     IRQEN
+        lda     SERIN
+        stx     irqx
+        ldx     rxhead
+        sta     rxring,x
+        inc     rxhead
+        ldx     irqx
+        bit     _vbi_owed
+        bmi     @owe
+        pla
+        rti
+@owe:   txa
+        pha
+        jmp     owes
+@out:   lda     #$10
+        bit     IRQST
+        bne     @done
+        lda     #$EF
+        sta     IRQEN
+        lda     POKMSK
+        sta     IRQEN
+        jmp     serout
+@done:  lda     POKMSK
+        and     #$08
+        beq     @none
+        bit     IRQST
+        bne     @none
+        lda     POKMSK
+        and     #$F7
+        sta     POKMSK
+        sta     IRQEN
+        jmp     sercomp
+@none:  lda     #0
+        sta     IRQEN
+        lda     POKMSK
+        sta     IRQEN
+        pla
+        rti
+.endif
 
 swapirq: ldx     #1
 @s:     lda     VIMIRQ,x

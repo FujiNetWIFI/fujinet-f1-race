@@ -8,6 +8,8 @@
 #ifdef __ATARI__
 #define nst_buf   ns_fbuf     /* nstream.s */
 #define nst_taken ns_taken
+#define nst_tbuf  ns_tbuf
+#define NST_SEND              /* the link frames what we send itself */
 #endif
 
 #ifndef __CC65__
@@ -22,6 +24,12 @@ void __fastcall__ nst_put(uint8_t c);
 uint8_t nst_frame(void);
 extern uint8_t nst_buf[];
 extern uint8_t nst_taken;       /* bytes taken from the link, mod 256 */
+#ifdef NST_SEND
+/* Send the frame in nst_tbuf (n bytes: type, payload; at most 24). 0: the
+ * link has no room for it now (or is gone): nothing of it was sent. */
+extern uint8_t nst_tbuf[];
+uint8_t __fastcall__ nst_send(uint8_t n);
+#endif
 uint8_t nst_lost(void);         /* the link stopped taking bytes */
 uint8_t nst_garbled(void);      /* bytes were lost or garbled (clears) */
 void nst_pause(void);           /* other bus traffic (appkeys) between these */

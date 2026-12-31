@@ -38,6 +38,7 @@ type Client struct {
 	blob   []byte
 	have   int
 	seq    int
+	caps   int
 	phase  int
 	tick   int
 	steps  int
@@ -51,7 +52,7 @@ func Dial(addr string, h proto.Hello) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Client{nc: nc, rd: bufio.NewReader(nc), Seat: 255, phase: -1, Frames: map[byte]int{}}
+	c := &Client{nc: nc, rd: bufio.NewReader(nc), Seat: 255, phase: -1, Frames: map[byte]int{}, caps: h.Caps}
 	h.Version = proto.Version
 	if err := c.Send(proto.CHello, h.Bytes()); err != nil {
 		return nil, err
@@ -146,8 +147,9 @@ func (c *Client) Read() (byte, error) {
 		case proto.SSnap:
 			if s, ok := proto.ParseSnap(p); ok {
 				c.Snap = s
-				// what we hold is not what the room now is: ask again
-				if s.RoomRev != c.Room.Rev || s.TableRev != c.Table.Rev {
+				// what we hold is not what the room now is: ask again (one
+				// who takes the table only on the boards does not ask for it)
+				if s.RoomRev != c.Room.Rev || s.TableRev != c.Table.Rev && c.caps&proto.CapBoards == 0 {
 					c.Send(proto.CAgain, nil)
 				}
 			}

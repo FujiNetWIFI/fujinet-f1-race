@@ -1,36 +1,27 @@
 #!/usr/bin/env bash
-# rig.sh -- the Atari client live: a private server, bots, FujiNet and asim
-# over NetSIO, all in a network namespace of their own (unshare -rn).
-# (From FujiBlast's, from M.U.L.E.'s tools/atarisim/rig.sh.)
+# rig.sh -- the Atari client live: a private server, FujiNet and asim over
+# NetSIO, all in a network namespace of their own (unshare -rn).
+# (From FujiNet Golf's, from FujiBlast's and M.U.L.E.'s before it.)
 #
 #   tools/atarisim/rig.sh ASIM_SCRIPT OUTDIR
 #
-# Uses r2r/atari/golf.atr as built (BUILD=1: `make atari`
-# first) and builds the server into RIG. Starts golfd on 9914 (its bots
-# fill the room when the host starts: the Atari is the host), a copy of
-# fujinet-pc-atari (NetSIO 9997) with the disk in slot 1 from its SD and
-# the lobby's appkeys seeded: name NAME (ATR), server
-# tcp://127.0.0.1:9914/?table=TABLE (default dev1; ROOM= overrides, ROOM=
-# empty: none). DEVSET: the dev rooms' settings (golfd -devset; default
-# holes=3,bots=1,clock=0: the Atari shoots first). Then runs asim on
-# ASIM_SCRIPT in real time.
+# Uses r2r/atari/f1.atr as built (BUILD=1: `make atari` first) and builds
+# the server into RIG. Starts f1d on 9918, a copy of fujinet-pc-atari
+# (NetSIO 9997) with the disk in slot 1 from its SD and the lobby's
+# appkeys seeded: name NAME (ATR), server tcp://127.0.0.1:9918/?table=TABLE
+# (default dev1; ROOM= overrides, ROOM= empty: none). Then runs asim (an
+# 800XL) on ASIM_SCRIPT in real time.
 #
 # The script is asim's own language (asim.c): it starts with "wait 120"
 # and "coldstart" (FujiNet is there by then); @symbol[+n] stands for that
-# address in build/atari/golf.map, in hex. XL=1: an 800XL; PAL=1: a
-# PAL machine; OS=file: Atari's own OS ROM in place of AltirraOS (the timing
-# of the display's interrupts is the ROM's: tools/atarisim/dlicheck.py -log
-# reads a script's `dli` log). GO=1: FujiNet Go Atari 800's own core in
-# asim's place (tools/atarisim/gorun: `make -C tools/atarisim gorun`), the
-# same script; its `film NAME N` holds N frames of a screen to each other.
-# ATR=file MAP=file: another disk than r2r/atari/golf.atr and its map (an
-# older build's). EXTRA: a command run in the namespace (in the background)
-# before asim, e.g. a proxy in front of the server. The ports
-# are the namespace's alone. The copied fujinet-pc config loses its cloud
-# sections (they hold tokens). Kills what it started when asim ends.
-# ALIAS=name: the private golfd answers to that host name too, in the
-# namespace alone (its own /etc/hosts): for an image built with
-# SERVER=name:9914, before it goes anywhere.
+# address in build/atari/f1.map, in hex. PAL=1: a PAL machine; OS=file:
+# Atari's own OS ROM in place of AltirraOS (the timing of the display's
+# interrupts is the ROM's: tools/atarisim/dlicheck.py -log reads a
+# script's `dli` log). ATR=file MAP=file: another disk and its map. EXTRA:
+# a command run in the namespace (in the background) before asim, e.g. a
+# proxy in front of the server, or other clients (server/cmd/f1bot). The
+# ports are the namespace's alone. The copied fujinet-pc config loses its
+# cloud sections (they hold tokens). Kills what it started when asim ends.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
 SCRIPT=$(realpath "$1")
@@ -38,16 +29,16 @@ OUT=$(realpath -m "$2")
 RIG=$(realpath -m "${RIG:-$HERE/build/rig-atari}")
 NAME=${NAME-ATR}
 TABLE=${TABLE:-dev1}
-ROOM=${ROOM-tcp://127.0.0.1:9914/?table=$TABLE}
+ROOM=${ROOM-tcp://127.0.0.1:9918/?table=$TABLE}
 FNPC_DIST=${FNPC_DIST:-$HOME/Workspace/fujinet-pc-atari/build/dist}
 ASIM=$HERE/tools/atarisim/asim
-MAP=${MAP:-$HERE/build/atari/golf.map}
+MAP=${MAP:-$HERE/build/atari/f1.map}
 mkdir -p "$RIG" "$OUT"
 
 if [ "${BUILD:-0}" = 1 ]; then
     ( cd "$HERE" && make atari > "$RIG/build.log" 2>&1 ) || { tail -20 "$RIG/build.log"; exit 1; }
 fi
-( cd "$HERE/server" && go build -o "$RIG/golfd" ./cmd/golfd )
+( cd "$HERE/server" && go build -o "$RIG/f1d" ./cmd/f1d && go build -o "$RIG/f1bot" ./cmd/f1bot )
 
 # the script, its symbols resolved
 python3 - "$MAP" "$SCRIPT" "$OUT/script.txt" <<'PY'
@@ -78,16 +69,15 @@ for line in open(sys.argv[1]).read().splitlines():
     if sec == "Mount1" and line.startswith("hostslot="):
         line = "hostslot=1"                     # (1-based)
     if sec == "Mount1" and line.startswith("path="):
-        line = "path=/golf.atr"
+        line = "path=/f1.atr"
     out.append(line)
 open(sys.argv[2], "w").write("\n".join(out) + "\n")
 PY
-cp "${ATR:-$HERE/r2r/atari/golf.atr}" "$RIG/fn/SD/golf.atr"
+cp "${ATR:-$HERE/r2r/atari/f1.atr}" "$RIG/fn/SD/f1.atr"
 [ -n "$NAME" ] && printf '%s' "$NAME" > "$RIG/fn/SD/FujiNet/00010100.key"
-[ -n "$ROOM" ] && printf '%s' "$ROOM" > "$RIG/fn/SD/FujiNet/00010114.key"
+[ -n "$ROOM" ] && printf '%s' "$ROOM" > "$RIG/fn/SD/FujiNet/00010116.key"
 
-DEVSET=${DEVSET-holes=3,bots=1,clock=0}
-export RIG OUT ASIM XL PAL OS TABLE EXTRA DEVSET ALIAS GO MAP SECS
+export RIG OUT ASIM PAL OS TABLE EXTRA ALIAS MAP SECS
 exec unshare -rn ${ALIAS:+-m} bash -c '
     ip link set lo up
     if [ -n "${ALIAS:-}" ]; then
@@ -96,20 +86,16 @@ exec unshare -rn ${ALIAS:+-m} bash -c '
         mount --bind "$RIG/hosts" /etc/hosts
         mount --bind "$RIG/nsswitch.conf" /etc/nsswitch.conf
     fi
-    GOLF_STREAM_DEBUG=${DEBUG:-} "$RIG/golfd" -stream :9914 -seed 7 -devset "$DEVSET" > "$RIG/server.log" 2>&1 &
+    "$RIG/f1d" -stream :9918 > "$RIG/server.log" 2>&1 &
     srv=$!
     ( cd "$RIG/fn" && exec setsid ./run-fujinet -u http://127.0.0.1:8013 -c fnconfig.ini -s SD ) \
         > "$RIG/fn.log" 2>&1 &
     fn=$!
     bots=
     trap "kill -- -$fn $srv \$bots 2>/dev/null; true" EXIT
-    for i in $(seq 40); do ss -ltn | grep -q ":9914 " && break; sleep 0.25; done
+    for i in $(seq 40); do ss -ltn | grep -q ":9918 " && break; sleep 0.25; done
     if [ -n "${EXTRA:-}" ]; then bash -c "$EXTRA" > "$RIG/extra.log" 2>&1 & bots="$bots $!"; fi
     sleep 1
-    if [ -n "${GO:-}" ]; then
-        timeout "${SECS:-900}" "$(dirname "$ASIM")/gorun" 127.0.0.1:9997 "$MAP" "$OUT/script.txt" "$OUT" > "$OUT/asim.log" 2>&1 || true
-    else
-        "$ASIM" ${XL:+-xl} ${PAL:+-pal} ${OS:+-os "$OS"} -netsio 9997 - "$OUT/script.txt" "$OUT" > "$OUT/asim.log" 2>&1 || true
-    fi
+    "$ASIM" -xl ${PAL:+-pal} ${OS:+-os "$OS"} -netsio 9997 - "$OUT/script.txt" "$OUT" > "$OUT/asim.log" 2>&1 || true
     grep -v "^$" "$OUT/asim.log" | tail -40
 '

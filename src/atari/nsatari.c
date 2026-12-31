@@ -14,6 +14,7 @@ void ns_end(void);
 void ns_reset(void);
 void __fastcall__ ns_put(uint8_t c);
 uint8_t ns_frame(void);
+uint8_t __fastcall__ ns_send(uint8_t n);
 extern uint8_t ns_on, ns_audf3, ns_skctl, ns_err, ns_taken;
 extern uint8_t ns_fbuf[];
 
@@ -97,6 +98,11 @@ void __fastcall__ nst_put(uint8_t c)
 uint8_t nst_frame(void)
 {
     return ns_frame();
+}
+
+uint8_t __fastcall__ nst_send(uint8_t n)
+{
+    return ns_send(n);
 }
 
 uint8_t nst_lost(void)

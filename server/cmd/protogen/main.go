@@ -52,6 +52,7 @@ func main() {
 	}
 	def("ACT_SET", proto.ActSet)
 	def("ACT_START", proto.ActStart)
+	def("ACT_STEP", proto.ActStep)
 	def("ERR_VERSION", proto.ErrVersion)
 	def("ERR_NOROOM", proto.ErrNoRoom)
 	def("ERR_FULL", proto.ErrFull)
@@ -69,6 +70,7 @@ func main() {
 	def("CAR_OFF", proto.CarOff)
 	def("HELLO_WATCH", proto.HelloWatch)
 	def("CAP_WINDOW", proto.CapWindow)
+	def("CAP_BOARDS", proto.CapBoards)
 	b.WriteString("\n/* where things are in S_ROOM, a row of S_TABLE and S_SNAP */\n")
 	def("R_REV", 0)
 	def("R_PHASE", 1)
