@@ -46,6 +46,10 @@ DMACTL  = $D400
 DLISTL  = $D402
 DLISTH  = $D403
 NMIEN   = $D40E
+NMIST   = $D40F
+NMIRES  = $D40F
+VVBLKI  = $0202
+VDSLST  = $0206
 POKEY   = $E800
 POT0    = $E800
 KBCODE  = $E809
@@ -175,8 +179,17 @@ vbi_exit:
 dli:    rti
 
 ; Only the keypad's IRQ is enabled here; anything else is acknowledged.
+;
+; A 6502 that has begun an IRQ's entry four cycles before an NMI never takes
+; the NMI (src/atari/nstream.s has the whole of it): with a key held, the
+; keypad interrupts at every scan. ANTIC still says it asked (NMIST: the
+; BIOS answers it for every NMI it does take), so the interrupt that was
+; hidden is run from here, as if it had interrupted us.
 irq:    pha
-        lda     IRQST
+        bit     NMIST
+        bmi     irq_dli
+        bvs     irq_blank
+irq_go:    lda     IRQST
         and     #$40
         bne     @other
         lda     #$BF
@@ -194,6 +207,25 @@ irq:    pha
 pla_rti:
         pla
         rti
+
+irq_dli: bit    NMIST           ; (again: one only about to be taken has been by now)
+        bpl     irq_go
+        sta     NMIRES
+        lda     #>irq_go
+        pha
+        lda     #<irq_go
+        pha
+        php
+        jmp     (VDSLST)
+irq_blank: bit     NMIST
+        bvc     irq_go
+        sta     NMIRES
+        lda     #>irq_go
+        pha
+        lda     #<irq_go
+        pha
+        php
+        jmp     (VVBLKI)
 
 ; The BIOS's $FD02: KBCODE through its table, then VKYBDF.
 kbd:    txa

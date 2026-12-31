@@ -51,6 +51,12 @@ RUN_PHASE = 4
 RUN_GO    = 5
 RUN_HIT   = 6
 RUN_GAS   = 7           ; (the 5200: # has changed who has the throttle)
+.ifdef __ATARI5200__    ; VCOUNT by which C's turn must begin, for it to be done before the
+TICK_BY   = 80          ; beam has left the road (112): 64 lines there, the bank's two switches too,
+.else
+TICK_BY   = 86          ; 52 lines here
+.endif
+TICK_MOST = 16          ; ...and how many frames it may wait for such a frame
 RACE_GO   = 1
 RACE_HOME = 2
 RACE_RIDE = 4
@@ -105,6 +111,8 @@ _run_heard:    .res 1   ; a frame has come since C last asked
 _run_every:    .res 1   ; RUN_TICK comes when the count of frames has none of these bits (63: every 64th)
 _run_at:       .res 4   ; (the rigs': VCOUNT when the players were done, the words, the steps, and the beam was waited for)
 pend:   .res 1          ; what the frame just made has for C
+tick_due: .res 1        ; C's once-a-second turn is owed (and for how many frames, less one)
+resume: .res 1          ; 1: race_run was left in the middle of a frame (tick_back)
 .ifdef __ATARI5200__
 _auto_gas: .res 1       ; 1: the throttle is on unless the brake is (as a one-button machine's)
 .endif
@@ -198,11 +206,19 @@ _run_init:
 _run_pose:
         lda     #1
         sta     pose
+        lda     #0
+        sta     resume
+        sta     tick_due
         rts
 
 ; uint8_t race_run(void): frames, until there is something for C (RUN_*)
 _race_run:
-        lda     pend
+        lda     resume          ; C has had its turn in the middle of a frame: on with it
+        beq     @fresh
+        lda     #0
+        sta     resume
+        jmp     tick_back
+@fresh: lda     pend
         beq     link
         ldx     #0
         stx     pend
@@ -303,12 +319,11 @@ keys:
         rts
 @no:
 .endif
-        inc     tickn           ; (C's turn, after this frame)
+        inc     tickn           ; (C's turn is due: it is given where this frame has time to spare)
         lda     tickn
         and     _run_every
         bne     drive
-        lda     #RUN_TICK
-        sta     pend
+        inc     tick_due
 
 ; ---- the next frame ---------------------------------------------------------
 drive:  jsr     stick
@@ -373,6 +388,42 @@ drive:  jsr     stick
         jsr     spr_think
 @nothink:
 .endif
+        ; C's turn (the link's housekeeping, once a second), in the time
+        ; this frame would wait for the beam: if there is not enough of it
+        ; left, the next frame's will do, or the one after.
+        ; ...and so is what this frame has found for C (a moment that
+        ; changes the lamps, our place or our laps; a thing to hit): if
+        ; there is no time for it now, race_run gives it at its next start.
+        lda     pend
+        beq     @notev
+        lda     VCOUNT
+        cmp     #TICK_BY
+        bcs     tick_back
+        lda     #1
+        sta     resume
+        lda     pend
+        ldx     #0
+        stx     pend
+        rts
+@notev: lda     tick_due
+        beq     tick_back
+        lda     _run_every      ; (a test build's rigs are answered every frame)
+        beq     @tick
+        lda     VCOUNT
+        cmp     #TICK_BY
+        bcc     @tick
+        inc     tick_due        ; (waiting: but not for ever)
+        lda     tick_due
+        cmp     #TICK_MOST
+        bcc     tick_back
+@tick:  lda     #0
+        sta     tick_due
+        lda     #1
+        sta     resume          ; (race_run comes back in at the wait for the beam)
+        lda     #RUN_TICK
+        ldx     #0
+        rts
+tick_back:
         lda     VCOUNT
         sta     _run_at+3
         jsr     _road_sync

@@ -31,7 +31,7 @@ race() {    # $1: its name; the cursor is on START
     echo "poke @race_auto 1"
     echo "untilne @race_ctl 0 1200"            # the lamps are out
     echo "shot $1-go"
-    echo "trace $1.csv @road_spare,@road_spare+1,@race_drawn,@race_drawn+1,@road_late,@road_end,@race_ctl,@net_bad,@ns_hid"
+    echo "trace $1.csv @road_spare,@road_spare+1,@race_drawn,@race_drawn+1,@road_late,@road_end,@race_ctl,@net_bad,@ns_hid,@run_at,@run_at+1,@run_at+2,@run_at+3,@road_begin"
     echo "until @dsp_mode 0 14400"              # the race's screen is gone: the board
     echo "trace off"
     echo "wait 60"
@@ -54,7 +54,7 @@ race() {    # $1: its name; the cursor is on START
     echo "until @dsp_mode 1 1200"               # the grid
     echo "wait 200"; echo "shot grid"
     echo "untilne @race_ctl 0 1200"
-    echo "trace r1.csv @road_spare,@road_spare+1,@race_drawn,@race_drawn+1,@road_late,@road_end,@race_ctl,@net_bad,@ns_hid"
+    echo "trace r1.csv @road_spare,@road_spare+1,@race_drawn,@race_drawn+1,@road_late,@road_end,@race_ctl,@net_bad,@ns_hid,@run_at,@run_at+1,@run_at+2,@run_at+3,@road_begin"
     echo "wait 600"; echo "shot r1-a"
     echo "wait 900"; echo "shot r1-b"
     echo "until @dsp_mode 0 21600"
@@ -71,7 +71,7 @@ race() {    # $1: its name; the cursor is on START
     echo "poke @race_auto 1"
     echo "until @dsp_mode 1 1200"
     echo "untilne @race_ctl 0 1200"
-    echo "trace r2.csv @road_spare,@road_spare+1,@race_drawn,@race_drawn+1,@road_late,@road_end,@race_ctl,@net_bad,@ns_hid"
+    echo "trace r2.csv @road_spare,@road_spare+1,@race_drawn,@race_drawn+1,@road_late,@road_end,@race_ctl,@net_bad,@ns_hid,@run_at,@run_at+1,@run_at+2,@run_at+3,@road_begin"
     echo "wait 900"; echo "shot r2-a"
     echo "until @dsp_mode 0 21600"
     echo "trace off"

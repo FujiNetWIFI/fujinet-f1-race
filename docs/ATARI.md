@@ -70,6 +70,25 @@ taken apart as they come and our car's word sent. It returns to C
 (`drive.c`) only for what is rare. The link (`nstream.s`) decodes a frame
 as its bytes arrive, fourteen a frame, and sends one at a stroke.
 
+C's turn for the link's housekeeping, once a second, is given in the time
+a frame would wait for the beam, and only in a frame that has enough of it
+left: given at a frame's start, it cost that frame one time in three.
+
+## Interrupts that an IRQ hides
+
+A 6502 that has begun an IRQ's entry four cycles before an NMI never takes
+the NMI. With a byte from the link every half a millisecond, a real machine
+would lose a display list interrupt every few seconds (a stub not run, and
+every colour under it a stretch late for a frame), and now and then a
+vertical blank. ANTIC knows it asked (NMIST), and every handler of ours
+answers it (NMIRES: the stubs' tails, the text screen's interrupt; the OS
+does for the blank). So an IRQ handler that finds NMIST still set, twice
+running, has hidden one, and runs it from there as if interrupted by it
+(`nstream.s`: `HIDDEN`): the stub's WSYNC is still on the interrupt's own
+line. `tools/atarisim/asim-hw` is the emulator with that way of the
+hardware's (`hardware.patch`); `live.sh` on it checks that every one it hid
+was run.
+
 ## The budget (NTSC, the race's screen on)
 
 19,300 CPU cycles a frame for the program (`calib.s` measures it). The
@@ -85,3 +104,5 @@ interrupt and 65 of decoding).
     tools/atarisim/live.sh           a whole evening against a private server
                                      (K48=1: the 48K build; PAL=1)
     tools/atarisim/dlicheck.py -log  where the interrupts' stores land
+    tools/atarisim/held.sh           a list with the stick held: steps a second
+    A52=1 tools/atarisim/gates.sh build/gates-a52    the 5200's (docs/ATARI5200.md)
