@@ -28,27 +28,57 @@ func check(err error) {
 }
 
 // place is a place the car is stood: a circuit, a slice and its fraction's
-// top byte, and across the road.
-type place struct{ track, slice, frac, lat int }
+// top byte, and across the road; and the other cars about it.
+type place struct {
+	track, slice, frac, lat int
+	cars                    []look.Car
+}
 
 // places: the line, a straight, each sharp bend from before it to its
 // middle, the edges of the road and beyond, and every circuit's rises.
 func places(all []*track.Track) []place {
 	var out []place
 	for n, t := range all {
-		out = append(out, place{n, 0, 0, 0}, place{n, t.Slices - 2, 128, 22}, place{n, 1, 200, -40})
+		out = append(out, place{track: n}, place{track: n, slice: t.Slices - 2, frac: 128, lat: 22}, place{track: n, slice: 1, frac: 200, lat: -40})
 		for s := 0; s < t.Slices; s++ {
 			c, was := t.Curve(s), t.Curve(s-1)
 			if c != was && (c >= 4 || c <= -4) && len(out) < 400 {
-				out = append(out, place{n, (s - 6 + t.Slices) % t.Slices, 77, 0}, place{n, (s - 2 + t.Slices) % t.Slices, 13, 30},
-					place{n, s, 250, -64}, place{n, (s + 2) % t.Slices, 131, 100})
+				out = append(out, place{track: n, slice: (s - 6 + t.Slices) % t.Slices, frac: 77}, place{track: n, slice: (s - 2 + t.Slices) % t.Slices, frac: 13, lat: 30},
+					place{track: n, slice: s, frac: 250, lat: -64}, place{track: n, slice: (s + 2) % t.Slices, frac: 131, lat: 100})
 			}
 			if h, hw := t.Hill(s), t.Hill(s-1); h != hw && h != 0 && s%5 == 0 {
-				out = append(out, place{n, (s - 5 + t.Slices) % t.Slices, 60, -10}, place{n, s, 0, 0})
+				out = append(out, place{track: n, slice: (s - 5 + t.Slices) % t.Slices, frac: 60, lat: -10}, place{track: n, slice: s})
 			}
 		}
 		for _, lat := range []int{-127, -80, 64, 127} {
-			out = append(out, place{n, t.Slices / 3, 99, lat})
+			out = append(out, place{track: n, slice: t.Slices / 3, frac: 99, lat: lat})
+		}
+	}
+	// other cars: the player on the road at three places of each circuit,
+	// and about it each of these: a car beside it, one just in front
+	// (behind the player's own car's lines), a little further, a row of
+	// them, two abreast, on the grass, far off, and more than there are
+	// players for
+	sets := [][][3]int{ // slices and 256ths in front of the player's car, across
+		{{0, 40, 40}},
+		{{0, 150, -5}},
+		{{1, 0, 20}, {2, 128, -30}},
+		{{0, 90, -45}, {1, 200, 10}, {4, 0, 0}, {9, 0, 30}},
+		{{3, 0, -20}, {3, 60, 20}, {5, 0, 0}, {12, 100, -50}},
+		{{0, 20, -60}, {0, 200, 60}, {1, 30, 0}},
+		{{2, 0, 0}, {2, 0, 40}, {6, 0, -40}, {7, 0, 10}},
+		{{0, 0, 90}, {2, 0, -100}},
+		{{0, 60, 0}, {0, 130, 30}, {0, 230, -30}},
+		{{1, 100, -50}, {1, 180, 50}, {3, 0, 0}},
+	}
+	for n, t := range all {
+		for k, set := range sets {
+			p := place{track: n, slice: (t.Slices/7*(k%3+1) + 3*k) % t.Slices, frac: 40 * k % 256, lat: []int{0, -25, 30}[k%3]}
+			for j, c := range set {
+				at := (p.slice*256 + p.frac + c[0]*256 + c[1]) % (t.Slices * 256)
+				p.cars = append(p.cars, look.Car{Slice: at / 256, Frac: uint8(at), Lat: c[2], Livery: (n + 3*k + j + 1) % 8})
+			}
+			out = append(out, p)
 		}
 	}
 	return out
@@ -57,7 +87,7 @@ func places(all []*track.Track) []place {
 // field is what the 176 lines under the words should be: 160 colour
 // register values a line.
 func field(t *track.Track, p place) []uint8 {
-	st := &look.State{Track: t, Me: look.Car{Slice: p.slice, Frac: uint8(p.frac), Lat: p.lat}}
+	st := &look.State{Track: t, Me: look.Car{Slice: p.slice, Frac: uint8(p.frac), Lat: p.lat}, Cars: p.cars}
 	c := look.NewCanvas(look.AtW, look.AtLines)
 	sc := look.Build(look.AtariView, st, look.AtLines-1, 0)
 	sc.RowH = look.AtRowH
@@ -100,6 +130,7 @@ func main() {
 			return int(v)
 		}
 		cmd, tr, slice, frac, lat := sym("_test_cmd"), sym("_test_track"), sym("_car_slice"), sym("_car_frac"), sym("_car_lat")
+		on, oseat, osl, osh, ofr, olat := sym("_o_n"), sym("_o_seat"), sym("_o_slice_lo"), sym("_o_slice_hi"), sym("_o_frac_hi"), sym("_o_lat")
 		out := "wait 300\n"
 		last := -1
 		for n, p := range list {
@@ -107,8 +138,13 @@ func main() {
 				out += fmt.Sprintf("poke %x %x\npoke %x 3\nwait 30\n", tr, p.track, cmd)
 				last = p.track
 			}
-			out += fmt.Sprintf("poke %x %x\npoke %x %x\npoke %x 0\npoke %x %x\npoke %x 0\npoke %x %x\nwait 14\nshot p%03d\n",
-				slice, p.slice&255, slice+1, p.slice>>8, frac, frac+1, p.frac, lat, lat+1, p.lat&255, n)
+			out += fmt.Sprintf("poke %x 0\n", on) // (no cars while they are moved)
+			for k, c := range p.cars {
+				out += fmt.Sprintf("poke %x %x\npoke %x %x\npoke %x %x\npoke %x %x\npoke %x %x\n",
+					oseat+k, c.Livery, osl+k, c.Slice&255, osh+k, c.Slice>>8, ofr+k, c.Frac, olat+k, c.Lat&255)
+			}
+			out += fmt.Sprintf("poke %x %x\npoke %x %x\npoke %x 0\npoke %x %x\npoke %x 0\npoke %x %x\npoke %x %x\nwait 14\nshot p%03d\n",
+				slice, p.slice&255, slice+1, p.slice>>8, frac, frac+1, p.frac, lat, lat+1, p.lat&255, on, len(p.cars), n)
 		}
 		check(os.WriteFile(*script, []byte(out), 0o644))
 		fmt.Printf("%d places\n", len(list))
@@ -139,7 +175,7 @@ func main() {
 		}
 		if diff > 0 {
 			bad++
-			fmt.Printf("place %d (circuit %d slice %d+%d across %d): %d pixels differ%s\n", n, p.track, p.slice, p.frac, p.lat, diff, first)
+			fmt.Printf("place %d (circuit %d slice %d+%d across %d, %d cars): %d pixels differ%s\n", n, p.track, p.slice, p.frac, p.lat, len(p.cars), diff, first)
 		}
 	}
 	fmt.Printf("%d places, %d wrong\n", len(list), bad)

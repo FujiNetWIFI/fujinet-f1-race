@@ -9,7 +9,8 @@
 #                for pixel (server/cmd/atcheck)
 #   the car      the scripted drive of server/internal/car's test, 6000
 #                steps: the same sum
-#   the pace     a lap driven flat out: a frame made for every frame shown
+#   the pace     a lap and more driven flat out, four other cars on the
+#                road: a frame made for every frame shown
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=$(realpath -m "${1:-$HERE/build/gates-atari}")
@@ -54,6 +55,13 @@ for track in 0 1 2; do
         echo "poke $(sym _test_track) $track"
         echo "poke $(sym _test_cmd) 4"
         for n in 1 2 3; do echo "wait 150"; echo "joy0 2"; echo "wait 4"; echo "joy0 0"; done
+        # four other cars a little slower than ours, strung out in front: they are caught and passed, round and round
+        for k in 0 1 2 3; do
+            printf 'poke %x %x\npoke %x %x\npoke %x 0\npoke %x %x\npoke %x %x\npoke %x %x\n' \
+                $((0x$(sym _o_seat) + k)) $((k + 1)) $((0x$(sym _o_slice_lo) + k)) $((40 + 9 * k)) $((0x$(sym _o_slice_hi) + k)) \
+                $((0x$(sym _o_lat) + k)) $(( (k * 37 + 226) % 256 )) $((0x$(sym _o_speed_lo) + k)) $(( (9000 + 700 * k) % 256 )) $((0x$(sym _o_speed_hi) + k)) $(( (9000 + 700 * k) / 256 ))
+        done
+        echo "poke $(sym _o_n) 4"
         echo "trace pace$track.csv $spare,$(printf '%x' $((0x$spare + 1))),$drawn,$(printf '%x' $((0x$drawn + 1))),$late,$endl"
         echo "wait 6000"
         echo "trace off"
