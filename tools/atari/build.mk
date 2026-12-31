@@ -34,7 +34,7 @@ endif
 CFLAGS += $(XFLAGS)
 AFLAGS += $(patsubst -D%,--asm-define %,$(filter -D%,$(XFLAGS)))
 
-HDR := $(wildcard src/*.h src/platform-specific/*.h src/atari/*.h src/atari/*.inc gen/atari/*.inc) gen/config.h
+HDR := $(wildcard src/*.h src/platform-specific/*.h src/atari/*.h src/atari/*.inc gen/atari/*.inc) gen/server.h
 OBJ := $(patsubst %,$(B)/%.o,$(SRC_C) $(SRC_S))
 
 all: $(R)/f1.atr

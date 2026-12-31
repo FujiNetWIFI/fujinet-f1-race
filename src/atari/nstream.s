@@ -24,8 +24,8 @@
 ; the bytes out as they come and decodes them as it goes (COBS,
 ; 0-terminated, a Fletcher-16 at the end), so a long frame's work is spread
 ; over the frames it took to arrive. Sending goes through a 64-byte ring
-; and the output-ready IRQ; ns_send puts a whole frame there at once, or
-; none of it.
+; and the output-ready IRQ; ns_send puts a whole frame there, or none of
+; it.
 ;
 ; While the race's screen is on, the OS ROM is out (dsp.s) and the IRQ
 ; comes straight to irq_ram here: a byte in is 61 cycles.
@@ -418,8 +418,6 @@ _ns_send:
         sta     _ns_tbuf,x
         inx
         stx     tn
-        php
-        sei
         ldx     #0
 @blk:   stx     bs              ; a block: how far to the next 0, or the end
         ldy     #1
@@ -447,6 +445,8 @@ _ns_send:
         bne     @blk
 @end:   lda     #0
         jsr     ring
+        php                     ; (IRQs are held off a byte at a time: a byte coming in must not wait long)
+        sei
         bit     txidle          ; idle: the first byte straight out
         bpl     @x
         ldx     txtail
@@ -463,14 +463,17 @@ _ns_send:
         ldx     #0
         rts
 
-; A into the send ring (IRQs are off; X is spent)
-ring:   ldx     txhead
+; A into the send ring (X is spent)
+ring:   php
+        sei
+        ldx     txhead
         sta     txring,x
         inx
         txa
         and     #TXSIZE-1
         sta     txhead
         inc     txn
+        plp
         rts
 
 norm:   cmp     #255            ; 255 is 0 mod 255

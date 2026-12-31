@@ -31,7 +31,7 @@ NAME=${NAME-ATR}
 TABLE=${TABLE:-dev1}
 ROOM=${ROOM-tcp://127.0.0.1:9918/?table=$TABLE}
 FNPC_DIST=${FNPC_DIST:-$HOME/Workspace/fujinet-pc-atari/build/dist}
-ASIM=$HERE/tools/atarisim/asim
+ASIM=${ASIM:-$HERE/tools/atarisim/asim}
 MAP=${MAP:-$HERE/build/atari/f1.map}
 mkdir -p "$RIG" "$OUT"
 

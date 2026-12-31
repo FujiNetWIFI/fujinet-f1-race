@@ -8,7 +8,9 @@
 # being written when the beam came back to the road.
 #
 #   tools/atarisim/live.sh [OUTDIR]      (PAL=1: a PAL machine; BOTS=n; LAPS=n;
-#                                         EXTRA: as rig.sh's, e.g. other clients)
+#                                         EXTRA: as rig.sh's, e.g. other clients;
+#                                         ASIM=tools/atarisim/asim-hw: the emulator
+#                                         with the hardware's ways, hardware.patch)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=$(realpath -m "${1:-$HERE/build/live-atari}")
@@ -75,6 +77,11 @@ race() {    # $1: its name; the cursor is on START
 } > "$OUT/live.txt"
 SECS=${SECS:-900} "$HERE/tools/atarisim/rig.sh" "$OUT/live.txt" "$OUT" > "$OUT/rig.log" 2>&1 || true
 grep -E "CRASH|until" "$OUT/rig.log" | grep -v "frame 12[0-9] " || true
+# (ASIM=tools/atarisim/asim-hw, the emulator with the hardware's ways: a byte from the link read late, or lost)
+if grep -q "^HW" "$OUT/asim.log" 2>/dev/null; then
+    echo "the hardware's ways: $(grep -c '^HW late' "$OUT/asim.log") bytes read late, $(grep -c '^HW' "$OUT/asim.log") notes in all"
+    grep "^HW" "$OUT/asim.log" | grep -v "^HW late" | sort | uniq -c | sort -rn | head -5
+fi
 for f in "$OUT"/*.scr; do python3 "$HERE/tools/atarisim/topng.py" "$f" > /dev/null; done
 fail=0
 for t in q r1 r2; do

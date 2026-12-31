@@ -17,3 +17,4 @@ server/internal/web/static/f1.wasm
 server/internal/web/static/wasm_exec.js
 tools/atarisim/asim
 _cache/
+tools/atarisim/asim-hw

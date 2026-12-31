@@ -233,7 +233,7 @@ static uint8_t said;
  * own colour: dark, red, and all green (dsp.s gives the chip their places
  * while lamp_on is set, and the road's things theirs a line lower). */
 #define LAMP_AT  (32 + 8)       /* the players' line of the second row of words */
-#define LAMP_RED   0x34
+#define LAMP_RED   0x46
 #define LAMP_DARK  0x04
 #define LAMP_GREEN 0xC8
 extern uint8_t lamp_on, lamp_col[5];

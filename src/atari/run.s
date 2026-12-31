@@ -316,7 +316,13 @@ drive:  jsr     stick
         sta     _run_at+2
         jsr     road_pre
 .ifndef NO_THINK
+.ifndef TEST_NO_NET
+        lda     busy            ; (a frame that has a moment to take apart or our word to send
+        ora     say_due         ; has no time to look for what is in sight: the last look stands)
+        bne     @nothink
+.endif
         jsr     spr_think
+@nothink:
 .endif
         lda     VCOUNT
         sta     _run_at+3

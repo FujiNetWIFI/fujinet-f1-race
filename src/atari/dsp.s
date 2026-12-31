@@ -522,7 +522,7 @@ _vbi_rest:
 ; instead: five of them over the second row of words, the four players and
 ; the four missiles side by side; then the words' interrupt goes on to
 ; give the road's things theirs (vlamps), a line under them.
-LAMP_X  = 48 + 30               ; the first lamp's left edge; they are 20 apart
+LAMP_X  = 48 + 48               ; the first lamp's left edge; they are 14 apart
 players:
         lda     _lamp_on
         cmp     lamp_was
@@ -545,13 +545,13 @@ players:
         sta     HPOSP0,x
         lda     _lamp_col,x
         sta     COLPM0,x
-        lda     #1
+        lda     #0
         sta     SIZEP0,x
         lda     lampm,x
         sta     HPOSM0,x
         dex
         bpl     @l
-        lda     #$55
+        lda     #0
         sta     SIZEM
         lda     _lamp_col+4
         sta     COLPF3
@@ -581,8 +581,8 @@ vlamps: stx     dli_x
         jmp     vnext
 
         .rodata
-lampx:  .byte   LAMP_X, LAMP_X + 20, LAMP_X + 40, LAMP_X + 60
-lampm:  .byte   LAMP_X + 92, LAMP_X + 88, LAMP_X + 84, LAMP_X + 80  ; (missile 3 is the leftmost)
+lampx:  .byte   LAMP_X, LAMP_X + 14, LAMP_X + 28, LAMP_X + 42
+lampm:  .byte   LAMP_X + 62, LAMP_X + 60, LAMP_X + 58, LAMP_X + 56  ; (missile 3 is the leftmost)
         .code
 
 vbi_leave:
