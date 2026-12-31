@@ -42,9 +42,24 @@ ROM (`$C000-$CFFF`, `$D800-$FC1F`) with the tables only the race reads;
 `start.s` loads each chunk at `$4000` and moves it up, and the ROM is
 switched out while the race's screen is on (`os_off`: the 6502's vectors
 in that RAM point at our NMI entry, which is the OS's cycle for cycle, and
-at the serial port's own IRQ). A 48K 400/800 has its own build (plain sky,
-near rows in two shifts, the lobby's screens loaded again from the disk
-when a room is left).
+at the serial port's own IRQ).
+
+A 48K 400/800 has its own build (`make atari48`, `src/atari/f148.cfg`,
+`ATARI48` in the sources, `look.Atari48K` in the model): everything under
+`$C000` with the OS always in. Its sky is plain (no clouds, no hills, no
+heading), and its near rows' edges fall on even pixels, so their strips
+are in two shifts, not four. Even so it is not all in memory at once: the
+screens of the lobby and the waiting room, the appkeys and the start-up's
+own code are an overlay, `MENU.OVL`, that has `$8000-$95FF` by turns with
+the road's first strips, `RACE.OVL`. `ovl.s` reads either from the game's
+disk by its sectors, with the stream standing still: the strips when a
+race begins, the screens when the room waits again (about three seconds
+each).
+
+One disk has both (`make atari`): `F1.COM`, which picoboot starts, then
+`F148.COM` and the two overlays. On a machine with no RAM under its OS,
+`F1.COM`'s first chunk moves a small loader to page 5 and loads `F148.COM`
+in its place (`start.s`, the segment `CHAIN`).
 
 ## The race's loop
 
@@ -66,5 +81,7 @@ interrupt and 65 of decoding).
 
     tools/atarisim/gates.sh          the picture, the car, the pace (no server)
     PAL=1 tools/atarisim/gates.sh    ...on a PAL machine
+    K48=1 tools/atarisim/gates.sh build/gates-48    ...the 48K build, on an 800
     tools/atarisim/live.sh           a whole evening against a private server
+                                     (K48=1: the 48K build; PAL=1)
     tools/atarisim/dlicheck.py -log  where the interrupts' stores land
