@@ -57,6 +57,7 @@ TICK_BY   = 80          ; beam has left the road (112): 64 lines there, the bank
 TICK_BY   = 86          ; 52 lines here
 .endif
 TICK_MOST = 16          ; ...and how many frames it may wait for such a frame
+LINK_BY   = 72          ; VCOUNT past which (the road half shown) a frame takes nothing from the link
 RACE_GO   = 1
 RACE_HOME = 2
 RACE_RIDE = 4
@@ -109,8 +110,9 @@ _car_steps:    .res 2   ; our car's steps, in all
 _run_len:      .res 1   ; RUN_FRAME: the frame's length
 _run_heard:    .res 1   ; a frame has come since C last asked
 _run_every:    .res 1   ; RUN_TICK comes when the count of frames has none of these bits (63: every 64th)
-_run_at:       .res 4   ; (the rigs': VCOUNT when the players were done, the words, the steps, and the beam was waited for)
+_run_at:       .res 6   ; (the rigs': VCOUNT when the players were done, the words, the steps, and the beam was waited for)
 pend:   .res 1          ; what the frame just made has for C
+fpend:  .res 1          ; ...and a frame from the server that is C's (RUN_FRAME, RUN_PHASE): it is in the buffer still
 tick_due: .res 1        ; C's once-a-second turn is owed (and for how many frames, less one)
 resume: .res 1          ; 1: race_run was left in the middle of a frame (tick_back)
 .ifdef __ATARI5200__
@@ -120,6 +122,13 @@ tickn:  .res 1
 left:   .res 1
 held:   .res 1
 pose:   .res 1
+newpose: .res 1
+.ifdef RIG_AUTO
+_miss_log: .res 32
+_miss_i: .res 1
+_miss_n: .res 1
+        .export _miss_log, _miss_i, _miss_n
+.endif
 hudn:   .res 1
 gear:   .res 1          ; the gear the screen shows
 say_in: .res 1
@@ -209,6 +218,7 @@ _run_pose:
         lda     #0
         sta     resume
         sta     tick_due
+        sta     fpend
         rts
 
 ; uint8_t race_run(void): frames, until there is something for C (RUN_*)
@@ -218,7 +228,12 @@ _race_run:
         lda     #0
         sta     resume
         jmp     tick_back
-@fresh: lda     pend
+@fresh: lda     fpend           ; a frame from the server, still owed to C
+        beq     @nof
+        ldx     #0
+        stx     fpend
+        rts
+@nof:   lda     pend
         beq     link
         ldx     #0
         stx     pend
@@ -227,7 +242,15 @@ _race_run:
 ; ---- what has come from the server -----------------------------------------
 link:
 .ifndef TEST_NO_NET
-        lda     #LINK_BYTES
+        lda     fpend           ; a frame C has not had yet is still in the buffer
+        bne     @skip
+        lda     VCOUNT          ; a frame that is late already (the players' pictures were long in the
+        cmp     #LINK_BY        ; painting) leaves what has come for the next: the beam is not waited for twice
+        bcc     @take
+        cmp     #112
+        bcs     @take
+@skip:  jmp     keys
+@take:  lda     #LINK_BYTES
         sec
         sbc     took
         bcc     quiet
@@ -257,16 +280,16 @@ link:
         lda     _ns_fbuf
         cmp     #'g'
         beq     @mom
-        lda     #RUN_FRAME
-        ldx     #0
-        rts
+        lda     #RUN_FRAME      ; (C's, where this frame has the time: no more is taken until it has had it)
+        sta     fpend
+        bne     keys            ; (always)
 @mom:   jsr     moment
         lda     #1
         sta     busy
         bcc     link
         lda     #RUN_PHASE
-        ldx     #0
-        rts
+        sta     fpend
+        bne     keys            ; (always)
         ; what we have taken, every 48 bytes
 quiet:  lda     busy
         bne     keys
@@ -394,16 +417,27 @@ drive:  jsr     stick
         ; ...and so is what this frame has found for C (a moment that
         ; changes the lamps, our place or our laps; a thing to hit): if
         ; there is no time for it now, race_run gives it at its next start.
-        lda     pend
+        lda     fpend
+        ora     pend
         beq     @notev
         lda     VCOUNT
         cmp     #TICK_BY
         bcs     tick_back
         lda     #1
         sta     resume
-        lda     pend
         ldx     #0
+        lda     fpend           ; (a frame from the server first)
+        beq     @ev
+        stx     fpend
+.ifdef RIG_AUTO
+        jsr     gave
+.endif
+        rts
+@ev:    lda     pend
         stx     pend
+.ifdef RIG_AUTO
+        jsr     gave
+.endif
         rts
 @notev: lda     tick_due
         beq     tick_back
@@ -422,10 +456,36 @@ drive:  jsr     stick
         sta     resume          ; (race_run comes back in at the wait for the beam)
         lda     #RUN_TICK
         ldx     #0
+.ifdef RIG_AUTO
+        jsr     gave
+.endif
         rts
 tick_back:
         lda     VCOUNT
         sta     _run_at+3
+.ifdef RIG_AUTO                 ; (a rig's build: the last eight frames that came too late to the wait,
+        cmp     #116            ; and where the beam was at each of their stages)
+        bcc     @intime
+        cmp     #124
+        bcs     @intime
+        ldx     _miss_i
+        ldy     #0
+@ml:    lda     _run_at,y
+        sta     _miss_log,x
+        inx
+        iny
+        cpy     #6              ; (the four stages, then what was given to C in the frame, and when)
+        bne     @ml
+        cpx     #30
+        bcc     @mi
+        ldx     #0
+@mi:    stx     _miss_i
+        inc     _miss_n
+@intime:
+        lda     #0
+        sta     _run_at+4
+        sta     _run_at+5
+.endif
         jsr     _road_sync
         jsr     road_rows
         inc     _race_drawn
@@ -664,6 +724,16 @@ upkeep: lda     _race_steps
 @x:     rts
         .assert <TRACK = 0, error, "the circuit's table must begin a page"
 
+.ifdef RIG_AUTO
+; (a rig's build: A, an event, is given to C now: which, and where the beam is. A and X are kept.)
+gave:   sta     _run_at+4
+        pha
+        lda     VCOUNT
+        sta     _run_at+5
+        pla
+        rts
+.endif
+
 ; ---- the players ------------------------------------------------------------
 ; Our car leans into its turns; then the other cars and the things beside
 ; the road (sprites.s).
@@ -683,17 +753,23 @@ players:
         bcc     @time
         cmp     #112
         bcc     @late
-@time:  cpx     pose
-        beq     @x
-        stx     pose
-        txa
-        jsr     _own_put
-.ifdef NO_APPLY
-@x:     rts
-.else
-@x:     jmp     spr_apply
+@time:  stx     newpose
+.ifndef NO_APPLY
+        jsr     spr_apply
 .endif
+        ldx     newpose         ; our car's own picture, if it leans another way now: but not in a
+        cpx     pose            ; frame that has painted much already (it can lean a frame later)
+        beq     @late
+        lda     VCOUNT
+        cmp     #OWN_BY
+        bcc     @own
+        cmp     #112
+        bcc     @late
+@own:   stx     pose
+        txa
+        jmp     _own_put
 @late:  rts
+OWN_BY  = 60            ; (VCOUNT: eight lines over the road's top row)
 LATE_ROWS = 56          ; (VCOUNT: sixteen lines over the road)
 
 ; ---- the words over the picture ---------------------------------------------

@@ -74,6 +74,7 @@ race() {    # $1: its name; the cursor is on START
     echo "until @dsp_mode 0 21600"
     count
     echo "wait 60"; echo "shot r2-result"
+    echo "peek @miss_n 1"; echo "peek @miss_i 1"; echo "peek @miss_log 30"
 } > "$OUT/live.txt"
 SECS=${SECS:-900} TAIL=400 "$HERE/tools/a52sim/rig.sh" "$OUT/live.txt" "$OUT" > "$OUT/rig.log" 2>&1 || true
 fi
@@ -112,3 +113,6 @@ for i, n in enumerate(names):
         fail = 1
 sys.exit(fail)
 PY
+# (the rig's build keeps the last eight frames that came too late to the wait for the beam: VCOUNT when
+# the players were done, the words, the steps, and at the wait)
+grep -E "^PEEK @miss" "$OUT/rig.log" || true
