@@ -14,6 +14,15 @@ DLS     = $2400         ; the race's display list
 STUBS   = $2800         ; the interrupts' stubs
 TRACK   = $3000         ; the circuit, a byte a slice
 BACK    = $A000         ; the clouds and the far hills (in the cartridge)
+.elseif .defined(ATARI48)
+; a 48K 400 or 800 (f148.cfg): everything under $C000, the OS always in
+GTIA    = $D000
+POKEY   = $D200
+TRACK   = $A900         ; the circuit, a byte a slice
+TEXT    = $6D00         ; a text screen, 24 x 40
+DLS     = $7200         ; the race's display list
+STUBS   = $7400         ; the interrupts' stubs
+PMG     = $B800         ; PMBASE (single-line)
 .else
 ; a 64K XL/XE (f1.cfg). The road's strips are in the RAM under the OS ROM
 ; ($C000-$CFFF, $D800-$FFF9), which is switched out while the race's

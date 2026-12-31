@@ -343,6 +343,10 @@ uint8_t net_upkeep(uint8_t frames)
     return 0;
 }
 
+#ifdef ATARI48                  /* (start-up, or the lobby's: in the overlay) */
+#pragma code-name (push, "OVLCODE")
+#pragma rodata-name (push, "OVLRODATA")
+#endif
 /* The room list (blocking): asked again until it comes. */
 uint8_t net_rooms(void)
 {
@@ -367,6 +371,10 @@ uint8_t net_rooms(void)
     return 0;
 }
 
+#ifdef ATARI48
+#pragma rodata-name (pop)
+#pragma code-name (pop)
+#endif
 void net_act(uint8_t act, uint8_t a, uint16_t b)
 {
     if (++seq == 0)

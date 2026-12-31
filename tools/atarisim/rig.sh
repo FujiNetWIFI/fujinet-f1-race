@@ -10,7 +10,7 @@
 # (NetSIO 9997) with the disk in slot 1 from its SD and the lobby's
 # appkeys seeded: name NAME (ATR), server tcp://127.0.0.1:9918/?table=TABLE
 # (default dev1; ROOM= overrides, ROOM= empty: none). Then runs asim (an
-# 800XL) on ASIM_SCRIPT in real time.
+# 800XL; K48=1: the 48K build on an 800) on ASIM_SCRIPT in real time.
 #
 # The script is asim's own language (asim.c): it starts with "wait 120"
 # and "coldstart" (FujiNet is there by then); @symbol[+n] stands for that
@@ -32,7 +32,9 @@ TABLE=${TABLE:-dev1}
 ROOM=${ROOM-tcp://127.0.0.1:9918/?table=$TABLE}
 FNPC_DIST=${FNPC_DIST:-$HOME/Workspace/fujinet-pc-atari/build/dist}
 ASIM=${ASIM:-$HERE/tools/atarisim/asim}
-MAP=${MAP:-$HERE/build/atari/f1.map}
+# K48=1: the 48K build (r2r/atari48, build/atari48), on an 800 with 48K
+T=atari${K48:+48}
+MAP=${MAP:-$HERE/build/$T/f1.map}
 mkdir -p "$RIG" "$OUT"
 
 if [ "${BUILD:-0}" = 1 ]; then
@@ -73,11 +75,11 @@ for line in open(sys.argv[1]).read().splitlines():
     out.append(line)
 open(sys.argv[2], "w").write("\n".join(out) + "\n")
 PY
-cp "${ATR:-$HERE/r2r/atari/f1.atr}" "$RIG/fn/SD/f1.atr"
+cp "${ATR:-$HERE/r2r/$T/f1.atr}" "$RIG/fn/SD/f1.atr"
 [ -n "$NAME" ] && printf '%s' "$NAME" > "$RIG/fn/SD/FujiNet/00010100.key"
 [ -n "$ROOM" ] && printf '%s' "$ROOM" > "$RIG/fn/SD/FujiNet/00010116.key"
 
-export RIG OUT ASIM PAL OS TABLE EXTRA ALIAS MAP SECS
+export RIG OUT ASIM PAL OS TABLE EXTRA ALIAS MAP SECS K48
 exec unshare -rn ${ALIAS:+-m} bash -c '
     ip link set lo up
     if [ -n "${ALIAS:-}" ]; then
@@ -96,6 +98,7 @@ exec unshare -rn ${ALIAS:+-m} bash -c '
     for i in $(seq 40); do ss -ltn | grep -q ":9918 " && break; sleep 0.25; done
     if [ -n "${EXTRA:-}" ]; then bash -c "$EXTRA" > "$RIG/extra.log" 2>&1 & bots="$bots $!"; fi
     sleep 1
-    "$ASIM" -xl ${PAL:+-pal} ${OS:+-os "$OS"} -netsio 9997 - "$OUT/script.txt" "$OUT" > "$OUT/asim.log" 2>&1 || true
+    xl=-xl; [ -z "${K48:-}" ] || xl=
+    "$ASIM" $xl ${PAL:+-pal} ${OS:+-os "$OS"} -netsio 9997 - "$OUT/script.txt" "$OUT" > "$OUT/asim.log" 2>&1 || true
     grep -v "^$" "$OUT/asim.log" | tail -40
 '

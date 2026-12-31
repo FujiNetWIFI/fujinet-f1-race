@@ -24,7 +24,7 @@
         .importzp _in_steer, _in_flags
         .importzp ptr1, tmp1, tmp2, tmp3
 .ifndef TEST_NO_NET
-        .import _ns_frame, _ns_send, _ns_fbuf, _ns_tbuf, _ns_taken, _ns_budget
+        .import _ns_frame, _ns_send, _ns_fbuf, _ns_tbuf, _ns_taken, _ns_budget, ns_busy
         .import _snap, _net_bad, _net_credited
 .endif
 .ifdef RIG_AUTO
@@ -107,6 +107,9 @@ h1:     .res 60
 
         .code
 
+.ifdef ATARI48                  ; (start-up only: in the overlay)
+        .segment "OVLCODE"
+.endif
 ; void run_init(void): the digits' tables
 _run_init:
         ldx     #0
@@ -163,6 +166,9 @@ _run_init:
         sta     _run_every
         rts
 
+.ifdef ATARI48
+        .code
+.endif
 ; void run_pose(void): the car has been drawn straight (race.c: the race's screen is put up)
 _run_pose:
         lda     #1
@@ -317,8 +323,9 @@ drive:  jsr     stick
         jsr     road_pre
 .ifndef NO_THINK
 .ifndef TEST_NO_NET
-        lda     busy            ; (a frame that has a moment to take apart or our word to send
-        ora     say_due         ; has no time to look for what is in sight: the last look stands)
+        jsr     ns_busy         ; (a frame with a moment on its way in, or our word to send,
+        ora     busy            ; has no time to look for what is in sight: the last look stands)
+        ora     say_due
         bne     @nothink
 .endif
         jsr     spr_think
@@ -338,11 +345,16 @@ drive:  jsr     stick
         lda     VCOUNT
         sta     _run_at+1
 .ifndef TEST_NO_NET
-        lda     busy            ; (a moment came this frame: our word can wait one)
-        bne     @said
         lda     say_due
         beq     @said
-        jsr     say
+        jsr     ns_busy         ; (a moment is on its way in, or came this frame: our word waits for it,
+        ora     busy            ; six frames at the most)
+        beq     @now
+        inc     say_due
+        lda     say_due
+        cmp     #8
+        bcc     @said
+@now:   jsr     say
 @said:  lda     #0
         sta     busy
         sta     took

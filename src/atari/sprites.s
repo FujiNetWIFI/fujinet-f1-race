@@ -26,7 +26,7 @@
         .export own_col
         .import tlivery, tcolours, _palhue
         .import shp_lo, shp_hi, shp_h, wrow, soff, swidth, ssize, styre, stl, str, tthing
-        .import ledge, ledhi, ti3
+        .import ledge, ledhi, ti3, ROWENT
         .import _pm_x, _pm_col, _pm_size, _pm_sizem
         .import _o_n, _o_seat, _o_slice_lo, _o_slice_hi, _o_frac_hi, _o_lat
         .import _things, _thing_n, _road_slices, _track_theme
@@ -40,7 +40,6 @@
 PM_TOP  = 32                    ; the players' line of the screen's first
 OWN_AT  = PM_TOP + OWN_FOOT - OWN_H + 1
 P0      = PLAYERS
-ROWENT  = DL0 + 7 + (RACE_END - RACE_TOP - 2 * VIEW_N - HILL_N - CLOUD_N) + 3 * (CLOUD_N + HILL_N)
 K_CAR   = 0                     ; the kinds of picture, sixteen widths each
 K_BODY  = 16
 K_SIGN  = 32
@@ -119,6 +118,9 @@ smul:   .byte   0, 48, 96, 144          ; soff's four parts
 
         .code
 
+.ifdef ATARI48                  ; (start-up only: in the overlay)
+        .segment "OVLCODE"
+.endif
 ; void spr_init(void): the table of rows by distance (with the OS ROM out:
 ; the rows' distances are under it)
 _spr_init:
@@ -145,6 +147,9 @@ _spr_init:
         bne     @d
         rts
 
+.ifdef ATARI48
+        .code
+.endif
 ; void spr_reset(void): nothing is in the players' memory (it has been
 ; cleared), and the things are to be found again
 _spr_reset:

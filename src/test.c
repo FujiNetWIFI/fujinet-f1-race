@@ -25,6 +25,9 @@ extern uint8_t race_hold;
 
 uint8_t test_cmd, test_done;
 void calib(void);               /* calib.s */
+#ifdef ATARI48
+uint8_t __fastcall__ ovl_load(const char *name);
+#endif
 uint8_t test_track;             /* which circuit (a rig sets it, then test_cmd 3: load it) */
 uint16_t test_sum;
 uint32_t test_seed;
@@ -93,8 +96,16 @@ static void car_check(void)
 
 int main(void)
 {
+#ifdef ATARI48                  /* (start-up's code, then the road's first strips: files of their own, ovl.s) */
+    while (!ovl_load("MENU    OVL"))
+        ;
+#endif
     plat_init();
     race_init();
+#ifdef ATARI48
+    while (!ovl_load("RACE    OVL"))
+        ;
+#endif
     run_every = 0;              /* (a look at the rig's orders every frame) */
     for (;;) {
         if (test_track >= test_count)

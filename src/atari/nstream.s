@@ -30,8 +30,8 @@
 ; While the race's screen is on, the OS ROM is out (dsp.s) and the IRQ
 ; comes straight to irq_ram here: a byte in is 61 cycles.
 ;
-        .export _ns_begin, _ns_end, _ns_reset, _ns_put, _ns_frame, _ns_send, _ns_tbuf
-.ifndef __ATARI5200__
+        .export _ns_begin, _ns_end, _ns_reset, _ns_put, _ns_frame, _ns_send, _ns_tbuf, ns_busy
+.if (.not .defined(__ATARI5200__)) .and (.not .defined(ATARI48))
         .export irq_ram
 .endif
         .export _ns_on, _ns_audf3, _ns_skctl, _ns_err, _ns_taken, _ns_fbuf, _ns_budget
@@ -375,6 +375,15 @@ nf_clear: lda     #0
         sta     s2
         rts
 
+; A is not 0 while a frame is on its way in: bytes in the ring, or some of
+; one taken apart already. (run.s: its own sending waits.)
+ns_busy:
+        lda     rxhead
+        eor     rxtail
+        ora     flen
+        ora     begun
+        rts
+
 ; uint8_t __fastcall__ ns_send(uint8_t n): send the frame in _ns_tbuf (n
 ; bytes: type, payload): its sum, COBS, a 0. All of it goes into the ring
 ; at once, or (0) none: the ring has no room, or the stream is off.
@@ -571,6 +580,11 @@ owes:   tya
 ; IRQEN write lowers the line, so the OS's handler finds nothing and the IRQ
 ; repeats forever once no serial byte comes to end it.
 irq:    pha
+.ifndef __ATARI5200__
+        lda     #$20            ; (a byte in: the quick way, without the OS)
+        bit     IRQST
+        beq     in_fast
+.endif
         lda     POKMSK
         sta     IRQEN
         bit     IRQST
@@ -587,15 +601,9 @@ brkirq: lda     POKMSK          ; not #$7F: that enables the timers too
         rti
 
 .ifndef __ATARI5200__
-; The IRQ while the OS ROM is out (dsp.s: the 6502's vector is in the RAM
-; under it): the serial port's byte in, into the ring; its byte out; its
-; last byte gone. Nothing else is enabled. A byte in is 61 cycles.
-irq_ram:
-        pha
-        lda     #$20
-        bit     IRQST
-        bne     ir_out
-        lda     #$DF
+; A byte in, the quick way (61 cycles from the IRQ to its end): acknowledged,
+; into the ring through this store's own operand, which is the ring's head.
+in_fast: lda    #$DF
         sta     IRQEN
         lda     POKMSK
         sta     IRQEN
@@ -603,13 +611,24 @@ irq_ram:
 irq_put: sta    rxring          ; (rxhead is this store's low byte)
         inc     rxhead
         bit     _vbi_owed
-        bmi     ir_owe
+        bmi     in_owe
         pla
         rti
-ir_owe:   txa
+in_owe: txa
         pha
         jmp     owes
-ir_out:   lda     #$10
+.endif
+
+.if (.not .defined(__ATARI5200__)) .and (.not .defined(ATARI48))
+; The IRQ while the OS ROM is out (dsp.s: the 6502's vector is in the RAM
+; under it): the serial port's byte in; its byte out; its last byte gone.
+; Nothing else is enabled.
+irq_ram:
+        pha
+        lda     #$20
+        bit     IRQST
+        beq     in_fast
+        lda     #$10
         bit     IRQST
         bne     ir_done
         lda     #$EF
@@ -617,7 +636,7 @@ ir_out:   lda     #$10
         lda     POKMSK
         sta     IRQEN
         jmp     serout
-ir_done:  lda     POKMSK
+ir_done: lda    POKMSK
         and     #$08
         beq     ir_none
         bit     IRQST
@@ -627,7 +646,7 @@ ir_done:  lda     POKMSK
         sta     POKMSK
         sta     IRQEN
         jmp     sercomp
-ir_none:  lda     #0
+ir_none: lda    #0
         sta     IRQEN
         lda     POKMSK
         sta     IRQEN

@@ -114,8 +114,10 @@ func main() {
 	script := flag.String("script", "", "write asim's script here")
 	shots := flag.String("shots", "", "the folder of asim's screens to check")
 	dump := flag.Int("dump", -1, "with -shots: print this place's pixels that differ (x, line: got, should be)")
+	k48 := flag.Bool("k48", false, "the 48K 400/800's build (look.Atari48K)")
 	palTV := flag.Bool("pal", false, "with -shots: a PAL machine's screens (its hues are a step back: dsp.s's palhue)")
 	flag.Parse()
+	look.Atari48K = *k48
 	all, err := tracks.All()
 	check(err)
 	list := places(all)

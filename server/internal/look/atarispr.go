@@ -222,6 +222,7 @@ func AtariThings(sc *Scene) (near *AtSprite, far []*AtSprite) {
 		}
 		r := sort.Search(v.N, func(k int) bool { return int(v.Z[k]) >= dz })
 		left, _ := sc.Rows[r].Edges()
+		left = AtariEdge(r, left)
 		wi := AtariWidth(kind, r)
 		if wi < 0 || !AtariRowShown(r, left) {
 			return

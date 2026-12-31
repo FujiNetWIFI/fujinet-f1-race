@@ -133,10 +133,16 @@ uint8_t track_end(void)
     return 1;
 }
 
+#ifdef ATARI48                  /* (start-up, or the lobby's: in the overlay) */
+#pragma code-name (push, "OVLCODE")
+#pragma rodata-name (push, "OVLRODATA")
+#endif
 void race_init(void)
 {
     /* the race's letters: the OS's, which will be out with its ROM */
+#ifndef ATARI48
     memcpy((void *)FONT_ADDR, (void *)((uint16_t)CHBAS << 8), 0x200);    /* (its first sixty-four) */
+#endif
     road_init();
     run_init();
     os_off();                   /* (the rows' distances are under the ROM) */
@@ -144,6 +150,10 @@ void race_init(void)
     os_on();
 }
 
+#ifdef ATARI48
+#pragma rodata-name (pop)
+#pragma code-name (pop)
+#endif
 uint8_t race_livery;            /* whose car ours is: the seat */
 
 #ifdef RIG_AUTO

@@ -7,7 +7,8 @@
 # races the frames are counted: one made for every one shown, none still
 # being written when the beam came back to the road.
 #
-#   tools/atarisim/live.sh [OUTDIR]      (PAL=1: a PAL machine; BOTS=n; LAPS=n;
+#   tools/atarisim/live.sh [OUTDIR]      (PAL=1: a PAL machine; K48=1: the 48K
+#                                         build on an 800; BOTS=n; LAPS=n;
 #                                         EXTRA: as rig.sh's, e.g. other clients;
 #                                         ASIM=tools/atarisim/asim-hw: the emulator
 #                                         with the hardware's ways, hardware.patch)
@@ -17,7 +18,7 @@ OUT=$(realpath -m "${1:-$HERE/build/live-atari}")
 BOTS=${BOTS:-7}
 LAPS=${LAPS:-2}
 mkdir -p "$OUT"
-( cd "$HERE" && make atari XFLAGS=-DRIG_AUTO > "$OUT/build.log" 2>&1 ) || { tail -20 "$OUT/build.log"; exit 1; }
+( cd "$HERE" && make atari${K48:+48} XFLAGS=-DRIG_AUTO > "$OUT/build.log" 2>&1 ) || { tail -20 "$OUT/build.log"; exit 1; }
 tap() { printf '%s\nwait 6\n%s\nwait %s\n' "$1" "$2" "${3:-24}"; }
 down() { tap "joy0 2" "joy0 0"; }
 right() { tap "joy0 8" "joy0 0" 40; }

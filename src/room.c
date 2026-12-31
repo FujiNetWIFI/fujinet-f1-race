@@ -10,6 +10,10 @@
 #include "sound.h"
 #include "race.h"
 
+#ifdef ATARI48                  /* (the waiting room is in the overlay with the lobby's screens: main.c) */
+#pragma code-name (push, "OVLCODE")
+#pragma rodata-name (push, "OVLRODATA")
+#endif
 #define ROW_SEATS 3
 #define ROW_SET   13
 #define ROW_START (ROW_SET + NSETTINGS + 1)
@@ -175,6 +179,11 @@ void wait_frame(void)
     }
     tick_dir();
 }
+
+#ifdef ATARI48
+#pragma rodata-name (pop)
+#pragma code-name (pop)
+#endif
 
 /* ---- the board: qualifying's times, the race's result ---- */
 static const char *const nth[] = { "1ST", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH" };

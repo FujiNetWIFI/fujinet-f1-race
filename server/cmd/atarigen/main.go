@@ -26,20 +26,7 @@ func check(err error) {
 	}
 }
 
-// bias is what road.s adds to a row's left edge so that it is never less
-// than 0 while any of the row shows: a multiple of 4 (the edge's low two
-// bits choose the strip), and small enough that the furthest right the
-// edge may be is still under 256. The 21 nearest rows are too wide for
-// one: their edge is left of the screen as often as not, and road.s has
-// both cases.
-func bias(k int) int {
-	r := look.AtariRow(k)
-	b := (2*r.HW + r.Kerb - 1 + 3) &^ 3
-	if look.AtW-1+r.Kerb+b > 255 {
-		return 0
-	}
-	return b
-}
+func bias(k int) int { return look.AtariBias(k) }
 
 // pack is inks, four to a byte, the first in the top two bits.
 func pack(inks []uint8) []byte {
@@ -106,8 +93,10 @@ func main() {
 	out := flag.String("o", "../gen/atari", "where the files go")
 	where := flag.String("rows", "c000-d000,d800-fc20", "where the rows' strips are kept: FROM-TO in hex, each a stretch of memory")
 	under := flag.Int("under", 0x3DA-112*3-5*48-4*48-5*16-5, "bytes under the ROM, after the players' tables, for their pictures")
+	k48 := flag.Bool("k48", false, "the 48K 400/800's build: a plain sky, the near rows in two shifts (look.Atari48K)")
 	lowSpr := flag.String("low", "512,208,128,128", "bytes in each stretch of low memory they may have (segments SPRLOW, SPRLOW1...; the rest go with the program)")
 	flag.Parse()
+	look.Atari48K = *k48
 	check(os.MkdirAll(*out, 0o755))
 	v := look.AtariView
 	type region struct {
@@ -145,6 +134,11 @@ func main() {
 	for k := 0; k < look.AtN; k++ {
 		r := look.AtariRow(k)
 		for p := 0; p < 4; p++ {
+			if *k48 && bias(k) == 0 && p&1 == 1 { // (a near row's edge is on an even pixel: the shift under it)
+				tops[k*4+p] = tops[k*4+p-1]
+				topn = append(topn, topn[len(topn)-1])
+				continue
+			}
 			first := (look.AtEdge + p - r.Kerb) / 4                  // the first byte that is not all ground
 			end := (look.AtEdge+p+2*r.HW+r.Kerb+3)/4 + 1             // one past the last
 			span := look.AtEdge/4 + (2*r.HW+r.Kerb+2)/4 + 1 + 40 + 1 // bytes from the strip's start that a window may reach
@@ -287,8 +281,10 @@ func main() {
 			back = append(back, make([]byte, 128-len(row)-48)...)
 		}
 	}
-	strip(look.AtariClouds(), func(v uint8) uint8 { return v * 3 })
-	strip(look.AtariHills(), func(v uint8) uint8 { return v })
+	if !*k48 { // (the 48K build's sky is plain)
+		strip(look.AtariClouds(), func(v uint8) uint8 { return v * 3 })
+		strip(look.AtariHills(), func(v uint8) uint8 { return v })
+	}
 	check(os.WriteFile(filepath.Join(*out, "back.bin"), back, 0o644))
 	t.equ("BACK_LINE", 128)
 	t.equ("CLOUD_Y", look.AtCloudY)
@@ -360,8 +356,9 @@ func main() {
 	var low []int  // ...and in each stretch of low memory they may have
 	for _, part := range strings.Split(*lowSpr, ",") {
 		var n int
-		fmt.Sscan(part, &n)
-		low = append(low, n)
+		if _, err := fmt.Sscan(part, &n); err == nil {
+			low = append(low, n)
+		}
 	}
 	lowPart := make([]strings.Builder, len(low))
 	var osPart, mainPart strings.Builder

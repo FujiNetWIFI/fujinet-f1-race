@@ -33,6 +33,10 @@ void dsp_init(void);
 
 #define PMBASE (*(volatile uint8_t *)0xD407)
 
+#ifdef ATARI48                  /* (start-up, or the lobby's: in the overlay) */
+#pragma code-name (push, "OVLCODE")
+#pragma rodata-name (push, "OVLRODATA")
+#endif
 void scr_init(void)
 {
     memset((void *)(PMG_ADDR + 0x300), 0, 0x500);   /* missiles, players */
@@ -44,6 +48,10 @@ void scr_init(void)
     scr_show();
 }
 
+#ifdef ATARI48
+#pragma rodata-name (pop)
+#pragma code-name (pop)
+#endif
 void scr_begin(void)
 {
     uint8_t r;

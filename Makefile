@@ -59,6 +59,13 @@ _cache/atari/picoboot.bin:
 gen-atari: gen/server.h
 	cd server && go run ./cmd/atarigen -o ../gen/atari
 
+gen-atari48: gen/server.h
+	cd server && go run ./cmd/atarigen -o ../gen/atari48 -k48 -rows 8000-9600,9600-a900 -under 4096 -low ""
+
+# the 48K 400/800's build of the same client (src/atari/f148.cfg)
+atari48: gen-atari48 _cache/fujinet-lib/$(FUJINET_LIB)-atari/fujinet-atari-$(FUJINET_LIB).lib _cache/atari/picoboot.bin
+	defoogi make -f tools/atari/build.mk FUJINET_LIB=$(FUJINET_LIB) K48=1 $(if $(TEST),TEST=$(TEST)) $(if $(XFLAGS),XFLAGS="$(XFLAGS)")
+
 atari: gen-atari _cache/fujinet-lib/$(FUJINET_LIB)-atari/fujinet-atari-$(FUJINET_LIB).lib _cache/atari/picoboot.bin
 	defoogi make -f tools/atari/build.mk FUJINET_LIB=$(FUJINET_LIB) $(if $(TEST),TEST=$(TEST)) $(if $(XFLAGS),XFLAGS="$(XFLAGS)")
 

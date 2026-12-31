@@ -107,6 +107,35 @@ type AtLine struct {
 
 // AtariLines is the road's rows on the screen, top first, for a scene on
 // AtariView.
+// Atari48K is set for the 48K 400/800's build of the client, which has no
+// room for all of the picture: its sky is plain (no clouds, no far hills),
+// and its near rows' edges are on even pixels (their strips are kept in
+// two shifts, not four).
+var Atari48K bool
+
+// AtariBias is what the client adds to a row's left edge so that it is
+// never less than 0 while any of the row shows: a multiple of 4 (the
+// edge's low two bits choose the strip), and small enough that the
+// furthest right the edge may be is still under 256. The nearest rows are
+// too wide for one (0): their edge is left of the screen as often as not,
+// and the client has both cases.
+func AtariBias(k int) int {
+	r := AtariRow(k)
+	b := (2*r.HW + r.Kerb - 1 + 3) &^ 3
+	if AtW-1+r.Kerb+b > 255 {
+		return 0
+	}
+	return b
+}
+
+// AtariEdge is where the client has row k's left edge, for the true one.
+func AtariEdge(k, left int) int {
+	if Atari48K && AtariBias(k) == 0 {
+		return left &^ 1
+	}
+	return left
+}
+
 func AtariLines(sc *Scene) []AtLine {
 	var lines []AtLine
 	for i := len(sc.Rows) - 1; i >= 0; i-- {
@@ -116,7 +145,7 @@ func AtariLines(sc *Scene) []AtLine {
 				continue
 			}
 			left, _ := r.Edges()
-			lines = append(lines, AtLine{Y: AtLines - AtRowH*(r.Y+k+1), Row: i, L: left, Zone: AtariZone(r.Slice, r.Frac)})
+			lines = append(lines, AtLine{Y: AtLines - AtRowH*(r.Y+k+1), Row: i, L: AtariEdge(i, left), Zone: AtariZone(r.Slice, r.Frac)})
 		}
 	}
 	// The colours change where the zone does, counted up from the bottom
@@ -232,10 +261,10 @@ func AtariField(c *Canvas, sc *Scene) []AtLine {
 		for x := 0; x < AtW; x++ {
 			cl := CSky0
 			bx := (x + shift) & (AtBack - 1)
-			if j := y - AtCloudY; j >= 0 && j < AtCloudN && clouds[j][bx] != 0 {
+			if j := y - AtCloudY; !Atari48K && j >= 0 && j < AtCloudN && clouds[j][bx] != 0 {
 				cl = CCloud
 			}
-			if j := y - (skyline - AtHills); j >= 0 && j < AtHills && hills[j][bx] != 0 {
+			if j := y - (skyline - AtHills); !Atari48K && j >= 0 && j < AtHills && hills[j][bx] != 0 {
 				cl = CFar + hills[j][bx] - 1
 			}
 			c.Set(x, y, cl)

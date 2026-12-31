@@ -132,6 +132,9 @@ clrlow: lda     #0
         rts
 .endif
 
+.ifdef ATARI48                  ; (start-up only: in the overlay)
+        .segment "OVLCODE"
+.endif
 ; void dsp_init(void)
 _dsp_init:
         lda     #0
@@ -164,7 +167,7 @@ _dsp_init:
         ldx     #>vbi
         jsr     SETVBV
 .endif
-.ifndef __ATARI5200__
+.if (.not .defined(__ATARI5200__)) .and (.not .defined(ATARI48))
         sei                     ; the 6502's vectors, in the RAM under the OS
         lda     PORTB
         and     #$FE
@@ -183,7 +186,14 @@ _dsp_init:
         sta     NMIEN
         rts
 
-.ifndef __ATARI5200__
+.ifdef ATARI48
+        .code
+.endif
+.ifdef ATARI48
+; (a 48K machine has no RAM under its OS: it stays in)
+_os_off:
+_os_on: rts
+.elseif .not .defined(__ATARI5200__)
         .rodata
 ramvec: .word   nmi_ram, reset_ram, irq_ram
         .code
@@ -488,7 +498,10 @@ vbi:
 .endif
         lda     #3
         sta     GRACTL
-.ifndef __ATARI5200__
+.ifdef ATARI48
+        lda     CHBAS
+        sta     CHBASE
+.elseif .not .defined(__ATARI5200__)
         lda     #>FONT          ; (the OS's letters are out with its ROM)
         sta     CHBASE
 .endif

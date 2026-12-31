@@ -22,6 +22,35 @@ enum { S_NONE, S_WAIT, S_RACE, S_BOARD };
 uint8_t my_seat = NONE;
 uint8_t watching;
 
+#ifdef ATARI48
+/* The 48K build has no room for all of itself at once: the screens of the
+ * lobby and the waiting room (menus.c, appkey.c, the first part of room.c)
+ * and the road's first strips have the same stretch of memory, by turns,
+ * each read again from the disk when it is wanted (src/atari/ovl.s): the
+ * strips when a race begins, the screens when the room is waiting again.
+ * The stream stands still meanwhile. */
+uint8_t __fastcall__ ovl_load(const char *name);
+#include "nstrans.h"
+static uint8_t ovl_has;         /* 1: the strips are there */
+
+static void overlay(uint8_t race)
+{
+    if (ovl_has == race)
+        return;
+    message("ONE MOMENT", "", 1);
+    nst_pause();
+    while (!ovl_load(race ? "RACE    OVL" : "MENU    OVL")) {
+        nst_resume();
+        message("THE GAME'S DISK IS NEEDED", "PUT IT BACK, AND PRESS " TXT_FIRE, 0);
+        nst_pause();
+    }
+    nst_resume();
+    ovl_has = race;
+}
+#else
+#define overlay(race)
+#endif
+
 /* the screen the room's phase means (the race's only when its circuit is here) */
 static uint8_t screen_for(uint8_t phase)
 {
@@ -114,9 +143,11 @@ static uint8_t play_room(void)
             board = phase;
             switch (want) {
             case S_WAIT:
+                overlay(0);
                 wait_enter();
                 break;
             case S_RACE:
+                overlay(1);
                 drive_enter();
                 break;
             default:
@@ -140,11 +171,13 @@ static uint8_t play_room(void)
     }
 }
 
-void test_check(void);
-
 int main(void)
 {
     uint8_t asked = 0;
+#ifdef ATARI48                  /* (the start-up's own code is in the overlay) */
+    while (!ovl_load("MENU    OVL"))
+        ;
+#endif
     plat_init();
     race_init();
     appkey_load();
@@ -173,7 +206,9 @@ int main(void)
             }
             asked = 1;
         }
-        if (!play_room())               /* left, or not let in */
-            appkey_clear_room();
+        while (play_room())             /* (1: the link dropped: back into it) */
+            ;
+        overlay(0);
+        appkey_clear_room();            /* left, or not let in */
     }
 }

@@ -51,8 +51,10 @@
         .assert LAT_X = 288, error, "the eye's sums are written for LAT_X 288"
         .assert LAT_D = 1552, error, "the eye's sums are written for LAT_D 1552"
         .assert <TRACK = 0, error, "the circuit's table must begin a page"
+.ifndef ATARI48
         .assert <BACK = 0, error, "the backdrop must begin a page"
         .assert BACK_LINE = 128, error, "the backdrop's lines are two to a page"
+.endif
 
 OWN_UNITS = 160         ; our car is this far in front of the eye, 256ths of a slice
 S_BK    = 2             ; where a stub's inks are, in the order they are stored: the ground
@@ -71,9 +73,14 @@ SKY_N   = RACE_END - RACE_TOP - 2 * VIEW_N
 CLOUD_0 = CLOUD_Y - RACE_TOP            ; the clouds' first line of it
 HILL_0  = SKY_N - HILL_N                ; the hills'
 DL_SKY  = DL0 + 7                       ; the list: the sky's lines begin here
+.ifdef ATARI48                          ; (the 48K build's sky is plain: a byte a line)
+ROWENT  = DL_SKY + SKY_N                ; row 47's entry; row 0's is the last
+.else
 DL_CLOUD = DL_SKY + CLOUD_0
 DL_HILL = DL_CLOUD + 3 * CLOUD_N + (HILL_0 - CLOUD_0 - CLOUD_N)
 ROWENT  = DL_HILL + 3 * HILL_N          ; row 47's entry; row 0's is the last
+.endif
+        .export ROWENT
 DL_END  = ROWENT + 3 * VIEW_N
 
         .zeropage
@@ -141,6 +148,9 @@ ti3:    .repeat VIEW_N, n
         .byte   3 * (VIEW_N - 1 - n)
         .endrepeat
 
+.ifdef ATARI48
+        .segment "OVLRODATA"
+.endif
 ; The display list. The words; the sky, a blank line for each plain line of
 ; it (ANTIC fetches nothing for one, and the program has the cycles) and a
 ; strip for each line of cloud and of far hill, the line before each of the
@@ -152,6 +162,9 @@ ti3:    .repeat VIEW_N, n
         .else
         i .set 0
         .endif
+.ifdef ATARI48
+        .byte   i
+.else
         .if (n >= CLOUD_0) .and (n < CLOUD_0 + CLOUD_N)
         .byte   $5E | i
         .word   BACK + BACK_LINE * (n - CLOUD_0)
@@ -161,6 +174,7 @@ ti3:    .repeat VIEW_N, n
         .else
         .byte   i
         .endif
+.endif
 .endmacro
 dlimg:  .byte   $70, $70, $70, $42, <HUD, >HUD, $82
         .repeat SKY_N, n
@@ -190,6 +204,9 @@ stub:   pha
 
         .code
 
+.ifdef ATARI48                  ; (start-up only: with the lobby's screens, in the overlay)
+        .segment "OVLCODE"
+.endif
 ; void road_init(void): the list, the stubs, the line of nothing
 _road_init:
         ldx     #47
@@ -246,6 +263,9 @@ _road_init:
         sta     force
         rts
 
+.ifdef ATARI48
+        .code
+.endif
 stnext: lda     stp
         clc
         adc     #STUB
@@ -355,8 +375,17 @@ _road_sync:
         .code
 
 ; ---- the rows ----------------------------------------------------------------
-; On up the screen: x += dx >> 8, dx += the bend's.
+; On up the screen: x += dx >> 8, dx += the bend's. (The 48K build has no
+; room for 48 copies of it: there it is a call, twelve cycles a row.)
 .macro  ROWNEXT
+.ifdef ATARI48
+        jsr     rownext
+.else
+        ROWSUMS
+.endif
+.endmacro
+
+.macro  ROWSUMS
         clc
         lda     rx
         adc     rdx+1
@@ -413,6 +442,9 @@ same:   lda     #$4D
         ROWHEAD r, zlo, zhi2
         lda     rx+1
         sbc     #hw
+.ifdef ATARI48
+        and     #$FE            ; (its strips are in two shifts: the edge is on an even pixel)
+.endif
         tax
         stx     ledge + r
         lda     rx+2
@@ -506,6 +538,11 @@ on:     cpx     #lmax1
 next:   ROWNEXT
 .endmacro
 
+.ifdef ATARI48
+rownext: ROWSUMS
+        rts
+.endif
+
 ; ---- a frame ----------------------------------------------------------------
 ; void road_draw(void): a frame, whole (with the screen off)
 _road_draw:
@@ -517,6 +554,7 @@ _road_draw:
 road_rows:
         lda     VCOUNT
         sta     _road_begin
+.ifndef ATARI48
         ; the sky: its fine scroll, and its strips' addresses if the byte has changed
         lda     fine
         sta     HSCROL
@@ -545,6 +583,7 @@ road_rows:
         sta     DL_HILL + 3 * n + 1
         .endif
         .endrepeat
+.endif
 @sky:
         ; the rows
         lda     #$FF
@@ -647,8 +686,12 @@ road_rows:
 ; What a frame needs before the beam is waited for: where the eye is, and
 ; which way it looks. (Nothing the screen shows is written.)
 road_pre:
+.ifdef ATARI48
+        ; (and no heading: its sky is plain)
+.else
         jsr     eye
         jmp     heading
+.endif
 
 ; the eye: OWN_UNITS behind the car, on its line across the road
 eye:    sec
@@ -772,6 +815,7 @@ eye:    sec
         bne     @neg
         rts
 
+.ifndef ATARI48                 ; (the 48K build's sky is plain: it has no heading)
 ; the heading at the eye, and what it makes the backdrop's scroll: hb is
 ; kept for the start of slice hbs, and walked on to the eye's
 heading: lda    hbs
@@ -867,6 +911,8 @@ bendat: clc
         sec
         sbc     #7
         rts
+
+.endif
 
 ; Row X is in another half slice than the row under it (A): on another
 ; slice, that slice's bend and its zone's bits; then the row's zone, and

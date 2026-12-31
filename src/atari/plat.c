@@ -34,6 +34,10 @@
 uint16_t frame_count;
 static uint8_t last_rt, pal_n, is_pal;
 
+#ifdef ATARI48                  /* (start-up, or the lobby's: in the overlay) */
+#pragma code-name (push, "OVLCODE")
+#pragma rodata-name (push, "OVLRODATA")
+#endif
 void plat_init(void)
 {
     is_pal = (PAL & 0x0E) == 0;         /* GTIA: 1 on NTSC, 0 on PAL */
@@ -46,6 +50,10 @@ void plat_init(void)
     scr_init();
 }
 
+#ifdef ATARI48
+#pragma rodata-name (pop)
+#pragma code-name (pop)
+#endif
 void plat_quit(void)
 {
 #ifndef TEST_NO_NET

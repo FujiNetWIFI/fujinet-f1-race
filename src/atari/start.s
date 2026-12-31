@@ -7,8 +7,13 @@
 ; two chunks of strips comes in at $4000, it moves it up under the ROM.
 ; (From M.U.L.E.'s src/atari/start.s.)
 ;
+.ifdef ATARI48
+        .export fb_start
+        .import __GFX_START__
+.else
         .export fb_start, fb_up0, fb_up1
         .import __GFX_START__, __OSSPR_SIZE__
+.endif
 
         .include "tables.inc"
 
@@ -42,6 +47,7 @@ fb_start:
         stx     $A000
         cpx     $A000
         bne     no_ram
+.ifndef ATARI48
         jsr     rom_off         ; and is there RAM under the OS?
         lda     $C000
         eor     #$FF
@@ -53,6 +59,7 @@ fb_start:
         jsr     rom_on
         plp
         bne     no_ram
+.endif
         lda     #0
         sta     SDMCTL
         lda     #<(__GFX_START__ - 1)
@@ -75,6 +82,7 @@ no_ram: ldx     #0              ; IOCB 0 (E:): PUT RECORD
         jsr     CIOV
 hang:   jmp     hang
 
+.ifndef ATARI48
 ; no interrupt may come while the ROM is out: its vectors are in it
 rom_off: sei
         lda     #0
@@ -129,5 +137,11 @@ up:     sta     dst+1
         jmp     @c
 @done:  jmp     rom_on
 
+.endif
+
+.ifdef ATARI48
+msg:    .byte   "FUJINET F1 RACER NEEDS 48K, NO CARTRIDGE", $9B
+.else
 msg:    .byte   "FUJINET F1 RACER NEEDS A 64K XL OR XE, NO CARTRIDGE", $9B
+.endif
 msg_end:

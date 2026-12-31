@@ -7,10 +7,54 @@
  * room picked goes back in that key, so a reboot sits down there again.
  */
 #include <string.h>
-#include "fujinet-fuji.h"
 #include "game.h"
 #include "config.h"
 #include "nstrans.h"
+
+#if defined(__ATARI__) && !defined(__ATARI5200__)
+/* The Atari asks FujiNet itself (fujinet-lib's calls, without the library:
+ * the program has no room for it): device $70, OPEN ($DC) with which key
+ * and whether to read or write, then READ ($DD: two bytes of length, 64 of
+ * key) or WRITE ($DE: 64 bytes, the length in the aux bytes). */
+#define OWN_APPKEYS
+#define DCB ((volatile uint8_t *)0x0300)
+static uint8_t sio(uint8_t cmd, uint8_t dir, void *buf, uint8_t n, uint8_t aux)
+{
+    DCB[0] = 0x70;
+    DCB[1] = 1;
+    DCB[2] = cmd;
+    DCB[3] = dir;
+    DCB[4] = (uint8_t)(uint16_t)buf;
+    DCB[5] = (uint16_t)buf >> 8;
+    DCB[6] = 15;
+    DCB[7] = 0;
+    DCB[8] = n;
+    DCB[9] = 0;
+    DCB[10] = aux;
+    DCB[11] = 0;
+    asm("jsr $E459");           /* SIOV */
+    return DCB[3] < 128;
+}
+
+static uint8_t ak_open(uint8_t key, uint8_t mode)
+{
+    static uint8_t id[6];
+    id[0] = 1;                  /* creator 1 (two bytes), app 1 */
+    id[1] = 0;
+    id[2] = 1;
+    id[3] = key;
+    id[4] = mode;
+    id[5] = 0;
+    return sio(0xDC, 0x80, id, 6, 0);
+}
+#else
+#include "fujinet-fuji.h"
+#endif
+
+#ifdef ATARI48                  /* (an overlay: menus.c) */
+#pragma code-name ("OVLCODE")
+#pragma rodata-name ("OVLRODATA")
+#endif
 
 #define AK_CREATOR 1
 #define AK_APP     1
@@ -42,8 +86,14 @@ static uint8_t ak_read(uint8_t key)
     return 0;
 #else
     nst_pause();
+#ifdef OWN_APPKEYS
+    ok = ak_open(key, 0) && sio(0xDD, 0x40, akbuf, 66, 0);
+    count = akbuf[0] | (uint16_t)akbuf[1] << 8;
+    memmove(akbuf, akbuf + 2, 64);
+#else
     fuji_set_appkey_details(AK_CREATOR, AK_APP, DEFAULT);
     ok = fuji_read_appkey(key, &count, akbuf);
+#endif
     nst_resume();
     if (!ok)
         return 0;
@@ -62,8 +112,13 @@ static void ak_write(uint8_t key, uint8_t n)
     (void)n;
 #else
     nst_pause();
+#ifdef OWN_APPKEYS
+    if (ak_open(key, 1))
+        sio(0xDE, 0x80, akbuf, 64, n);
+#else
     fuji_set_appkey_details(AK_CREATOR, AK_APP, DEFAULT);
     fuji_write_appkey(key, n, akbuf);
+#endif
     nst_resume();
 #endif
 }
