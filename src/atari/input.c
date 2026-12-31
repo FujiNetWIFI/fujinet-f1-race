@@ -39,7 +39,7 @@ void input_poll(void)
     k = CH;
     if (k != 0xFF) {
         CH = 0xFF;
-        c = (k & 0xC0) ? 0 : kmap[k & 0x3F];
+        c = (k & 0x80) ? 0 : kmap[k & 0x3F];     /* (SHIFT held is the same key; CTRL is none) */
         key_btn = c == ' ';
         if (c && c != ' ')
             key_latch = c;

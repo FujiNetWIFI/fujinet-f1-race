@@ -22,7 +22,7 @@ fire() { tap "trig0 1" "trig0 0" "${1:-24}"; }
     echo "untildl @dl_text 3600"; echo "wait 90"; echo "shot 01-title"
     fire 60
     echo "shot 02-name"
-    for c in A C E; do echo "key $c"; echo "wait 6"; echo "nokey"; echo "wait 12"; done
+    for c in a c e; do echo "key $c"; echo "wait 6"; echo "nokey"; echo "wait 12"; done
     echo "shot 03-name-typed"
     echo "keycode 12"; echo "wait 6"; echo "nokey"
     echo "wait 420"; echo "shot 04-rooms"
