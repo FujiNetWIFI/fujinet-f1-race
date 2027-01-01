@@ -72,6 +72,23 @@ func main() {
 	table("RHI", "DB", rhi)
 	table("DDX", "DW", ddx)
 	table("BENDS", "DB", bends)
+	save("sums.inc")
+	// the kerbs: a row's left byte to its left kerb's place, kept to 1..40;
+	// a step (and 39) to as much of it as four lines can go, and that as
+	// each missile's motion
+	var place, step, motl, motr []int
+	for x := range 61 {
+		place = append(place, min(40, max(1, x-21)))
+	}
+	for d := -39; d <= 39; d++ {
+		c := min(8, max(-7, d))
+		step, motl, motr = append(step, c&255), append(motl, -c&15<<4), append(motr, -c&15)
+	}
+	table("KPLACE", "DB", place)
+	table("KSTEP", "DB", step)
+	table("KMOTL", "DB", motl)
+	table("KMOTR", "DB", motr)
+	save("kerbs.inc")
 	// what stands on the road: the sizes by row, the pointers, the circuit's
 	// things in the order of their slices (slice, picture and colour, across)
 	art := look.VcsPages(0)
@@ -108,7 +125,7 @@ func main() {
 		}
 	}
 	fmt.Fprintf(&b, "NOCAR   EQU     %d\nNOLIV   EQU     %d\nNOTHG   EQU     %d\n", art.NoCar, art.NoLivery, art.NoThing)
-	save("sums.inc")
+	save("art.inc")
 	table("THINGS", "DB", things)
 	fmt.Fprintf(&b, "NTHINGS EQU     %d\n", len(things)/4)
 	save("things.inc")

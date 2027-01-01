@@ -7,6 +7,7 @@ BKROAD2 EQU     3
 BKROAD3 EQU     4
 BKROAD4 EQU     5
 BKWORK  EQU     7               ; the overscan's work
+BKPROJ  EQU     9               ; what stands on the road, onto the screen
 BKTEST  EQU     8               ; (the rig's: the car's scripted drive)
 BKINIT  EQU     6               ; the cartridge's pages filled, once
 NBANKS  EQU     15
@@ -14,6 +15,7 @@ NBANKS  EQU     15
 MGOTO   EQU     FNTAIL          ; the trampoline, first thing in the tail
 ENCOLD  EQU     0
 ENFRAME EQU     1               ; the boot bank: the road is drawn, the overscan
+ENSKY   EQU     2               ; the boot bank: the sky's lines go on
 
 ZPC     SET     $80
 VAR     MACRO   name,size
