@@ -48,6 +48,8 @@
  *   guard                     the PPU guard's count so far, printed
  *   events L0 L1              the next frame's PPU and mapper writes in lines
  *                             L0-L1, with their dots (the split's timing)
+ *   wavon FILE / wavoff       the sound from here to there, as wav's, while
+ *                             the scenario goes on
  *   wav FILE N                the next N frames' sound (Mesen's mix, 48 kHz
  *                             stereo, 16 bits) to OUTDIR/FILE
  *   prof FILE N               the next N frames' CPU by function (Mesen's
@@ -754,6 +756,19 @@ int main(int argc, char **argv)
 			fclose(wav_f);
 			wav_f = NULL;
 			fprintf(out, "wav: %s, %u frames of sound\n", a, wav_n);
+		} else if(!strcmp(cmd, "wavon")) {
+			wav_drain();
+			wav_f = outf(a, "wb");
+			wav_head(wav_f, 0);
+			wav_n = 0;
+		} else if(!strcmp(cmd, "wavoff")) {
+			if(wav_f) {
+				fseek(wav_f, 0, SEEK_SET);
+				wav_head(wav_f, wav_n);
+				fclose(wav_f);
+				wav_f = NULL;
+				fprintf(out, "wav: %u frames of sound\n", wav_n);
+			}
 		} else if(!strcmp(cmd, "prof")) {
 			long n = k > 2 ? strtol(b, NULL, 0) : 60;
 			std::map<int64_t, ProfiledFunction> a0;
