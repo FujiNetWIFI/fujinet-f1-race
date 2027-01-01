@@ -55,7 +55,10 @@ FRAME:  lda     #2
         sta     VSYNC
         lda     #43             ; the blank: 37 lines
         sta     TIM64T
-        ; the rows' bytes: the shape changes every 64 frames
+        ; the rows' bytes: the shape changes every 64 frames (SHAPE's top
+        ; bit: they are a rig's, left as they are)
+        bit     SHAPE
+        bmi     HMS
         lda     MFRAME
         asl     a
         rol     a
@@ -73,7 +76,7 @@ ROWL:   lda     (SHP),y
         bpl     ROWL
         ; a row's kerbs move, a line, by its step from the row above (the
         ; other way: an object moves left by its motion)
-        ldx     #ROWS-1
+HMS:    ldx     #ROWS-1
 HML:    lda     ROWX-1,x
         sec
         sbc     ROWX,x
@@ -87,17 +90,20 @@ HML:    lda     ROWX-1,x
         stx     ROWH            ; (the first row: set down where it is)
         ; where the kerbs are set down: the left one's right edge on the
         ; road's left edge, the right one's left edge on its right
+        ; (POS sets a missile down a clock left of what it is asked)
         lda     ROWX
         sec
         sbc     #RBIAS+1
         asl     a
         asl     a
+        ora     #1
         sta     M0X
         lda     ROWX
         clc
         adc     #W0-RBIAS
         asl     a
         asl     a
+        ora     #1
         sta     M1X
         ; the kerbs set down, in the blank (a line each, and one for the
         ; motion that finishes it; an object near the right edge takes two)
