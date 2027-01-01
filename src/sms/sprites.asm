@@ -38,7 +38,7 @@
         PUBLIC  _spr_reset, _spr_look, _spr_place, _sat_made, sat_bufs, lk_sets, _liv_tab
         PUBLIC  job_state, job_area, job_cell, job_n, job_src, lk_cr
         EXTERN  _set_place, set_of, row_r8, zinv, zrow
-        EXTERN  spr_cars, sp_ownsat, sp_recs, sp_own, sp_ptr, sp_wide, sp_w, sp_hw, sp_r98, sp_l98, sp_r124, sp_l124, car_at, car_cells
+        EXTERN  sp_zfar, spr_cars, sp_ownsat, sp_recs, sp_own, sp_ptr, sp_wide, sp_w, sp_hw, sp_r98, sp_l98, sp_r124, sp_l124, car_at, car_cells
         EXTERN  _car_wheel, _o_n, _o_seat, _o_slice_lo, _o_slice_hi, _o_frac_hi, _o_lat
         EXTERN  _things, _thing_n, _road_slices, eyeslice, eyefrac
 
@@ -183,31 +183,6 @@ lk_c1:  ld      b,a
         ld      (cslot),a
         ld      e,a
         ld      d,0
-        ; its two colours
-        ld      hl,_o_seat
-        add     hl,de
-        ld      a,(hl)
-        and     7
-        add     a,a
-        ld      c,a
-        ld      b,0
-        ld      hl,_liv_tab
-        add     hl,bc
-        ld      c,(hl)
-        inc     hl
-        ld      b,(hl)
-        push    iy
-        pop     hl
-        push    de
-        ld      a,e
-        add     a,a
-        add     a,LK_CR
-        ld      e,a
-        add     hl,de
-        ld      (hl),c
-        inc     hl
-        ld      (hl),b
-        pop     de
         ; how far in front of the eye: slices, then 256ths
         ld      hl,_o_slice_lo
         add     hl,de
@@ -266,6 +241,30 @@ lk_c2:  pop     af
 lk_cn:  inc     ixl
         jp      lk_car
 lk_cars:
+        ; the four cars' two colours each, as their seats have them
+        push    iy
+        pop     hl
+        ld      de,LK_CR
+        add     hl,de
+        ex      de,hl
+        ld      hl,_o_seat
+        ld      b,CARS
+lk_cr1: ld      a,(hl)
+        inc     hl
+        push    hl
+        and     7
+        add     a,a
+        add     a,_liv_tab & 255
+        ld      l,a
+        ld      a,_liv_tab / 256
+        adc     a,0
+        ld      h,a
+        ldi
+        ldi
+        inc     bc
+        inc     bc
+        pop     hl
+        djnz    lk_cr1
         push    iy
         pop     hl
         inc     hl
@@ -493,8 +492,18 @@ th_first:
         or      a
         sbc     hl,de
         ret     z
-        ld      (tvs),de
-        xor     a
+        ; the eye a slice or more on (the usual): from the one it had; else
+        ; (the lap's end, a jump) from the first of all
+        ld      a,(tv)
+        jr      nc,tf_0
+        ld      hl,(tvs)
+        inc     hl
+        ld      a,h
+        or      l
+        ld      a,(tv)
+        jr      nz,tf_go        ; (tvs was not $FFFF: the eye has gone on)
+tf_0:   xor     a
+tf_go:  ld      (tvs),de
 tf_1:   ld      (tv),a
         call    th_at
         ld      a,(hl)
@@ -535,9 +544,20 @@ pl_row: ld      (cdz),hl
         add     hl,de
         ld      a,(hl)
         jr      pr_row
-        ; the far rows: the first whose distance is this or more
-pr_far: ld      hl,zrow + 2 * FAR_W
-        ld      b,FAR_W
+        ; the far rows: from the first whose distance's top byte is this
+        ; one's, the first whose distance is this or more
+pr_far: ld      l,d
+        ld      h,0
+        ld      bc,sp_zfar
+        add     hl,bc
+        ld      b,(hl)
+        ld      l,b
+        ld      h,0
+        add     hl,hl
+        push    bc
+        ld      bc,zrow
+        add     hl,bc
+        pop     bc
 pr_1:   ld      a,(hl)
         inc     hl
         sub     e

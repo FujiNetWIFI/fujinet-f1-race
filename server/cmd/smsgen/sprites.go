@@ -207,6 +207,18 @@ func spriteGen(out, head string) map[string]int {
 		tab.bytes(fmt.Sprintf("sp_r%d", lat), right)
 		tab.bytes(fmt.Sprintf("sp_l%d", lat), left)
 	}
+	// the far rows (87 and up), by the top byte of a distance: the first
+	// row whose distance's top byte is that or more (the program looks on
+	// from there: a row or two at the most)
+	var zfar []int
+	for hi := 0; hi <= int(v.Z[look.SmsN-1])>>8; hi++ {
+		r := 87
+		for r < look.SmsN-1 && int(v.Z[r])>>8 < hi {
+			r++
+		}
+		zfar = append(zfar, r)
+	}
+	tab.bytes("sp_zfar", zfar)
 	tab.bytes("car_at", carAt)
 	tab.bytes("car_cells", carCells)
 	text := head + tab.file("rodata_user") +
