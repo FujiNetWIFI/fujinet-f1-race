@@ -18,12 +18,49 @@ const (
 )
 
 // VcsWidths is each row's width in the playfield's steps of four clocks:
-// two rows have one width (a width is a page of the kernel's tables). The
-// spike's: from 2 to 38; tools/a26/mkroad.py has the same.
+// two or three rows have one width (a width is a page of the kernel's
+// tables). The spike's: from 2 to 38; tools/a26/mkroad.py has the same.
 func VcsWidths() (w [VcsRows]int) {
-	for k := range w {
-		w[k] = 2 + (36*(k/2)+VcsRows/4)/(VcsRows/2-1)
+	k := 0
+	for _, n := range []int{2, 2, 2, 2, 2, 2, 3, 3, 2, 2, 2} {
+		mid2 := 2*k + n - 1
+		for range n {
+			w[k] = 2 + (36*mid2+VcsRows-1)/(2*(VcsRows-1))
+			k++
+		}
 	}
+	return
+}
+
+// The rows the other car and the thing beside the road may be on are above
+// VcsFree; the player's car is on the five from VcsOwn.
+const (
+	VcsFree, VcsOwn    = 16, 18
+	VcsBodyX, VcsTyreX = 73, 64
+)
+
+// VcsPlayers is what stands on the road, as the kernel reads it: player
+// 0's bytes, two scanlines each, and its colours, a row each from the
+// row's third line on; player 1's bytes, a row each, and its colours, from
+// the row's second line on. A kerb is a missile, and has its player's
+// colour.
+type VcsPlayers struct {
+	X0, X1 int
+	G0     [2 * VcsRows]uint8
+	C0, G1 [VcsRows]uint8
+	C1     [VcsRows]uint8
+}
+
+// VcsOwnCar is an empty road but for the player's own car: player 0, twice
+// as wide, its body; player 1, four times, its tyres.
+func VcsOwnCar() (p VcsPlayers) {
+	for k := range p.C0 {
+		p.C0[k], p.C1[k] = VcsKerb, VcsKerb
+	}
+	copy(p.G0[2*VcsOwn:], []uint8{0x18, 0xFF, 0x99, 0xBD, 0x3C, 0x7E, 0x7E, 0xFF, 0xFF})
+	copy(p.G1[VcsOwn+2:], []uint8{0xC3, 0xC3, 0xC3})
+	copy(p.C0[VcsOwn-1:], []uint8{0x1C, VcsKerb, 0x44, 0x44, 0x44})
+	copy(p.C1[VcsOwn+1:], []uint8{2, 2, 2, 2})
 	return
 }
 
@@ -37,11 +74,12 @@ func VcsWidths() (w [VcsRows]int) {
 // eight clocks HMOVE blacks out at the left.
 //
 // light says which rows' ground is the lighter green.
-func VcsRoad(left [VcsRows]int, light [VcsRows]bool) [][]uint8 {
+func VcsRoad(left [VcsRows]int, light [VcsRows]bool, pl VcsPlayers) [][]uint8 {
 	w := VcsWidths()
 	var out [][]uint8
 	ground := uint8(VcsGroundB)
 	var kerb0, kerb1 int
+	col0, col1 := uint8(VcsKerb), uint8(VcsKerb)
 	for k := 0; k < VcsRows; k++ {
 		want0, want1 := vcsKerb(left[k]-1), vcsKerb(left[k]+w[k])
 		step0, step1 := 0, 0
@@ -68,10 +106,33 @@ func VcsRoad(left [VcsRows]int, light [VcsRows]bool) [][]uint8 {
 			}
 			// (a place is four clocks; a line's motion a quarter of the row's step)
 			at0, at1 := 4*kerb0+(j+1)*step0, 4*kerb1+(j+1)*step1
-			for i := 0; i < 4; i++ {
-				line[((at0+i)%VcsW+VcsW)%VcsW] = VcsKerb
-				line[((at1+i)%VcsW+VcsW)%VcsW] = VcsKerb
+			if j == 1 {
+				col1 = pl.C1[k]
 			}
+			if j == 2 {
+				col0 = pl.C0[k]
+			}
+			dots := func(at, n int, c uint8) {
+				for i := range n {
+					line[((at+i)%VcsW+VcsW)%VcsW] = c
+				}
+			}
+			player := func(at, wide int, bits, c uint8) {
+				for i := range 8 {
+					if bits&(0x80>>i) != 0 {
+						dots(at+i*wide, wide, c)
+					}
+				}
+			}
+			x0, x1, wide0, wide1 := pl.X0, pl.X1, 1, 1
+			if k > VcsFree {
+				x0, x1, wide0, wide1 = VcsBodyX, VcsTyreX, 2, 4
+			}
+			// (player 0 and its kerb are in front of player 1 and its own)
+			dots(at1, 4, col1)
+			player(x1, wide1, pl.G1[k], col1)
+			dots(at0, 4, col0)
+			player(x0, wide0, pl.G0[2*k+j/2], col0)
 			for x := 0; x < 8; x++ {
 				line[x] = VcsBar
 			}

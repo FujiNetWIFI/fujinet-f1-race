@@ -20,6 +20,8 @@ KNEXT2: sta     FNRSEL+FH_BANK+BKROAD2
         jmp     $1003
 KNEXT3: sta     FNRSEL+FH_BANK+BKROAD3
         jmp     $1003
+KNEXT4: sta     FNRSEL+FH_BANK+BKROAD4
+        jmp     $1003
 ; KDONE -- the road is drawn: the boot bank's frame carries on.
 KDONE:  sta     FNRSEL+FH_BANK+BKBOOT
         jmp     $1003

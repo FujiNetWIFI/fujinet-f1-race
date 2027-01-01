@@ -16,15 +16,15 @@ assemble() {   # NAME
     mv -f "$SRC/$1.lst" "$OUT/$1.lst"
 }
 assemble smtail
-python3 tools/a26/mktail.py "$OUT/smtail.lst" KFIRST,KNEXT1,KNEXT2,KNEXT3,KDONE > "$OUT/tail.inc"
+python3 tools/a26/mktail.py "$OUT/smtail.lst" KFIRST,KNEXT1,KNEXT2,KNEXT3,KNEXT4,KDONE > "$OUT/tail.inc"
 parts=()
-for b in sboot sroad0 sroad1 sroad2 sroad3 sstub; do
+for b in sboot sroad0 sroad1 sroad2 sroad3 sroad4 sstub; do
     assemble "$b"
     python3 tools/a26/checkbanks.py "$OUT/$b.lst" $((0x1800)) "$b"
     "$P2BIN" "$OUT/$b.p" "$OUT/$b.bin" -r '$1000-$17FF' -l 0 >/dev/null
 done
-parts=("$OUT/sboot.bin" "$OUT/sroad0.bin" "$OUT/sroad1.bin" "$OUT/sroad2.bin" "$OUT/sroad3.bin")
-for n in $(seq 5 14); do parts+=("$OUT/sstub.bin"); done
+parts=("$OUT/sboot.bin" "$OUT/sroad0.bin" "$OUT/sroad1.bin" "$OUT/sroad2.bin" "$OUT/sroad3.bin" "$OUT/sroad4.bin")
+for n in $(seq 6 14); do parts+=("$OUT/sstub.bin"); done
 "$P2BIN" "$OUT/smtail.p" "$OUT/smtail.bin" -r '$1800-$1FFF' -l 0 >/dev/null
 cat "${parts[@]}" "$OUT/smtail.bin" > "$OUT/spike.bin"
 size=$(stat -c%s "$OUT/spike.bin")

@@ -24,12 +24,35 @@ const (
 	cellShape = 0x83
 	cellRowX  = 0x84
 	cellBand  = 0xBC
+	cellP0P   = 0xBF // four pointers: player 0's bytes, its colours, player 1's, its colours
+	cellOX0   = 0xCA // and where they are
 	bias      = 20
 )
 
 type scene struct {
 	Left  [look.VcsRows]int
 	Light [look.VcsRows]bool
+	// another car and a sign: where each is, and its first byte's two lines
+	// (the sign's a whole row's: even)
+	CarX, CarAt, SignX, SignAt int
+}
+
+// players are the spike's car and sign (src/atari2600/sboot.asm's tables)
+// where the scene has them, and the player's own car.
+func (s *scene) players() look.VcsPlayers {
+	p := look.VcsOwnCar()
+	p.X0, p.X1 = s.CarX, s.SignX
+	copy(p.G0[s.CarAt:], []uint8{0x7E, 0x18, 0x3C, 0x7E, 0xDB, 0xDB, 0xC3})
+	copy(p.G1[s.SignAt/2:], []uint8{0x7E, 0x7E, 0x18})
+	for k := range look.VcsFree {
+		if at := 2*k + 1 - s.CarAt; at >= -1 && at < 7 {
+			p.C0[k] = 0x84
+		}
+		if at := 2*k - s.SignAt; at >= 0 && at < 6 {
+			p.C1[k] = 0x2C
+		}
+	}
+	return p
 }
 
 func check(err error) {
@@ -69,6 +92,8 @@ func scenes(n int) []scene {
 		for k := range s.Light {
 			s.Light[k] = rnd.Intn(2) == 1
 		}
+		s.CarX, s.CarAt = rnd.Intn(150)+4, rnd.Intn(23)+2
+		s.SignX, s.SignAt = rnd.Intn(150)+4, 2*(rnd.Intn(12)+1)
 		if ok {
 			out = append(out, s)
 		}
@@ -104,6 +129,10 @@ func main() {
 			for n, v := range band {
 				fmt.Fprintf(&b, "w%04X=%02X ", cellBand+n, v)
 			}
+			for n, at := range []int{0x1828 - s.CarAt, 0x1928 - s.CarAt, 0x1A28 - s.SignAt, 0x1AA8 - s.SignAt} {
+				fmt.Fprintf(&b, "w%04X=%02X ", cellP0P+2*n, at&255)
+			}
+			fmt.Fprintf(&b, "w%04X=%02X w%04X=%02X ", cellOX0, s.CarX, cellOX0+1, s.SignX)
 			fmt.Fprintf(&b, "f3 sp%03d ", i)
 		}
 		check(os.WriteFile(filepath.Join(*script, "scenes.txt"), []byte(b.String()+"\n"), 0o644))
@@ -118,7 +147,7 @@ func main() {
 		wrong := 0
 		for i, s := range list {
 			got, wide, high := ppm(filepath.Join(*shots, fmt.Sprintf("p%03d.ppm", i)))
-			want := look.VcsRoad(s.Left, s.Light)
+			want := look.VcsRoad(s.Left, s.Light, s.players())
 			// the road's first line: the first under the sky that has the bar
 			top := -1
 			for y := 0; y < high && top < 0; y++ {

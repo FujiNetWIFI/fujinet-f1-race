@@ -102,6 +102,78 @@ CLR:    sta     0,x
         sta     BSRC+1
         sta     BSRC+2
 
+        ; The cartridge's planes: three pages every bank can read, a poke a
+        ; byte (the cartridge has one slot: each is waited for). Filled
+        ; first, then what differs.
+        ldx     #0
+        stx     PTR             ; the page
+        stx     PTR+1           ; the byte
+PL1:    ldy     PTR
+        lda     PLFILL,y
+        cpy     #2
+        bne     PL2
+        bit     PTR+1           ; (page 2: the second half is colours)
+        bpl     PL2
+        lda     #WHITE
+PL2:    ldx     PTR+1
+        jsr     POKE
+        inc     PTR+1
+        bne     PL1
+        inc     PTR
+        lda     PTR
+        cmp     #3
+        bne     PL1
+        lda     #PLN
+        sta     K0
+PL3:    ldx     K0
+        dex
+        stx     K0
+        lda     PLPAGE,x
+        sta     PTR
+        tay
+        lda     PLVAL,x
+        pha
+        lda     PLAT,x
+        tax
+        pla
+        jsr     POKE
+        lda     K0
+        bne     PL3
+        ldx     #PINITN-1
+PL4:    lda     PINIT,x
+        sta     P0P,x
+        dex
+        bpl     PL4
+        lda     #60
+        sta     OX0
+        lda     #120
+        sta     OX1
+        lda     #1
+        sta     VDELP0
+        jmp     FRAME
+; POKE -- byte X of plane page Y = A
+POKE:   sta     FNRSEL+FH_BSL
+        stx     FNRSEL+FH_BDL
+        sty     FNRSEL+FH_BDH
+        lda     FNBGEN
+        sta     MTMP
+        lda     #FB_POKE
+        sta     FNRSEL+FH_BGO
+POKE1:  lda     FNBGEN
+        cmp     MTMP
+        beq     POKE1
+        rts
+WHITE   EQU     $0E
+PLFILL: DB      0,WHITE,0
+; the other car: seven bytes, its colours from a byte before it; the sign:
+; three rows (a byte in two is read), its colours
+PLPAGE: DB      0,0,0,0,0,0,0, 1,1,1,1,1,1,1,1, 2,2,2, 2,2,2
+PLAT:   DB      40,41,42,43,44,45,46, 39,40,41,42,43,44,45,46, 40,42,44, 168,170,172
+PLVAL:  DB      $7E,$18,$3C,$7E,$DB,$DB,$C3, $84,$84,$84,$84,$84,$84,$84,$84, $7E,$7E,$18, $2C,$2C,$2C
+PLN     EQU     *-PLVAL
+PINIT:  DW      SHAPE0-18,COLS0-18,SHAPE1-10,COLS1-10
+PINITN  EQU     *-PINIT
+
 FRAME:  lda     #2
         sta     WSYNC
         sta     VSYNC
@@ -123,6 +195,12 @@ BCOPY:  lda     BSRC,x
         jsr     KL
         ; the kerbs set down, in the blank (a line each, and one for the
         ; motion that finishes it; an object near the right edge takes two)
+        lda     OX0
+        ldx     #0
+        jsr     POS
+        lda     OX1
+        ldx     #1
+        jsr     POS
         lda     M0X
         ldx     #2
         jsr     POS
@@ -140,6 +218,19 @@ VB1:    lda     INTIM
         sta     VBLANK          ; (A = 0)
         lda     #SKY
         sta     COLUBK
+        lda     #0              ; what the kernel begins with
+        sta     GTMP1
+        sta     GRP0
+        sta     GRP1
+        sta     GRP0
+        lda     #WHITE
+        sta     CTMP0
+        sta     CTMP1
+        sta     COLUP0
+        sta     COLUP1
+        lda     #$20
+        sta     NUSIZ0
+        sta     NUSIZ1
         ldy     #80             ; the sky
 SKYL:   sta     WSYNC
         dey
@@ -147,16 +238,19 @@ SKYL:   sta     WSYNC
         lda     #2              ;  6 (of the line before the road: the loop's end was four)
         sta     ENAM0           ;  9
         sta     ENAM1           ; 12
-        ldx     ROWX            ; 15
-        jsr     WAIT12          ; 27
-        jsr     WAIT12          ; 39
-        jsr     WAIT12          ; 51
-        jsr     WAIT12          ; 63
-        bit     MTMP            ; 66
+        DB      $AE,ROWX,$00    ; 16: ldx ROWX, a cycle more
+        ldy     #0              ; 18
+        jsr     WAIT12          ; 30
+        jsr     WAIT12          ; 42
+        jsr     WAIT12          ; 54
+        jsr     WAIT12          ; 66
         jmp     KFIRST          ; 76: the road's first row, on its cycle 0
 
 ; the road is drawn (thirteen cycles into the line after it)
 BACK:   lda     #0
+        sta     GRP1
+        sta     GRP0
+        sta     GRP1
         sta     PF0
         sta     PF1
         sta     PF2
