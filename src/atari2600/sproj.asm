@@ -124,14 +124,26 @@ NONE0:  lda     #NOCAR
         lda     #NOLIV
         sta     C0P
         rts
+; THX -- X = the place of the thing that is shown
+THX:    clc
+        lda     HR
+        adc     TOFF
+        and     #3
+        asl     a
+        asl     a
+        tax
+        rts
 ; PROJ1 -- the thing beside the road
 PROJ1:  ldx     OROW1
         beq     NONE1
-        lda     MID1
+        lda     MID0
         sta     XL
-        lda     MID1+1
+        lda     MID0+1
         sta     XH
-        lda     TLAT
+        jsr     THX
+        lda     THWIN+3,x
+        ldx     OROW1
+        cmp     #0              ; (ACROSS looks at its sign)
         jsr     ACROSS
         ldx     OROW1
         ldy     TSIZE,x
@@ -157,7 +169,8 @@ PJ2:    lda     OROW1
         sta     DL
         tya
         sta     DH
-        lda     TKIND
+        jsr     THX
+        lda     THWIN+2,x
         and     #15
         clc
         adc     DH
@@ -166,7 +179,7 @@ PJ2:    lda     OROW1
         lda     TPIC,y
         sbc     DL
         sta     P1P
-        lda     TKIND
+        lda     THWIN+2,x
         lsr     a
         lsr     a
         lsr     a

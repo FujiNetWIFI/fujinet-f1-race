@@ -48,20 +48,24 @@ func main() {
 	for _, d := range v.DDX {
 		ddx = append(ddx, int(d>>8)&0xFFFF)
 	}
-	t := all[0]
-	// a slice: its bend, and its ground in the top bit; on past the lap's
-	// end as far as the farthest row looks
-	var bends []int
-	for s := 0; s < t.Slices+int(v.Z[look.VcsRows-1])>>8+2; s++ {
-		c := t.Curve(s%t.Slices) + 7
-		if look.VcsLight(s % t.Slices) {
-			c |= 0x80
+	t := all[0] // (CIRCUIT=n: another)
+	if v := os.Getenv("CIRCUIT"); v != "" {
+		n := 0
+		fmt.Sscan(v, &n)
+		t = all[n]
+	}
+	// the circuit as the cartridge keeps it: runs of slices of one bend
+	var runs []int
+	for at := 0; at < t.Slices; {
+		n := 1
+		for n < 255 && at+n < t.Slices && t.Curve(at+n) == t.Curve(at) {
+			n++
 		}
-		bends = append(bends, c)
+		runs = append(runs, n, t.Curve(at)+7)
+		at += n
 	}
 	table("ZLO", "DB", zlo)
 	table("ZHI", "DB", zhi)
-	fmt.Fprintf(&b, "SLICES  EQU     %d\n", t.Slices)
 	save("zrows.inc")
 	span := look.VcsSpan()
 	table("WTAB", "DB", span[:])
@@ -71,7 +75,7 @@ func main() {
 	table("RLO", "DB", rlo)
 	table("RHI", "DB", rhi)
 	table("DDX", "DW", ddx)
-	table("BENDS", "DB", bends)
+	fmt.Fprintf(&b, "GRID    EQU     %d\n", t.Slices-4)
 	save("sums.inc")
 	// the kerbs: a row's left byte to its left kerb's place, kept to 1..40;
 	// a step (and 39) to as much of it as four lines can go, and that as
@@ -126,11 +130,11 @@ func main() {
 	}
 	fmt.Fprintf(&b, "NOCAR   EQU     %d\nNOLIV   EQU     %d\nNOTHG   EQU     %d\n", art.NoCar, art.NoLivery, art.NoThing)
 	save("art.inc")
-	table("THINGS", "DB", things)
-	fmt.Fprintf(&b, "NTHINGS EQU     %d\n", len(things)/4)
-	save("things.inc")
-	table("WBENDS", "DB", bends)
-	save("wbends.inc")
+	table("CRUNS", "DB", runs)
+	table("CTHINGS", "DB", things)
+	fmt.Fprintf(&b, "SLICES  EQU     %d\nNRUNS   EQU     %d\nNTHINGS EQU     %d\nNTHNGS1 EQU     %d\nNTHNGS2 EQU     %d\n", t.Slices, len(runs)/2,
+		len(things)/4, min(256, len(things))&255, max(0, len(things)-256))
+	save("circuit.inc")
 	carTables(table)
 	fmt.Fprintf(&b, "CAR_BRAKE EQU %d\nCAR_COAST EQU %d\nCAR_OVER EQU %d\nCAR_OFFTOP EQU %d\nCAR_OFFDRAG EQU %d\nCAR_OFFEDGE EQU %d\nCAR_LATMAX EQU %d\n",
 		car.Brake, car.Coast, car.Over, car.OffTop, car.OffDrag, car.OffEdge>>8, car.LatMax>>8)

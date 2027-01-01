@@ -16,6 +16,7 @@ TLEFT   EQU     ROWX+1          ;   entries to go (two bytes)
 TPTR    EQU     ROWX+3
 TBEND   EQU     ROWX+5
 TN      EQU     ROWX+6
+BSRC    EQU     ROWX+7          ; the sum, and that it is done
 TGO:    ldx     #11
         lda     #0
 T0:     sta     CSLICE,x
@@ -98,7 +99,11 @@ T9:     jmp     T9
 CARBEND MACRO
         lda     TBEND
         ENDM
-CARLAP  EQU     200
+CARLAPC MACRO
+        lda     CSLICE
+        cmp     #200
+        bne     C_X
+        ENDM
         INCLUDE "car.inc"
         INCLUDE "script.inc"
         END

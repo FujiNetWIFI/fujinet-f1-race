@@ -7,6 +7,7 @@ BKROAD2 EQU     3
 BKROAD3 EQU     4
 BKROAD4 EQU     5
 BKWORK  EQU     7               ; the overscan's work
+BKWIN   EQU     11              ; the circuit's window kept filled
 BKWORDS EQU     10              ; the words under the road
 BKPROJ  EQU     9               ; what stands on the road, onto the screen
 BKTEST  EQU     8               ; (the rig's: the car's scripted drive)
@@ -16,6 +17,8 @@ NBANKS  EQU     15
 MGOTO   EQU     FNTAIL          ; the trampoline, first thing in the tail
 ENCOLD  EQU     0
 ENFRAME EQU     1               ; the boot bank: the road is drawn, the overscan
+ENSEEK  EQU     4               ; the init bank: the window filled from the eye's slice on
+ENBUSY  EQU     5               ; the words' bank: the cartridge's blit is spoken for
 ENOVER  EQU     3               ; the boot bank: the picture is done, the overscan
 ENSKY   EQU     2               ; the boot bank: the sky's lines go on
 
@@ -38,7 +41,6 @@ ZPC     SET     ZPC+size
         VAR     KEND,1
 CBEND   EQU     KEND            ; (car.inc's, in the overscan)
         VAR     BAND,3          ; the rows' bands, a bit each, the farthest first (the kernel shifts them out)
-        VAR     BSRC,3          ; (the spike's: what BAND is each frame)
         ; what stands on the road above the player's car: player 0's bytes
         ; and colours, player 1's (pointers into the cartridge's planes, by
         ; Y: twice the row; no page's end may be crossed)
@@ -46,9 +48,6 @@ CBEND   EQU     KEND            ; (car.inc's, in the overscan)
         VAR     C0P,2
         VAR     P1P,2
         VAR     C1P,2
-        VAR     GTMP1,1         ; (the kernel's: player 1's byte,
-        VAR     CTMP0,1         ;   the two colours to come)
-        VAR     CTMP1,1
         VAR     OX0,1           ; where the two are, clocks
         VAR     OX1,1
         VAR     PTR,2
@@ -63,15 +62,25 @@ CBEND   EQU     KEND            ; (car.inc's, in the overscan)
         VAR     OFRAC,1         ;   256ths of it,
         VAR     OLAT,1          ;   across,
         VAR     OSEAT,1         ;   which of the seven other colours
-        VAR     TI,1            ; the thing beside the road that is shown: its place in THINGS, over 4
         VAR     OROW0,1          ; the rows the two stand on (0: not to be seen)
         VAR     OROW1,1
         VAR     PR0,1           ; ...still to be come to by the sums
-        VAR     PR1,1
         VAR     MID0,2          ; the road's middle on them
-        VAR     MID1,2
         VAR     KLIM,1
-        VAR     TKIND,1         ; the thing shown: its picture (and 16 times its colour),
+GTMP1   EQU     KLIM            ; (the kernel's: player 1's byte, the two colours to come:
+CTMP0   EQU     MID0            ;   once what stands on the road is placed)
+CTMP1   EQU     MID0+1
+        ; the circuit's window (win.inc)
+        VAR     EPOS,1          ; the eye's slice's place in it, 0 to 31
+        VAR     WAHEAD,1        ; how many slices it has from there
+        VAR     RIDX,1          ; the next run of bends to be fetched,
+        VAR     RLEFT,1         ;   slices left of the one in hand,
+        VAR     RBEND,1         ;   its bend
+        VAR     FSL,1           ; the next slice's number, its low byte
+        VAR     WFLG,1          ; things to be fetched (0-4); WF_*
+        VAR     HR,1            ; the ring's place of the thing the car comes to next
+        VAR     TOFF,1          ; the thing shown: so many after that
+        VAR     TNEXT,1         ; the next thing to be fetched
         ; the player's car (car.inc)
         VAR     CSLICE,2
         VAR     CFRAC,2
@@ -84,8 +93,6 @@ CBEND   EQU     KEND            ; (car.inc's, in the overscan)
         VAR     INSTR,1         ; where the wheel is wanted
         VAR     INFLG,1         ; IN_*
         VAR     INHELD,1        ; the stick's up and down, as last seen
-        VAR     HI,1            ; the thing the car comes to next
-        VAR     TLAT,1          ;   how far across it stands
         ; the words
         VAR     CLKF,1          ; the clock: sixtieths to the next tenth; (the high half: the speed's hundreds)
         VAR     CLKS,1          ;   seconds, two digits
@@ -97,3 +104,13 @@ GNDB    EQU     GNDA+2
 TAR     EQU     $06             ; the road's grey
 SKY     EQU     $9A
 
+
+; page 1's end: 88 bytes no pointer of the kernel reads
+WIN     EQU     $19A8           ; the next slices, twice 32: a bend and 7, the ground in bit 7
+THWIN   EQU     WIN+64          ; the next four things: slice (two bytes), picture and colour, across
+RUNW    EQU     THWIN+16        ; a run as it was fetched: slices, bend and 7
+PSLEN   EQU     RUNW+4          ; the lap's slices (two bytes),
+PNTH    EQU     PSLEN+2         ;   its things,
+PNRUN   EQU     PSLEN+3         ;   its runs
+WF_HALF EQU     $80             ; the slice in hand is written once of twice
+WF_RUN  EQU     $40             ; RUNW has the next run

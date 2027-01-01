@@ -1,7 +1,7 @@
 ; car.inc -- the car: server/internal/car's model, step for step
 ; (src/atari/car.s, in this assembler). A step is a sixtieth of a second.
 ; The bank that has it gives CARBEND (a macro: A = the bend where the car
-; is, 0 to 14) and CARLAP (the lap's slices). XL, XH, KLIM, DL and DH are
+; is, 0 to 14) and CARLAPC (to C_X if CSLICE is not the lap's length). XL, XH, KLIM, DL and DH are
 ; its scratch.
 IN_GAS  EQU     1
 IN_BRAKE EQU    2
@@ -267,12 +267,8 @@ C_LAT:   sta     CLAT+1
         inc     CSLICE
         bne     C_S
         inc     CSLICE+1
-C_S:     lda     CSLICE
-        cmp     #CARLAP&255
-        bne     C_X
-        lda     CSLICE+1
-        cmp     #CARLAP>>8
-        bne     C_X
+C_S:
+        CARLAPC
         lda     #0
         sta     CSLICE
         sta     CSLICE+1

@@ -191,7 +191,10 @@ LT2:    lda     MFRAME
         and     #7
         bne     LT3
         jsr     KMH             ; (all three of its digits from one speed)
-LT3:    lda     WCELL,x
+LT3:    lda     MENT            ; (the window had the frame's blit)
+        cmp     #ENBUSY
+        beq     LT9
+        lda     WCELL,x
         sta     FNRSEL+FH_BDL
         lda     #1
         sta     FNRSEL+FH_BDH
@@ -217,7 +220,7 @@ LT7:    clc
         sta     FNRSEL+FH_BSH
         lda     #FB_TCELL
         sta     FNRSEL+FH_BGO
-        lda     #ENFRAME
+LT9:    lda     #ENFRAME
         sta     MENT
         lda     #BKBOOT
         jmp     MGOTO

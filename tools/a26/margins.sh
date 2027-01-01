@@ -9,6 +9,6 @@ for s in 1 2 3 4; do
 import random
 r=random.Random($s)
 print(' '.join('h%s q45 u%s'%((c:=r.choice('LLRRF')),c) for _ in range(40)))")
-    timeout 100 tools/a26sim/vprobe build/a26-spike/out build/a26-spike/spike.bin -- f60 w00EF=03 w00EB=20 "${A[@]}" $t 2>/dev/null | grep MARGIN | tail -3 &
+    timeout 100 tools/a26sim/vprobe build/a26-spike/out build/a26-spike/spike.bin -- f60 "${A[@]}" $t 2>/dev/null | grep MARGIN | tail -3 &
 done | sed 's/FujiNet:.*//' | grep MARGIN | sort
 wait

@@ -64,6 +64,9 @@ var (
 	VcsThingColour = [3]uint8{VcsKerb, 0x42, 0xC2}
 )
 
+// VcsPage1 is how much of page 1 is the pictures'.
+const VcsPage1 = 168
+
 const (
 	vcsLast    = VcsFree - 1 // the nearest row another thing stands on
 	vcsCarRun  = 7           // bytes of a car's colour, its foot's the last
@@ -311,7 +314,7 @@ func VcsPages(own int) (t VcsTables) {
 		n++
 	}
 	runs = append(runs, vcsRun{nil, 1, none, 0, ys(1, 31, 2), &t.NoLivery})
-	vcsPack(t.Pages[1][:], 0, 256, runs)
+	vcsPack(t.Pages[1][:], 0, VcsPage1, runs) // (the client has the rest: win.inc)
 
 	runs = nil
 	for size := 2; size >= 0; size-- {

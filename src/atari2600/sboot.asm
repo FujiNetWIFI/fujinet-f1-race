@@ -83,11 +83,6 @@ CLR:    sta     0,x
         lda     #$0E            ; the kerbs: white
         sta     COLUP0
         sta     COLUP1
-        lda     #$AA            ; a band a row, until a rig says otherwise
-        sta     BSRC
-        sta     BSRC+1
-        sta     BSRC+2
-
         lda     #1
         sta     VDELP0
         lda     #$18            ; the pages of the four pointers
@@ -101,8 +96,16 @@ CLR:    sta     0,x
         sta     OSLICE
         lda     #20
         sta     OLAT
-        lda     #(SLICES-4)     ; on the grid, a little short of the line
+        lda     #GRID&255       ; on the grid, a little short of the line
         sta     CSLICE
+        sta     ESLICE
+        lda     #GRID>>8
+        sta     CSLICE+1
+        sta     ESLICE+1
+        lda     #$C0
+        sta     CFRAC+1
+        lda     #0              ; (MENT: the init bank's whole)
+        sta     MENT
         lda     #BKINIT
         jmp     MGOTO           ; (it comes back at FRAME)
 WHITE   EQU     $0E
@@ -119,38 +122,17 @@ FRAME:  lda     #2
         sta     TIM64T
         ; The rows: the road's sums, the nearest first, most of them in the
         ; blank and the rest in the sky's lines; then the kerbs, from the
-        ; farthest. (SHAPE's top bit: the rows are a rig's, left alone.)
-        bit     SHAPE
-        bmi     RAW
+        ; farthest.
         jsr     EYE
-        ldx     #0              ; (the row the one of the two whose turn it is stands on)
-        stx     PR1
-        ldy     OROW0
+        ldy     OROW0           ; (the row the one of the two whose turn it is stands on)
         lda     MFRAME
         lsr     a
         bcc     VB3
         ldy     OROW1
-        sty     PR1
-        ldy     #0
 VB3:    sty     PR0
         ldx     #ROWS-1
         lda     #SPLIT
         jsr     SUMTO
-        jmp     VB1
-RAW:    ldx     #2
-BCOPY:  lda     BSRC,x
-        sta     BAND,x
-        dex
-        bpl     BCOPY
-        ldx     #ROWS-1
-RAW2:   clc
-        lda     ROWX,x
-        adc     WTAB,x
-        sec
-        sbc     #RBIAS
-        sta     ROWH,x
-        dex
-        bpl     RAW2
 VB1:    nop                     ; (tools/a26/margins.sh looks at the timer here)
 VB1L:   bit     TIMINT
         bpl     VB1L
@@ -160,13 +142,10 @@ VB1L:   bit     TIMINT
         lda     #SKY
         sta     COLUBK
         lda     #0              ; what the kernel begins with
-        sta     GTMP1
         sta     GRP0
         sta     GRP1
         sta     GRP0
         lda     #WHITE
-        sta     CTMP0
-        sta     CTMP1
         sta     COLUP0
         sta     COLUP1
         lda     #$20
@@ -174,8 +153,6 @@ VB1L:   bit     TIMINT
         sta     NUSIZ1
         lda     #SKYT
         sta     TIM64T
-        bit     SHAPE
-        bmi     KERBS
         ldx     #SPLIT
         lda     #0
         jsr     SUMTO
@@ -206,6 +183,11 @@ KERBS:  jsr     HMS
 SKYW:   nop                     ; (tools/a26/margins.sh looks at the timer here)
 SKYWL:  bit     TIMINT
         bpl     SKYWL
+        lda     #0              ; (cells the sums had till now)
+        sta     GTMP1
+        lda     #WHITE
+        sta     CTMP0
+        sta     CTMP1
         ldy     #2
 SKYL:   sta     WSYNC
         dey
@@ -232,8 +214,16 @@ SKYL:   sta     WSYNC
 OVER:
         lda     SHAPE           ; (the rig's drive)
         cmp     #$C0
-        bne     OV0
+        bne     OVS
         lda     #BKTEST
+        jmp     MGOTO
+OVS:    cmp     #$60            ; (...the eye put somewhere else: the window from there)
+        bne     OV0
+        lda     #$40
+        sta     SHAPE
+        lda     #ENSEEK
+        sta     MENT
+        lda     #BKINIT
         jmp     MGOTO
 OV0:    lda     #BKWORK         ; the overscan's work (swork.asm), which comes back at OV1
         jmp     MGOTO
@@ -308,11 +298,10 @@ KLX:    rts
 ; less 72 256ths for each of ELAT), its lean (3 for each), and where its
 ; slices begin
 EYE:    clc
-        lda     ESLICE
-        adc     #BENDS&255
+        lda     EPOS
+        adc     #WIN&255
         sta     PTR
-        lda     ESLICE+1
-        adc     #BENDS>>8
+        lda     #WIN>>8
         sta     PTR+1
         ldy     #0              ; 3 of it, sixteen bits
         lda     ELAT
@@ -364,10 +353,7 @@ EY1:    sty     XH
 ; two things stand on, as they are come to
 SUMTO:  sta     KLIM
 ST1:    lda     PR0
-        cmp     PR1
-        bcs     ST2
-        lda     PR1
-ST2:    cmp     KLIM
+        cmp     KLIM
         bcs     ST3
         lda     KLIM
 ST3:    sta     KEND
@@ -377,21 +363,13 @@ ST3:    sta     KEND
 ST4:    lda     KEND
         beq     ST7             ; (row 0: nothing stands there)
         cmp     PR0
-        bne     ST5
+        bne     ST6
         ldy     XL
         sty     MID0
         ldy     XH
         sty     MID0+1
         ldy     #0
         sty     PR0
-ST5:    cmp     PR1
-        bne     ST6
-        ldy     XL
-        sty     MID1
-        ldy     XH
-        sty     MID1+1
-        ldy     #0
-        sty     PR1
 ST6:    cmp     KLIM
         bne     ST1
 ST7:    rts

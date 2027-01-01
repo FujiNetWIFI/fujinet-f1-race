@@ -21,6 +21,8 @@ OV6:    jsr     STICK
         jsr     TOUCH
         jsr     HITS
         ; the eye: 160 256ths of a slice behind the car
+        lda     ESLICE
+        sta     KLIM
         sec
         lda     CFRAC+1
         sbc     #160
@@ -32,11 +34,22 @@ OV6:    jsr     STICK
         sbc     #0
         sta     ESLICE+1
         bcs     OV2
-        lda     #(SLICES-1)&255
+        lda     PSLEN           ; (the lap's last)
+        sbc     #0              ; (the carry is clear: less one)
         sta     ESLICE
-        lda     #(SLICES-1)>>8
+        lda     PSLEN+1
+        sbc     #0
         sta     ESLICE+1
-OV2:    lda     CLAT+1
+OV2:    lda     ESLICE          ; a slice on: so is the window
+        cmp     KLIM
+        beq     OV3
+        ldx     EPOS
+        inx
+        txa
+        and     #31
+        sta     EPOS
+        dec     WAHEAD
+OV3:    lda     CLAT+1
         sta     ELAT
         clc                     ; (the other car goes round at 190 km/h)
         lda     OFRAC
@@ -61,31 +74,31 @@ OV7:    lda     MFRAME
         ldx     #0              ; (too near)
 OV9:    stx     OROW0
         jmp     WKDONE
-OV12:   lda     TI              ; the next thing's
+OV12:   clc                     ; the next thing's
+        lda     HR
+        adc     TOFF
+        and     #3
         asl     a
         asl     a
         tax
-        lda     THINGS+2,x      ; its picture and colour, and how far across
-        sta     TKIND
-        lda     THINGS+3,x
-        sta     TLAT
-        lda     THINGS+1,x
+        lda     THWIN+1,x
         sta     XL
-        ldy     THINGS,x
+        ldy     THWIN,x
         ldx     OROW1
         lda     #0
         jsr     FINDR
         cpx     #16
         bcc     OV10
-        inc     TI              ; passed: the one after it, next time
-        ldx     TI
-        cpx     #NTHINGS
-        bcc     OV11
         ldx     #0
-        stx     TI
-OV11:   ldx     #0
+        lda     WFLG            ; passed: the one after it, if that is fetched
+        and     #7
+        eor     #3
+        cmp     TOFF            ; (three less those to come)
+        beq     OV10
+        bcc     OV10
+        inc     TOFF
 OV10:   stx     OROW1
-WKDONE: lda     #BKWORDS        ; then a letter of the words (swords.asm), and the boot bank's frame
+WKDONE: lda     #BKWIN          ; then the window, a letter of the words, and the boot bank's frame
         jmp     MGOTO
 ; STICK -- what the stick and its button say: left and right steer, up is
 ; a gear down and down a gear up, a push each; the button brakes, and the
@@ -179,21 +192,36 @@ OTHERV  EQU     28*256
 
 ; HITS -- the things beside the road on the slice the car has come to: one a
 ; frame (it is four frames on a slice at the least)
-HITS:   lda     HI
+HITS:   lda     TOFF            ; (the one shown is further on)
+        beq     HT8
+        lda     HR
+        and     #3
         asl     a
         asl     a
         tax
-        lda     THINGS,x
-        cmp     CSLICE
-        bne     HT8
-        lda     THINGS+1,x
-        cmp     CSLICE+1
-        bne     HT8
+        sec                     ; how far past it the car is
+        lda     CSLICE
+        sbc     THWIN,x
+        tay
+        lda     CSLICE+1
+        sbc     THWIN+1,x
+        bcs     HT1
+        sta     DL              ; (before it, or over the line from it)
+        tya
+        adc     PSLEN
+        tay
+        lda     DL
+        adc     PSLEN+1
+HT1:    bne     HT8
+        cpy     #64
+        bcs     HT8
+        tya
+        bne     HT5             ; gone by
         lda     CWRECK
         bne     HT5
         sec                     ; within 12 units of it?
         lda     CLAT+1
-        sbc     THINGS+3,x
+        sbc     THWIN+3,x
         bvs     HT5
         clc
         adc     #12
@@ -209,36 +237,37 @@ HITS:   lda     HI
 HT3:    lda     #0
         sta     CSPEED
         sta     CSPEED+1
-HT5:    inc     HI
-        lda     HI
-        cmp     #NTHINGS
-        bcc     HT8
-        lda     #0
-        sta     HI
+HT5:    inc     HR              ; the next; and one more to be fetched
+        dec     TOFF
+        inc     WFLG
 HT8:    rts
 
-CARBEND MACRO
-        clc
-        lda     CSLICE
-        adc     #WBENDS&255
-        sta     PTR
-        lda     CSLICE+1
-        adc     #WBENDS>>8
-        sta     PTR+1
-        ldy     #0
-        lda     (PTR),y
+CARBEND MACRO                   ; the eye's slice's, or the next one's
+        ldx     EPOS
+        lda     CFRAC+1
+        cmp     #160
+        bcs     CBA
+        inx
+CBA:    lda     WIN,x
         and     #$0F
         ENDM
-CARLAP  EQU     SLICES
+CARLAPC MACRO                   ; is CSLICE the lap's end?
+        lda     CSLICE
+        cmp     PSLEN
+        bne     C_X
+        lda     CSLICE+1
+        cmp     PSLEN+1
+        bne     C_X
+        ENDM
         INCLUDE "car.inc"
 ; ONSL -- the slice at X on by one, round the lap
 ONSL:   inc     0,x
         bne     ONS1
         inc     1,x
 ONS1:   lda     0,x
-        cmp     #SLICES&255
+        cmp     PSLEN
         lda     1,x
-        sbc     #SLICES>>8
+        sbc     PSLEN+1
         bcc     ONS2
         lda     #0
         sta     0,x
@@ -256,12 +285,20 @@ FINDR:  sec
         lda     XL
         sbc     ESLICE+1
         bcs     FR1
-        tay                     ; (behind the eye: a lap on)
+        cmp     #$FF            ; (just behind the eye: gone by,
+        bne     FR0
+        ldy     DH
+        cpy     #$FE
+        bcc     FR0
+        ldx     #16
+        rts
+FR0:    clc
+        tay                     ;   else a lap on)
         lda     DH
-        adc     #SLICES&255
+        adc     PSLEN
         sta     DH
         tya
-        adc     #SLICES>>8
+        adc     PSLEN+1
 FR1:    bne     FR8
         lda     ZLO,x           ; as far as this row, or not?
         cmp     DL
@@ -290,6 +327,4 @@ FR3:    cpx     #0              ; no: the one further, if there is one
 FR8:    ldx     #0
 FR9:    rts
         INCLUDE "zrows.inc"
-        INCLUDE "things.inc"
-        INCLUDE "wbends.inc"
         END

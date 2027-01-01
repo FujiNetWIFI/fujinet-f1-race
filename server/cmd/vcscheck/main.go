@@ -14,6 +14,8 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"fujif1/internal/look"
@@ -22,16 +24,25 @@ import (
 	"fujif1/tracks"
 )
 
-// where the spike's cells are (src/atari2600/sdefs.inc)
-const (
-	cellShape = 0x83
-	cellRowX  = 0x84
-	cellBand  = 0xBC
-	cellP0P   = 0xBF // four pointers: player 0's bytes, its colours, player 1's, its colours
-	cellCar   = 0xD6 // another car: slice (two bytes), 256ths, across, which colour; then the next thing's number
-	cellEye   = 0xCE // the eye: 256ths, slice (two bytes), across
-	bias      = 20
-)
+// cells are the client's zero page cells, by the assembler's listing.
+var cells = map[string]int{}
+
+func cell(name string) int {
+	at, ok := cells[name]
+	if !ok {
+		check(fmt.Errorf("no cell %s in the listing", name))
+	}
+	return at
+}
+
+func listing(path string) {
+	raw, err := os.ReadFile(path)
+	check(err)
+	for _, hit := range regexp.MustCompile(`\b([A-Z][A-Z0-9]*) : +([0-9A-F]{1,2}) -`).FindAllStringSubmatch(string(raw), -1) {
+		v, _ := strconv.ParseInt(hit[2], 16, 32)
+		cells[hit[1]] = int(v)
+	}
+}
 
 type scene struct {
 	Left, Right [look.VcsRows]int
@@ -39,8 +50,7 @@ type scene struct {
 	// another car, which of the seven (the thing beside the road is the lap's own)
 	Car  look.VcsObj
 	Seat int
-	// the eye, if the rows are the client's own sums (OnLap)
-	OnLap            bool
+	// the eye
 	Slice, Frac, Lat int
 }
 
@@ -50,9 +60,6 @@ func (s *scene) eye() road.Eye {
 
 // players are what stands on the road.
 func (s *scene) players(lap *track.Track) look.VcsPlayers {
-	if !s.OnLap {
-		return look.VcsOwnCar()
-	}
 	return look.VcsStand(lap, s.eye(), &s.Car, look.VcsLiveries[s.Seat+1]) // (the player has seat 0)
 }
 
@@ -63,61 +70,21 @@ func check(err error) {
 	}
 }
 
-// scenes are roads whose middles wander: the first straight, then leans
-// and bends of every size: a road may be all in one half of the screen or
-// off one side of it, and may step further than a kerb can follow in a
-// row. (Tried a bounded number of times: a rule no road can
-// meet must not hang the tool.)
-func scenes(n int) []scene {
-	all, err := tracks.All()
-	check(err)
-	lap := all[0]
-	rnd := rand.New(rand.NewSource(1))
-	w := look.VcsWidths()
-	var out []scene
-	for try := 0; len(out) < n && try < 200000; try++ {
-		var s scene
-		// the nearest row's middle, its lean and its bend, in half steps
-		mid, lean, bend := 40+rnd.Intn(121)-60, rnd.Intn(9)-4, rnd.Intn(5)-2
-		if len(out) == 0 {
-			mid, lean, bend = 40, 0, 0
+// scenes are places on the lap, one in eight over its end, the car
+// anywhere across; and another car somewhere before it.
+func scenes(lap *track.Track, n int, seed int64) (out []scene) {
+	rnd := rand.New(rand.NewSource(seed))
+	for i := range n {
+		s := scene{Slice: rnd.Intn(lap.Slices), Frac: rnd.Intn(256), Lat: rnd.Intn(256) - 128}
+		if i%8 == 1 {
+			s.Slice = lap.Slices - 1 - rnd.Intn(28)
 		}
-		ok := true
-		for k := look.VcsRows - 1; k >= 0; k-- {
-			s.Left[k] = (mid - w[k]) >> 1
-			if s.Left[k] < -20 || s.Left[k] > 40 {
-				ok = false
-			}
-			mid += lean
-			if k%4 == 0 {
-				lean += bend
-			}
-		}
-		for k := range s.Light {
-			s.Light[k] = rnd.Intn(2) == 1
-		}
-		if ok && len(out)%2 == 1 { // every other scene is a place on the lap
-			s.OnLap, s.Slice, s.Frac, s.Lat = true, rnd.Intn(lap.Slices), rnd.Intn(256), rnd.Intn(256)-128
-			if len(out)%16 == 1 { // over the lap's end
-				s.Slice = lap.Slices - 1 - rnd.Intn(28)
-			}
-			s.Left, s.Right, s.Light = look.VcsPlace(lap, s.eye())
-			// another car, anywhere from under the player's to out of sight
-			at := (s.Slice*256 + s.Frac + 100 + rnd.Intn(60)*rnd.Intn(60)) % (lap.Slices * 256)
-			s.Car, s.Seat = look.VcsObj{Slice: at >> 8, Frac: at & 255, Lat: rnd.Intn(150) - 75}, rnd.Intn(7)
-		} else if ok {
-			for k, n := range look.VcsSpan() {
-				s.Right[k] = s.Left[k] + n
-			}
-		}
-		if ok {
-			out = append(out, s)
-		}
+		s.Left, s.Right, s.Light = look.VcsPlace(lap, s.eye())
+		at := (s.Slice*256 + s.Frac + 100 + rnd.Intn(60)*rnd.Intn(60)) % (lap.Slices * 256)
+		s.Car, s.Seat = look.VcsObj{Slice: at >> 8, Frac: at & 255, Lat: rnd.Intn(150) - 75}, rnd.Intn(7)
+		out = append(out, s)
 	}
-	if len(out) < n {
-		check(fmt.Errorf("only %d roads of %d fit the rules", len(out), n))
-	}
-	return out
+	return
 }
 
 func main() {
@@ -125,55 +92,34 @@ func main() {
 	shots := flag.String("shots", "", "the folder of the probe's frames to check")
 	n := flag.Int("n", 40, "with -script: how many roads")
 	dump := flag.Int("dump", -1, "with -shots: print this road's lines that differ (. ground, # tar, K a kerb)")
+	lst := flag.String("lst", "build/a26-spike/sboot.lst", "with -script: the listing that says where the cells are")
+	which := flag.Int("track", 0, "the circuit (the image's: CIRCUIT=n when it was built)")
+	seed := flag.Int64("seed", 1, "with -script: other places")
 	flag.Parse()
 	all, err := tracks.All()
 	check(err)
-	lap := all[0]
+	lap := all[*which]
 	switch {
 	case *script != "":
-		list := scenes(*n)
+		listing(*lst)
+		list := scenes(lap, *n, *seed)
 		var b strings.Builder
 		b.WriteString("f10 ctv ")
 		for i, s := range list {
-			if s.OnLap {
-				fmt.Fprintf(&b, "w%04X=40 w%04X=%02X w%04X=%02X w%04X=%02X w%04X=%02X ", cellShape, cellEye, s.Frac,
-					cellEye+1, s.Slice&255, cellEye+2, s.Slice>>8, cellEye+3, s.Lat&255)
-			} else {
-				fmt.Fprintf(&b, "w%04X=80 ", cellShape)
-			}
-			for k, l := range s.Left {
-				if s.OnLap {
-					break
-				}
-				fmt.Fprintf(&b, "w%04X=%02X ", cellRowX+k, l+bias)
-			}
-			var band [3]int
-			for k, l := range s.Light {
-				if l {
-					band[k/8] |= 0x80 >> (k % 8)
+			put := func(name string, vals ...int) {
+				for j, v := range vals {
+					fmt.Fprintf(&b, "w%04X=%02X ", cell(name)+j, v&255)
 				}
 			}
-			for n, v := range band {
-				fmt.Fprintf(&b, "w%04X=%02X ", cellBand+n, v)
-			}
-			if s.OnLap {
-				// the thing's number among those that are drawn
-				n, next := 0, look.VcsNext(lap, s.eye())
-				for j := range next {
-					if _, _, ok := look.VcsThing(lap.Things[j].Kind); ok {
-						n++
-					}
-				}
-				for j, v := range []int{s.Car.Slice, s.Car.Slice >> 8, s.Car.Frac, s.Car.Lat, s.Seat, n} {
-					fmt.Fprintf(&b, "w%04X=%02X ", cellCar+j, v&255)
-				}
-			} else {
-				art := look.VcsPages(0)
-				for j, v := range []int{art.NoCar, art.NoLivery, art.NoThing, art.Colour[0] - 30} {
-					fmt.Fprintf(&b, "w%04X=%02X ", cellP0P+2*j, v)
-				}
-			}
-			fmt.Fprintf(&b, "f4 sp%03d ", i)
+			put("SHAPE", 0x60) // (the eye is held, and the window filled from it)
+			put("EFRAC", s.Frac)
+			put("ESLICE", s.Slice, s.Slice>>8)
+			put("ELAT", s.Lat)
+			put("OSLICE", s.Car.Slice, s.Car.Slice>>8)
+			put("OFRAC", s.Car.Frac)
+			put("OLAT", s.Car.Lat)
+			put("OSEAT", s.Seat)
+			fmt.Fprintf(&b, "f40 sp%03d ", i)
 		}
 		check(os.WriteFile(filepath.Join(*script, "scenes.txt"), []byte(b.String()+"\n"), 0o644))
 		js, _ := json.Marshal(list)

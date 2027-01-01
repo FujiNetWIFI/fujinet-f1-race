@@ -8,7 +8,14 @@
         INCLUDE "sdefs.inc"
         INCLUDE "tail.inc"
         ORG     $1000
-        jmp     IN0
+        lda     MENT
+        cmp     #ENSEEK
+        bne     IN0
+        jsr     SEEK
+        lda     #ENFRAME
+        sta     MENT
+        lda     #BKBOOT
+        jmp     MGOTO
 DSTART:
 IN0:    lda     #PAGES&255
         sta     PTR
@@ -91,10 +98,158 @@ IN13:   lda     FNBTXG
         lda     #13
         cpx     #72
         bne     IN11
+        jsr     LOAD
+        jsr     SEEK
         lda     #ENFRAME
         sta     MENT
         lda     #BKBOOT
         jmp     MGOTO
+; LOAD -- the circuit (the spike's: from here) into the path buffers, and
+; its sizes into page 1
+LOAD:   lda     #CRUNS&255
+        sta     PTR
+        lda     #CRUNS>>8
+        sta     PTR+1
+        lda     #FP_SEL0
+        ldx     #NRUNS*2&255
+        jsr     LD1
+        lda     #CTHINGS&255
+        sta     PTR
+        lda     #CTHINGS>>8
+        sta     PTR+1
+        lda     #FP_SEL1
+        ldx     #NTHNGS1
+        jsr     LD1
+        inc     PTR+1
+        lda     #FP_SEL2
+        ldx     #NTHNGS2        ; (none: a circuit of 64 things and fewer)
+        beq     LD0
+        jsr     LD1
+LD0:
+        ldx     #3
+LD3:    lda     SIZES,x
+        sta     FNRSEL+FH_BSL
+        txa
+        clc
+        adc     #PSLEN&255
+        sta     FNRSEL+FH_BDL
+        lda     #1
+        sta     FNRSEL+FH_BDH
+        ldy     FNBGEN
+        lda     #FB_POKE
+        sta     FNRSEL+FH_BGO
+        jsr     LANDED
+        dex
+        bpl     LD3
+        rts
+SIZES:  DW      SLICES
+        DB      NTHINGS,NRUNS
+LD1:    sta     FNRSEL+FH_PATHO
+        lda     #FP_RST
+        sta     FNRSEL+FH_PATHO
+        ldy     #0
+LD2:    lda     (PTR),y
+        sta     FNRSEL+FH_PATHC
+        iny
+        dex
+        bne     LD2
+        rts
+; LANDED -- the blit is done: FNBGEN is not Y
+LANDED: cpy     FNBGEN
+        beq     LANDED
+        rts
+
+; SEEK -- the window from the eye's slice on: the run that slice is in, the
+; first thing at it or past it
+SEEK:   lda     #0
+        sta     RIDX
+        sta     WFLG
+        sta     EPOS
+        sta     WAHEAD
+        sta     HR
+        sta     TOFF
+        sta     TNEXT
+        lda     ESLICE
+        sta     FSL
+        sta     XL
+        lda     ESLICE+1
+        sta     XH
+SE1:    lda     RIDX            ; run by run
+        asl     a
+        tax
+        ldy     FNBGEN
+        sty     K0
+        lda     #FP_SEL0
+        sta     FNRSEL+FH_PATHO
+        ldy     #2
+        lda     #RUNW&255
+        jsr     FETCH
+        ldy     K0
+        jsr     LANDED
+        inc     RIDX
+        sec
+        lda     XL
+        sbc     RUNW
+        tay
+        lda     XH
+        sbc     #0
+        bcc     SE2
+        sta     XH
+        sty     XL
+        bcs     SE1
+SE2:    sec
+        lda     RUNW
+        sbc     XL
+        sta     RLEFT
+        lda     RUNW+1
+        sta     RBEND
+        lda     RIDX
+        cmp     PNRUN
+        bcc     SE3
+        lda     #0
+        sta     RIDX
+SE3:    ldy     FNBGEN
+        sty     K0
+        jsr     WINSTEP
+        ldy     K0
+        jsr     LANDED
+        lda     WAHEAD
+        cmp     #32
+        bcc     SE3
+SE4:    lda     #1              ; the things, one by one into the ring's first place
+        sta     WFLG
+        sta     HR
+        lda     TNEXT
+        sta     K1
+        ldy     FNBGEN
+        sty     K0
+        jsr     WINSTEP
+        ldy     K0
+        jsr     LANDED
+        lda     THWIN
+        cmp     ESLICE
+        lda     THWIN+1
+        sbc     ESLICE+1
+        bcs     SE5
+        lda     TNEXT           ; (none before the line: the lap's first)
+        bne     SE4
+        beq     SE4A
+SE5:    lda     K1
+        sta     TNEXT
+SE4A:   lda     #4
+        sta     WFLG
+        lda     #0
+        sta     HR
+SE6:    ldy     FNBGEN
+        sty     K0
+        jsr     WINSTEP
+        bcc     SE7
+        ldy     K0
+        jsr     LANDED
+        jmp     SE6
+SE7:    rts
+        INCLUDE "win.inc"
+        INCLUDE "circuit.inc"
 WORDS:  DB      "   LAP 0            TIME 0'00\"0     "
         DB      "   000 KM/H         GEAR 1          "
 PAGES:
