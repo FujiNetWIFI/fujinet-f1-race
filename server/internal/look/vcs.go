@@ -1,5 +1,10 @@
 package look
 
+import (
+	"fujif1/internal/road"
+	"fujif1/internal/track"
+)
+
 // The Atari 2600's road as its kernel draws it (src/atari2600,
 // tools/a26/mkroad.py): what a frame of it must be, colour clock by colour
 // clock. This is the kernel's own arithmetic, from a row's bytes; where the
@@ -17,17 +22,57 @@ const (
 	VcsBar                 = 0x00 // HMOVE on every line: the left eight clocks are black
 )
 
-// VcsWidths is each row's width in the playfield's steps of four clocks:
-// two or three rows have one width (a width is a page of the kernel's
-// tables). The spike's: from 2 to 38; tools/a26/mkroad.py has the same.
+// VcsView is the road's sums for the 2600: its pixel is the playfield's
+// step of four clocks, so the top byte of a row's place is a step. A step
+// across moves the near road 72 256ths and each row up 3 less, for the
+// 6507's multiplying.
+var VcsView = func() *road.View {
+	v := road.NewView(40, VcsRows, 20, 1.15, false).Coarse()
+	v.LatX, v.LatD = 72, 3<<8
+	return v
+}()
+
+// VcsWidths is each row's width in steps, the farthest row first: two or
+// three rows have one width (a width is a page of the kernel's tables;
+// tools/a26/mkroad.py has the same groups).
 func VcsWidths() (w [VcsRows]int) {
 	k := 0
 	for _, n := range []int{2, 2, 2, 2, 2, 2, 3, 3, 2, 2, 2} {
-		mid2 := 2*k + n - 1
+		sum := 0
+		for j := range n {
+			sum += 2 * int(VcsView.HW[VcsRows-1-k-j])
+		}
 		for range n {
-			w[k] = 2 + (36*mid2+VcsRows-1)/(2*(VcsRows-1))
+			w[k] = max(2, (sum/n+128)>>8)
 			k++
 		}
+	}
+	return
+}
+
+// VcsSpan is how far right of a row's left edge its right kerb is: the
+// row's own width, where the tar's is its group's.
+func VcsSpan() (w [VcsRows]int) {
+	for k := range w {
+		w[k] = int(2*VcsView.HW[VcsRows-1-k]+128) >> 8
+	}
+	return
+}
+
+// VcsPlain is how many of the farthest rows have no bands: a row there is
+// more than a slice from the next.
+const VcsPlain = 3
+
+// VcsLight says whether a slice's ground is the lighter green.
+func VcsLight(slice int) bool { return slice&2 == 0 }
+
+// VcsPlace is the rows' left edges and grounds from an eye.
+func VcsPlace(t *track.Track, e road.Eye) (left [VcsRows]int, light [VcsRows]bool) {
+	rows, _ := VcsView.Rows(t, e)
+	for i := range rows {
+		k := VcsRows - 1 - i
+		left[k] = min(40, max(-20, int(rows[i].X-int32(VcsView.HW[i])+128)>>8))
+		light[k] = k < VcsPlain || VcsLight(rows[i].Slice)
 	}
 	return
 }
@@ -77,11 +122,11 @@ func VcsOwnCar() (p VcsPlayers) {
 func VcsRoad(left [VcsRows]int, light [VcsRows]bool, pl VcsPlayers) [][]uint8 {
 	w := VcsWidths()
 	var out [][]uint8
-	ground := uint8(VcsGroundB)
+	ground, span := uint8(VcsGroundB), VcsSpan()
 	var kerb0, kerb1 int
 	col0, col1 := uint8(VcsKerb), uint8(VcsKerb)
 	for k := 0; k < VcsRows; k++ {
-		want0, want1 := vcsKerb(left[k]-1), vcsKerb(left[k]+w[k])
+		want0, want1 := vcsKerb(left[k]-1), vcsKerb(left[k]+span[k])
 		step0, step1 := 0, 0
 		if k == 0 {
 			kerb0, kerb1 = want0, want1

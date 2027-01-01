@@ -17,6 +17,8 @@ import (
 	"strings"
 
 	"fujif1/internal/look"
+	"fujif1/internal/road"
+	"fujif1/tracks"
 )
 
 // where the spike's cells are (src/atari2600/sdefs.inc)
@@ -26,6 +28,7 @@ const (
 	cellBand  = 0xBC
 	cellP0P   = 0xBF // four pointers: player 0's bytes, its colours, player 1's, its colours
 	cellOX0   = 0xCA // and where they are
+	cellEye   = 0xCE // the eye: 256ths, slice (two bytes), across
 	bias      = 20
 )
 
@@ -35,6 +38,9 @@ type scene struct {
 	// another car and a sign: where each is, and its first byte's two lines
 	// (the sign's a whole row's: even)
 	CarX, CarAt, SignX, SignAt int
+	// the eye, if the rows are the client's own sums (OnLap)
+	OnLap            bool
+	Slice, Frac, Lat int
 }
 
 // players are the spike's car and sign (src/atari2600/sboot.asm's tables)
@@ -68,6 +74,9 @@ func check(err error) {
 // row. (Tried a bounded number of times: a rule no road can
 // meet must not hang the tool.)
 func scenes(n int) []scene {
+	all, err := tracks.All()
+	check(err)
+	lap := all[0]
 	rnd := rand.New(rand.NewSource(1))
 	w := look.VcsWidths()
 	var out []scene
@@ -94,6 +103,13 @@ func scenes(n int) []scene {
 		}
 		s.CarX, s.CarAt = rnd.Intn(150)+4, rnd.Intn(23)+2
 		s.SignX, s.SignAt = rnd.Intn(150)+4, 2*(rnd.Intn(12)+1)
+		if ok && len(out)%2 == 1 { // every other scene is a place on the lap
+			s.OnLap, s.Slice, s.Frac, s.Lat = true, rnd.Intn(lap.Slices), rnd.Intn(256), rnd.Intn(256)-128
+			if len(out)%16 == 1 { // over the lap's end
+				s.Slice = lap.Slices - 1 - rnd.Intn(28)
+			}
+			s.Left, s.Light = look.VcsPlace(lap, road.Eye{Slice: s.Slice, Frac: uint8(s.Frac), Lat: s.Lat})
+		}
 		if ok {
 			out = append(out, s)
 		}
@@ -115,9 +131,17 @@ func main() {
 		list := scenes(*n)
 		var b strings.Builder
 		b.WriteString("f10 ctv ")
-		fmt.Fprintf(&b, "w%04X=80 ", cellShape)
 		for i, s := range list {
+			if s.OnLap {
+				fmt.Fprintf(&b, "w%04X=40 w%04X=%02X w%04X=%02X w%04X=%02X w%04X=%02X ", cellShape, cellEye, s.Frac,
+					cellEye+1, s.Slice&255, cellEye+2, s.Slice>>8, cellEye+3, s.Lat&255)
+			} else {
+				fmt.Fprintf(&b, "w%04X=80 ", cellShape)
+			}
 			for k, l := range s.Left {
+				if s.OnLap {
+					break
+				}
 				fmt.Fprintf(&b, "w%04X=%02X ", cellRowX+k, l+bias)
 			}
 			var band [3]int
@@ -152,7 +176,7 @@ func main() {
 			top := -1
 			for y := 0; y < high && top < 0; y++ {
 				if y > 40 && got[y*wide] == tv[look.VcsBar] && got[y*wide+9] != tv[look.VcsBar] {
-					top = y
+					top = y + 1 // (the line before the road has the bar too)
 				}
 			}
 			if i == *dump && top >= 0 {

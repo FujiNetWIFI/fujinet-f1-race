@@ -44,6 +44,13 @@ ZPC     SET     ZPC+size
         VAR     OX0,1           ; where the two are, clocks
         VAR     OX1,1
         VAR     PTR,2
+        VAR     EFRAC,1         ; the eye: 256ths of its slice,
+        VAR     ESLICE,2        ;   its slice
+        VAR     ELAT,1          ;   across the road
+        VAR     XL,1            ; the sums: a row's middle, 256ths of a step,
+        VAR     XH,1
+        VAR     DL,1            ;   and its lean
+        VAR     DH,1
 
 GNDA    EQU     $C6             ; the ground's two greens,
 GNDB    EQU     GNDA+2

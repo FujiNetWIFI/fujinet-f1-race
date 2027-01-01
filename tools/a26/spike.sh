@@ -9,6 +9,7 @@ AS=$HOME/asl/asl P2BIN=$HOME/asl/p2bin
 OUT=build/a26-spike
 SRC=src/atari2600
 mkdir -p "$OUT"
+( cd server && go run ./cmd/vcsgen "$ROOT/$OUT" )
 python3 tools/a26/mkroad.py "$OUT"
 assemble() {   # NAME
     ( cd "$SRC" && "$AS" -q -L -i . -i "$ROOT/$OUT" "$1.asm" )

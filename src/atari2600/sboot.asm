@@ -14,7 +14,6 @@ SHP     EQU     MTMP+0          ; (a pointer: MTMP and MENT, in the blank only)
         jmp     START
         jmp     BACK            ; $1003: the road is drawn
 DSTART:
-        INCLUDE "shapes.inc"
 
 ; POS -- object X (2 missile 0, 3 missile 1) to clock A: a line.
 POS:    sec
@@ -61,7 +60,6 @@ KK1:    asl     a
         asl     a
         ora     #1
         rts
-WTAB:   RWIDE
 ; the same two, in line (a row's four are 48 cycles of calls otherwise)
 KCL     MACRO
         bmi     KCA
@@ -184,34 +182,22 @@ FRAME:  lda     #2
         sta     VSYNC
         lda     #43             ; the blank: 37 lines
         sta     TIM64T
-        ldx     #2
+        ; The rows: the road's sums, the nearest first, most of them in the
+        ; blank and the rest in the sky's lines; then the kerbs, from the
+        ; farthest. (SHAPE's top bit: the rows are a rig's, left alone.)
+        bit     SHAPE
+        bmi     RAW
+        jsr     EYE
+        lda     #SPLIT
+        sta     KEND
+        ldx     #ROWS-1
+        jsr     SUMS
+        jmp     VB1
+RAW:    ldx     #2
 BCOPY:  lda     BSRC,x
         sta     BAND,x
         dex
         bpl     BCOPY
-        ldx     #ROWS
-        stx     KEND
-        ldx     #ROWS/2
-        jsr     KL
-        ; the kerbs set down, in the blank (a line each, and one for the
-        ; motion that finishes it; an object near the right edge takes two)
-        lda     OX0
-        ldx     #0
-        jsr     POS
-        lda     OX1
-        ldx     #1
-        jsr     POS
-        lda     M0X
-        ldx     #2
-        jsr     POS
-        lda     M1X
-        ldx     #3
-        jsr     POS
-        sta     WSYNC
-        sta     HMOVE           ;  3
-        jsr     WAIT12          ; 15
-        jsr     WAIT12          ; 27 (a motion is not touched while HMOVE's clocks run)
-        sta     HMCLR           ; 30
 VB1:    lda     INTIM
         bne     VB1
         sta     WSYNC
@@ -231,19 +217,54 @@ VB1:    lda     INTIM
         lda     #$20
         sta     NUSIZ0
         sta     NUSIZ1
-        ldy     #80             ; the sky
+        lda     #SKYT
+        sta     TIM64T
+        bit     SHAPE
+        bmi     KERBS
+        lda     #$FF
+        sta     KEND
+        ldx     #SPLIT
+        jsr     SUMS
+        lda     BAND            ; (the farthest rows have no bands)
+        ora     #$E0
+        sta     BAND
+KERBS:  jsr     HMS
+        ; the kerbs set down, in the blank (a line each, and one for the
+        ; motion that finishes it; an object near the right edge takes two)
+        lda     OX0
+        ldx     #0
+        jsr     POS
+        lda     OX1
+        ldx     #1
+        jsr     POS
+        lda     M0X
+        ldx     #2
+        jsr     POS
+        lda     M1X
+        ldx     #3
+        jsr     POS
+SKYW:   lda     INTIM
+        bne     SKYW
+        ldy     #4
 SKYL:   sta     WSYNC
         dey
         bne     SKYL
-        lda     #2              ;  6 (of the line before the road: the loop's end was four)
-        sta     ENAM0           ;  9
-        sta     ENAM1           ; 12
-        DB      $AE,ROWX,$00    ; 16: ldx ROWX, a cycle more
-        ldy     #0              ; 18
-        jsr     WAIT12          ; 30
-        jsr     WAIT12          ; 42
-        jsr     WAIT12          ; 54
-        jsr     WAIT12          ; 66
+        sta     WSYNC           ; the line before the road
+        sta     HMOVE           ;  3 (what was set down, finished: its black edge joins the road's)
+        lda     #2              ;  5
+        sta     ENAM0           ;  8
+        sta     ENAM1           ; 11
+        ldx     ROWX            ; 14
+        ldy     #0              ; 16
+        jsr     WAIT12          ; 28
+        sta     HMCLR           ; 31 (a motion is not touched while HMOVE's clocks run)
+        jsr     WAIT12          ; 43
+        jsr     WAIT12          ; 55
+        bit     MTMP            ; 58
+        nop                     ; 60
+        nop                     ; 62
+        nop                     ; 64
+        nop                     ; 66
         jmp     KFIRST          ; 76: the road's first row, on its cycle 0
 
 ; the road is drawn (thirteen cycles into the line after it)
@@ -268,26 +289,34 @@ BOTL:   sta     WSYNC
         lda     #35             ; the overscan: 30 lines
         sta     TIM64T
         inc     MFRAME
-        ; The rows' bytes for the next frame, in the overscan: the shape
-        ; changes every 64 frames (SHAPE's top
-        ; bit: they are a rig's, left as they are)
-        bit     SHAPE
-        bmi     HMS
-        lda     MFRAME
-        asl     a
-        rol     a
-        rol     a
-        and     #3
-        tax
-        lda     SHPLO,x
-        sta     SHP
-        lda     SHPHI,x
-        sta     SHP+1
-        ldy     #ROWS-1
-ROWL:   lda     (SHP),y
-        sta     ROWX,y
-        dey
-        bpl     ROWL
+        bit     SHAPE           ; (a rig's: it stays where it is put)
+        bmi     OV1
+        bvs     OV1
+        clc                     ; the spike drives itself: 60 m/s, wandering
+        lda     EFRAC
+        adc     #32
+        sta     EFRAC
+        bcc     OV2
+        inc     ESLICE
+        bne     OV3
+        inc     ESLICE+1
+OV3:    lda     ESLICE
+        cmp     #SLICES&255
+        lda     ESLICE+1
+        sbc     #SLICES>>8
+        bcc     OV2
+        lda     #0
+        sta     ESLICE
+        sta     ESLICE+1
+OV2:    lda     MFRAME
+        bpl     OV4
+        eor     #$FF
+OV4:    sec
+        sbc     #64
+        sta     ELAT
+OV1:    lda     INTIM
+        bne     OV1
+        jmp     FRAME
         ; The kerbs. A kerb's place is in steps of four clocks: the left
         ; one's is a step left of the road's left edge, the right one's the
         ; road's right edge; under 2 or over 39 it is off the screen and
@@ -316,11 +345,9 @@ HMS:    lda     ROWX
         lda     K1
         jsr     KCLOCK
         sta     M1X
-        ldx     #ROWS/2         ; (the first half of the rows here, the rest in the blank:
-        stx     KEND            ;   all of them are more than either has)
+        ldx     #ROWS
+        stx     KEND
         ldx     #1
-        jsr     KL
-        jmp     OV1
 KL:     lda     ROWX,x
         sec
         sbc     #RBIAS+1
@@ -366,7 +393,107 @@ KL:     lda     ROWX,x
         beq     KLX
         jmp     KL
 KLX:    rts
-OV1:    lda     INTIM
-        bne     OV1
-        jmp     FRAME
+; EYE -- the sums' start, from the eye: the nearest row's middle (20 steps,
+; less 72 256ths for each of ELAT), its lean (3 for each), and where its
+; slices begin
+EYE:    clc
+        lda     ESLICE
+        adc     #BENDS&255
+        sta     PTR
+        lda     ESLICE+1
+        adc     #BENDS>>8
+        sta     PTR+1
+        ldy     #0              ; 3 of it, sixteen bits
+        lda     ELAT
+        sta     XL
+        bpl     EY1
+        dey
+EY1:    sty     XH
+        asl     a
+        sta     DL
+        tya
+        rol     a
+        sta     DH
+        clc
+        lda     DL
+        adc     XL
+        sta     DL
+        lda     DH
+        adc     XH
+        sta     DH
+        ; 72 of it: three times that, times 24
+        lda     DL
+        asl     a
+        sta     XL
+        lda     DH
+        rol     a
+        sta     XH
+        clc
+        lda     XL
+        adc     DL
+        sta     XL
+        lda     XH
+        adc     DH
+        asl     XL
+        rol     a
+        asl     XL
+        rol     a
+        asl     XL
+        rol     a
+        sta     XH
+        sec
+        lda     #0
+        sbc     XL
+        sta     XL
+        lda     #20
+        sbc     XH
+        sta     XH
+        rts
+; SUMS -- rows X down to KEND + 1: where each is, its band; then on by the
+; lean, and the lean on by the bend of the slice it shows
+SUMS:   clc
+        lda     EFRAC
+        adc     ZLO,x
+        lda     ZHI,x
+        adc     #0
+        tay
+        lda     (PTR),y
+        asl     a               ; its band to the carry,
+        tay                     ; its bend's place in DDX
+        ror     BAND
+        ror     BAND+1
+        ror     BAND+2
+        clc
+        lda     XL
+        adc     CLO,x
+        lda     XH
+        adc     CHI,x
+        bmi     SU1
+        cmp     #61
+        bcc     SU2
+        lda     #60
+        bne     SU2
+SU1:    lda     #0
+SU2:    sta     ROWX,x
+        clc
+        lda     XL
+        adc     DL
+        sta     XL
+        lda     XH
+        adc     DH
+        sta     XH
+        clc
+        lda     DL
+        adc     DDX,y
+        sta     DL
+        lda     DH
+        adc     DDX+1,y
+        sta     DH
+        dex
+        cpx     KEND
+        bne     SUMS
+        rts
+SPLIT   EQU     6
+SKYT    EQU     90
+        INCLUDE "sums.inc"
         END
