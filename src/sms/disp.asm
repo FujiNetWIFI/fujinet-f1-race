@@ -243,6 +243,7 @@ d_r1:   di
 ; circuit's theme; nothing cut, no sprites. The frame's interrupt does the
 ; race's work from here on.
 _disp_race:
+        push    ix              ; (the compiler's own: its functions' variables are found by it)
         di
         xor     a
         ld      (dm),a
@@ -383,6 +384,7 @@ dr_lv:  add     a,a
         ld      a,1
         ld      (dm),a
         ei
+        pop     ix
         ret
 
 ; BC bytes from HL to the chip
