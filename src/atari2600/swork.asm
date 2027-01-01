@@ -45,7 +45,12 @@ OV2:    lda     CLAT+1
         bcc     OV7
         ldx     #OSLICE
         jsr     ONSL
-OV7:    ldx     OROW0           ; the other car's row
+        ; The other car's row, or the thing's: one a frame, and it is that
+        ; one that is put on the screen again (sproj.asm)
+OV7:    lda     MFRAME
+        lsr     a
+        bcs     OV12
+        ldx     OROW0
         lda     OFRAC
         ldy     OSLICE+1
         sty     XL
@@ -55,7 +60,8 @@ OV7:    ldx     OROW0           ; the other car's row
         bcc     OV9
         ldx     #0              ; (too near)
 OV9:    stx     OROW0
-        lda     TI              ; the next thing's
+        jmp     WKDONE
+OV12:   lda     TI              ; the next thing's
         asl     a
         asl     a
         tax
@@ -79,9 +85,7 @@ OV9:    stx     OROW0
         stx     TI
 OV11:   ldx     #0
 OV10:   stx     OROW1
-WKDONE: lda     #ENFRAME
-        sta     MENT
-        lda     #BKBOOT
+WKDONE: lda     #BKWORDS        ; then a letter of the words (swords.asm), and the boot bank's frame
         jmp     MGOTO
 ; STICK -- what the stick and its button say: left and right steer, up is
 ; a gear down and down a gear up, a push each; the button brakes, and the

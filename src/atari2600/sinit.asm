@@ -56,10 +56,47 @@ IN5:    tya
         bcc     IN1
         inc     PTR+1
         bne     IN1
-IN9:    lda     #ENFRAME
+        ; the 36-column kernel on, and its two rows of words
+IN9:    lda     #1
+        sta     FNRSEL+FH_BSL
+        lda     #$FF
+        sta     FNRSEL+FH_BSH
+        lda     #0
+        sta     FNRSEL+FH_BDL
+        sta     FNRSEL+FH_BDH
+        sta     FNRSEL+FH_BCNT
+        lda     FNBGEN
+        sta     MTMP
+        lda     #FB_K36
+        sta     FNRSEL+FH_BGO
+IN10:   lda     FNBGEN
+        cmp     MTMP
+        beq     IN10
+        ldx     #0
+        lda     #12
+IN11:   sta     FNRSEL+FH_TROW
+        ldy     #36
+IN12:   lda     WORDS,x
+        sta     FNRSEL+FH_TCHR
+        inx
+        dey
+        bne     IN12
+        lda     FNBTXG
+        sta     MTMP
+        lda     #$0E
+        sta     FNRSEL+FH_TEND
+IN13:   lda     FNBTXG
+        eor     MTMP
+        bpl     IN13
+        lda     #13
+        cpx     #72
+        bne     IN11
+        lda     #ENFRAME
         sta     MENT
         lda     #BKBOOT
         jmp     MGOTO
+WORDS:  DB      "   LAP 0            TIME 0'00\"0     "
+        DB      "   000 KM/H         GEAR 1          "
 PAGES:
         INCLUDE "planes.inc"
         END

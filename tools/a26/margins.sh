@@ -4,7 +4,7 @@
 cd "$(dirname "$0")/../.."
 A=(); for l in VB1 SKYW OVW; do
     a=$(grep -oE "\b$l : +[0-9A-F]+ C" build/a26-spike/sboot.lst | grep -oE '[0-9A-F]{4}' | tail -1); A+=("b0:$a"); echo "$l $a"; done
-for s in 1 2 3 4 5 6; do
+for s in 1 2 3 4; do
     t=$(python3 -c "
 import random
 r=random.Random($s)

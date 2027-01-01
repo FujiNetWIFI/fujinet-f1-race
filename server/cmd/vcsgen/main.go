@@ -135,6 +135,19 @@ func main() {
 	fmt.Fprintf(&b, "CAR_BRAKE EQU %d\nCAR_COAST EQU %d\nCAR_OVER EQU %d\nCAR_OFFTOP EQU %d\nCAR_OFFDRAG EQU %d\nCAR_OFFEDGE EQU %d\nCAR_LATMAX EQU %d\n",
 		car.Brake, car.Coast, car.Over, car.OffTop, car.OffDrag, car.OffEdge>>8, car.LatMax>>8)
 	save("cartab.inc")
+	// the speed's kilometres an hour, by its 64ths: two digits; the hundreds
+	var kmh, hund []int
+	for v := range int(car.Top[car.Gears-1])>>6 + 2 {
+		c := car.Car{Speed: uint16(v<<6 + 32)}
+		n := c.KMH()
+		if v == 0 {
+			n = 0
+		}
+		kmh, hund = append(kmh, n/10%10<<4|n%10), append(hund, n/100<<4)
+	}
+	table("KMHT", "DB", kmh)
+	table("KMHH", "DB", hund)
+	save("kmh.inc")
 	table("SCRIPT", "DB", script())
 	save("script.inc")
 	// the pages themselves, as runs for the boot: page, first byte, how many

@@ -9,8 +9,21 @@
         ORG     $1000
         jmp     PJ
 DSTART:
-PJ:     jsr     PROJ0
-        jsr     PROJ1
+PJ:     lda     MFRAME          ; one of the two a frame; the other as it was
+        lsr     a
+        bcs     PJA
+        jsr     PROJ0
+        ldx     OROW1
+        ldy     TSIZE,x
+        lda     TNUS,y
+        sta     NUSIZ1
+        jmp     PJB
+PJA:    jsr     PROJ1
+        ldx     OROW0
+        ldy     CSIZE,x
+        lda     CNUS,y
+        sta     NUSIZ0
+PJB:
         lda     #ENSKY
         sta     MENT
         lda     #BKBOOT

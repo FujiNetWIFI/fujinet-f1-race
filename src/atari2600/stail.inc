@@ -22,9 +22,16 @@ KNEXT3: sta     FNRSEL+FH_BANK+BKROAD3
         jmp     $1003
 KNEXT4: sta     FNRSEL+FH_BANK+BKROAD4
         jmp     $1003
-; KDONE -- the road is drawn: the boot bank's frame carries on.
-KDONE:  sta     FNRSEL+FH_BANK+BKBOOT
+; KDONE -- the road is drawn: the words.
+KDONE:  sta     FNRSEL+FH_BANK+BKWORDS
         jmp     $1003
+; K36LE0, K36LE1 -- the late way into the 36-column kernel: its last bank of
+; a frame parity, which draws its rows 12 and 13. Seven cycles, as its own
+; hand-over from bank to bank.
+K36LE0: sta     FNRSEL+FH_BANK+K36BK0+K36NBK-1
+        jmp     $1000
+K36LE1: sta     FNRSEL+FH_BANK+K36BK0+K36NBK+K36NBK-1
+        jmp     $1000
 MCOLD:  sei
         cld
         ldx     #$FF

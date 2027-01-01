@@ -12,7 +12,6 @@ SHP     EQU     MTMP+0          ; (a pointer: MTMP and MENT, in the blank only)
 
         ORG     $1000
         jmp     START
-        jmp     BACK            ; $1003: the road is drawn
 DSTART:
 
 ; POS -- object X (2 missile 0, 3 missile 1) to clock A: a line.
@@ -67,7 +66,10 @@ START:  lda     MENT
         cmp     #ENSKY
         bne     ST0
         jmp     SKY2
-ST0:    cmp     #ENFRAME
+ST0:    cmp     #ENOVER
+        bne     ST01
+        jmp     OVER
+ST01:   cmp     #ENFRAME
         bne     COLD
         jmp     OV1
 COLD:   ldx     #0
@@ -121,10 +123,16 @@ FRAME:  lda     #2
         bit     SHAPE
         bmi     RAW
         jsr     EYE
-        lda     OROW0
-        sta     PR0
-        lda     OROW1
-        sta     PR1
+        ldx     #0              ; (the row the one of the two whose turn it is stands on)
+        stx     PR1
+        ldy     OROW0
+        lda     MFRAME
+        lsr     a
+        bcc     VB3
+        ldy     OROW1
+        sty     PR1
+        ldy     #0
+VB3:    sty     PR0
         ldx     #ROWS-1
         lda     #SPLIT
         jsr     SUMTO
@@ -198,7 +206,7 @@ KERBS:  jsr     HMS
 SKYW:   nop                     ; (tools/a26/margins.sh looks at the timer here)
 SKYWL:  bit     TIMINT
         bpl     SKYWL
-        ldy     #4
+        ldy     #2
 SKYL:   sta     WSYNC
         dey
         bne     SKYL
@@ -220,27 +228,8 @@ SKYL:   sta     WSYNC
         nop                     ; 66
         jmp     KFIRST          ; 76: the road's first row, on its cycle 0
 
-; the road is drawn (thirteen cycles into the line after it)
-BACK:   lda     #0
-        sta     GRP1
-        sta     GRP0
-        sta     GRP1
-        sta     PF0
-        sta     PF1
-        sta     PF2
-        sta     ENAM0
-        sta     ENAM1
-        lda     #GNDA
-        sta     COLUBK
-        ldy     #16
-BOTL:   sta     WSYNC
-        dey
-        bne     BOTL
-        lda     #2
-        sta     WSYNC
-        sta     VBLANK
-        lda     #34             ; the overscan: 30 lines
-        sta     TIM64T
+; the words are drawn, and the overscan's timer is set (swords.asm)
+OVER:
         lda     SHAPE           ; (the rig's drive)
         cmp     #$C0
         bne     OV0
@@ -456,8 +445,8 @@ SU2:    sta     ROWX,x
         cpx     KEND
         bne     SUMS
         rts
-SPLIT   EQU     12
-SKYT    EQU     89
+SPLIT   EQU     7
+SKYT    EQU     74
         INCLUDE "zrows.inc"
         INCLUDE "sums.inc"
         INCLUDE "kerbs.inc"

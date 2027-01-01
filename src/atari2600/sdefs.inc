@@ -7,6 +7,7 @@ BKROAD2 EQU     3
 BKROAD3 EQU     4
 BKROAD4 EQU     5
 BKWORK  EQU     7               ; the overscan's work
+BKWORDS EQU     10              ; the words under the road
 BKPROJ  EQU     9               ; what stands on the road, onto the screen
 BKTEST  EQU     8               ; (the rig's: the car's scripted drive)
 BKINIT  EQU     6               ; the cartridge's pages filled, once
@@ -15,6 +16,7 @@ NBANKS  EQU     15
 MGOTO   EQU     FNTAIL          ; the trampoline, first thing in the tail
 ENCOLD  EQU     0
 ENFRAME EQU     1               ; the boot bank: the road is drawn, the overscan
+ENOVER  EQU     3               ; the boot bank: the picture is done, the overscan
 ENSKY   EQU     2               ; the boot bank: the sky's lines go on
 
 ZPC     SET     $80
@@ -84,6 +86,11 @@ CBEND   EQU     KEND            ; (car.inc's, in the overscan)
         VAR     INHELD,1        ; the stick's up and down, as last seen
         VAR     HI,1            ; the thing the car comes to next
         VAR     TLAT,1          ;   how far across it stands
+        ; the words
+        VAR     CLKF,1          ; the clock: sixtieths to the next tenth; (the high half: the speed's hundreds)
+        VAR     CLKS,1          ;   seconds, two digits
+        VAR     CLKMT,1         ;   minutes, and tenths
+        VAR     KMHB,1          ; the speed's tens and units
 
 GNDA    EQU     $C6             ; the ground's two greens,
 GNDB    EQU     GNDA+2

@@ -173,7 +173,7 @@ func main() {
 					fmt.Fprintf(&b, "w%04X=%02X ", cellP0P+2*j, v)
 				}
 			}
-			fmt.Fprintf(&b, "f3 sp%03d ", i)
+			fmt.Fprintf(&b, "f4 sp%03d ", i)
 		}
 		check(os.WriteFile(filepath.Join(*script, "scenes.txt"), []byte(b.String()+"\n"), 0o644))
 		js, _ := json.Marshal(list)
