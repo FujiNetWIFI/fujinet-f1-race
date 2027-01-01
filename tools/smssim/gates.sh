@@ -6,7 +6,7 @@
 #
 #   tools/smssim/gates.sh [OUTDIR]
 #
-#   the picture  the car stood at 272 places round the three circuits, with
+#   the picture  the car stood at 290 places round the three circuits, with
 #                other cars about it at some; the lines under the words
 #                must be the model's, pixel for pixel (server/cmd/smscheck);
 #                and no byte to the chip's memory too soon after another

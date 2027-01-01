@@ -26,7 +26,9 @@ Two rows of words on the sky, then the sky to line 127 and the road from
 - **The pictures** are sprites of 8 by 16: the player's car (32 by 21),
   the nearest four other cars (two liveries to a palette), the things
   beside the road. The PPU shows eight on a line and has 64: a picture
-  goes in whole or not at all, by a count of each band of eight lines. The
+  goes in whole or not at all, by a count of each band of eight lines.
+  (Two rows of one picture that share a band are never on one line: the
+  band counts the more of the two.) The
   player's car is the same sprites every frame for a pose, so each pose is
   made once and copied only when it changes.
 - **No hills** (where each row then goes), as the Atari. The ground has no
@@ -121,7 +123,7 @@ is a wheel of letters), SELECT goes back.
 
 ## The gates
 
-    tools/nessim/gates.sh            the picture (272 places, every pixel), the car,
+    tools/nessim/gates.sh            the picture (290 places, every pixel), the car,
                                      the pace (four cars lapped): NTSC, PAL, a Dendy
     tools/nessim/live.sh             a whole evening against a private server
                                      (EXTRA: tools/rigs' proxies, for lag and lost bytes;
@@ -140,7 +142,7 @@ when in the frame a set is given to the loop and handed to the blank
 
 ## What was measured (FujiNet Go NES's core, and MAME's NES; 2027-01-01)
 
-    the picture       272 places, every pixel the model's, on NTSC, PAL and a Dendy;
+    the picture       290 places, every pixel the model's, on NTSC, PAL and a Dendy;
                       no write the PPU could not take; in MAME 68 places each on
                       its NTSC and PAL consoles, every pixel
     the car           the scripted drive's sum is the server's (293d)

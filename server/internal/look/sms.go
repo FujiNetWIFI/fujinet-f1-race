@@ -447,19 +447,23 @@ func SmsSprites(sc *Scene) []SmsCell {
 	var out []SmsCell
 	var count [SmsH/8 + 3]int
 	add := func(rows [][]SmsCell) {
-		n, with := 0, count
+		n := 0
+		var own [len(count)]int // what the picture has in each band: the more of two rows that share it
 		for _, row := range rows {
 			n += len(row)
 			if len(row) == 0 {
 				continue
 			}
 			for _, b := range nesBands(row[0].Y) {
-				if b < 0 || b >= len(with) {
-					continue
+				if b >= 0 && b < len(own) {
+					own[b] = max(own[b], len(row))
 				}
-				if with[b] += len(row); with[b] > SmsOnLine {
-					return
-				}
+			}
+		}
+		with := count
+		for b := range with {
+			if with[b] += own[b]; own[b] > 0 && with[b] > SmsOnLine {
+				return
 			}
 		}
 		if len(out)+n > SmsSAT {

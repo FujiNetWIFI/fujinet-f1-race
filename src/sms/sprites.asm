@@ -69,6 +69,7 @@ ad_y0:      defs 1
 ad_sn:      defs 1
 ad_tot:     defs 1
 ad_un:      defs 1
+ad_pv:      defs 1              ; (a picture partly off the screen: the row before's sprites)
 ad_log:     defs 2 * 9
 left:       defs 1
 tv:         defs 1              ; the first thing at or past the eye's slice,
@@ -926,72 +927,88 @@ ad_rows:
         ld      a,c
         and     7
         jr      z,aa_row
-au_row: ld      a,(de)
-        inc     de
-        or      a
-        jr      z,au_z
-        ld      c,a
+        ; The rows' bands overlap, one between two rows. They are never on
+        ; one line there: the band has the more of the two, not both.
+        ld      a,(de)
+        ld      c,a             ; C = a row's sprites
         add     a,(hl)
         cp      9
-        jr      nc,au_f0
+        ret     nc
         ld      (hl),a
-        inc     l
+au_row: inc     l               ; its middle band
         ld      a,(hl)
         add     a,c
         cp      9
-        jr      nc,au_f1
+        jp      nc,au_f
         ld      (hl),a
-        inc     l
+        inc     l               ; its last, the next row's first
+        inc     de
+        djnz    au_nx
         ld      a,(hl)
         add     a,c
         cp      9
-        jr      nc,au_f2
+        jp      nc,au_f
         ld      (hl),a
-        djnz    au_row
-        jr      ad_put
-au_z:   inc     l
-        inc     l
-        djnz    au_row
-        jr      ad_put
-        ; a band would have a ninth: this row's bands back, then those of
-        ; the rows before it
-au_f2:  dec     l
-        ld      a,(hl)
-        sub     c
+        jp      ad_put
+au_nx:  ld      a,(de)
+        cp      c
+        jr      c,au_ls
+        ld      c,a             ; (the next has as many or more)
+        add     a,(hl)
+        cp      9
+        jp      nc,au_f
         ld      (hl),a
-au_f1:  dec     l
-        ld      a,(hl)
-        sub     c
+        jr      au_row
+au_ls:  ld      a,(hl)
+        add     a,c
+        cp      9
+        jp      nc,au_f
         ld      (hl),a
-au_f0:  dec     de
-        ld      a,(ad_rec)
-        ld      c,a
-        ld      a,e
-        sub     c
-        ret     z
-        ld      b,a
-au_u:   dec     de
-        dec     l
-        dec     l
         ld      a,(de)
-        or      a
-        jr      z,au_un
+        ld      c,a
+        jr      au_row
+        ; a band would have a ninth (L: it): those before it back, from the
+        ; first again
+au_f:   ld      b,l
+        ld      a,(ad_y0)
+        rrca
+        rrca
+        rrca
+        and     31
+        or      bands & 255
+        ld      l,a
+        ld      de,(ad_rec)
+        ld      a,(de)
         ld      c,a
         ld      a,(hl)
         sub     c
         ld      (hl),a
-        inc     l
+au_u:   inc     l
+        ld      a,l
+        cp      b
+        ret     z
         ld      a,(hl)
         sub     c
         ld      (hl),a
         inc     l
+        ld      a,l
+        cp      b
+        ret     z
+        inc     de
+        ld      a,(de)
+        cp      c
+        jr      c,au_ul
+        ld      c,a
         ld      a,(hl)
         sub     c
         ld      (hl),a
-        dec     l
-        dec     l
-au_un:  djnz    au_u
-        ret
+        jr      au_u
+au_ul:  ld      a,(hl)
+        sub     c
+        ld      (hl),a
+        ld      a,(de)
+        ld      c,a
+        jr      au_u
 aa_row: ld      a,(de)
         inc     de
         or      a
@@ -1113,13 +1130,14 @@ ad_slow:
         xor     a
         ld      (ad_un),a
         ld      (ad_tot),a
+        ld      (ad_pv),a
         ld      a,(ad_nr)
         ld      b,a
         ld      iy,(ad_rec)
 as_row: ld      a,(iy+0)
         inc     iy
         or      a
-        jr      z,as_rn
+        jr      z,as_none
         push    bc
         ld      b,a
         ld      e,0
@@ -1135,7 +1153,7 @@ as_off: inc     hl
         pop     bc
         ld      a,e
         or      a
-        jr      z,as_rn
+        jr      z,as_none
         ld      a,(ad_tot)
         add     a,e
         ld      (ad_tot),a
@@ -1145,8 +1163,35 @@ as_off: inc     hl
         rrca
         and     31
         ld      d,a
+        ; (a band shared with the row before has the more of the two: what
+        ; this one has more than that)
+        ld      a,c
+        and     7
+        jr      z,as_whole
+        ld      a,(ad_pv)
+        sub     e
+        jr      c,as_more
+        xor     a
+as_more:
+        neg
+        push    de
+        ld      d,a
+        ld      a,e
+        ld      (ad_pv),a
+        ld      a,d
+        pop     de
+        push    de
+        ld      e,a
         call    ad_band
-        jr      c,ad_fail
+        pop     de
+        jr      as_1
+as_none:
+        xor     a
+        ld      (ad_pv),a
+        jr      as_rn
+as_whole:
+        call    ad_band
+as_1:   jr      c,ad_fail
         inc     d
         call    ad_band
         jr      c,ad_fail

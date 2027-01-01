@@ -5,7 +5,7 @@
 #
 #   tools/nessim/gates.sh [OUTDIR]
 #
-#   the picture  the car stood at 272 places round the three circuits, with
+#   the picture  the car stood at 290 places round the three circuits, with
 #                other cars about it at some; the lines under the words
 #                must be the model's, pixel for pixel (server/cmd/nescheck);
 #                and no write the PPU could not take, the timed loop's own

@@ -76,11 +76,19 @@ func places(all []*track.Track) []place {
 		{{1, 100, -50}, {1, 180, 50}, {3, 0, 0}},
 		{{1, 0, -30}, {1, 0, 30}, {2, 0, -30}, {2, 0, 30}, {3, 0, -30}, {3, 0, 30}, {4, 0, -30}},
 		{{0, 100, -30}, {0, 200, 30}, {1, 60, -30}, {1, 160, 30}, {2, 0, -30}, {2, 100, 30}, {2, 200, -30}},
+		// level with it and the next metre or two in front, where two cars'
+		// sprites share bands; some partly off the screen
+		{{0, 0, 30}, {0, 12, -35}},
+		{{0, 22, 50}, {0, 30, -50}},
+		{{0, 34, 0}, {1, 20, 25}},
+		{{0, 44, -20}, {0, 52, 45}},
+		{{0, 5, 110}, {0, 16, -110}, {1, 0, 0}},
+		{{0, 26, 75}, {0, 38, -80}, {0, 70, 0}},
 	}
 	for n, t := range all {
 		for k, set := range sets {
 			p := place{track: n, slice: (t.Slices/7*(k%3+1) + 3*k) % t.Slices, frac: 40 * k % 256, lat: []int{0, -25, 30}[k%3]}
-			if k >= 10 {
+			if k == 10 || k == 11 {
 				p.slice, p.frac = t.Slices-5+k-10, 0 // (the grid)
 			}
 			for j, c := range set {

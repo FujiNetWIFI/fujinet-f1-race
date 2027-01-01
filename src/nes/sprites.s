@@ -101,6 +101,7 @@ tct:    .res 16
 trn:    .res 4          ; ...and how many each row has
 trb:    .res 4          ; a row's first band
 tr3:    .res 4          ; ...and whether it has lines in a third
+trf:    .res 4          ; what it puts in its first (shared with the row over it: what it has more than that one)
 
         .segment "RACE6"
 ; the other cars, as the server lists them: the kind of picture (its
@@ -509,9 +510,21 @@ picture:
         lda     tmp1
         and     #7
         sta     tr3,x
+        ; (two rows of one picture that share a band are never on one line:
+        ; the band has the more of the two, not both)
+        beq     @whole
+        cpx     #0
+        beq     @whole
+        sec
+        lda     trn,x
+        sbc     trn-1,x
+        bcs     @first
+        lda     #0
+        beq     @first          ; (always)
+@whole: lda     trn,x
+@first: sta     trf,x
         clc
-        lda     bands,y
-        adc     trn,x
+        adc     bands,y
         sta     bands,y
         clc
         lda     bands+1,y
@@ -550,7 +563,7 @@ picture:
 @un:    ldy     trb,x
         sec
         lda     bands,y
-        sbc     trn,x
+        sbc     trf,x
         sta     bands,y
         sec
         lda     bands+1,y

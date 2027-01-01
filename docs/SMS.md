@@ -151,7 +151,7 @@ the blank's.
 
 ## The gates
 
-    tools/smssim/gates.sh            the picture (272 places, every pixel), the car,
+    tools/smssim/gates.sh            the picture (290 places, every pixel), the car,
                                      the pace (four cars lapped): 60 Hz and 50 Hz
     tools/smssim/live.sh             a whole evening against a private server
                                      (EXTRA: tools/rigs' proxies, for lag and lost bytes;
@@ -177,7 +177,7 @@ zsdcc's lost compare (`if (a != b) { b = a; ...` keeps the difference):
 
 ## What was measured (FujiNet Go SMS's core, and MAME's console; 2027-01-01)
 
-    the picture       272 places, every pixel the model's, at 60 Hz and at 50 Hz;
+    the picture       290 places, every pixel the model's, at 60 Hz and at 50 Hz;
                       no byte to the chip's memory it could not take; in MAME 34
                       places on each of its two consoles, every pixel
     the car           the scripted drive's sum is the server's (293d)
@@ -201,9 +201,8 @@ on a computer busy with other work; the other cars are on the server's
 clock, so a console that falls behind sees more of them at once.
 
 Not as the plan's picture has it: the left eight pixels are masked; the
-farthest eleven lines of the road are plain; a car beside the player's or
-just in front of it is not drawn unless its sprites begin on a line that
-is a multiple of eight (the count of sprites is by bands of eight lines,
-and a picture's two rows are both counted in the band they share). No
-Master System cartridge for FujiNet has been built: this is all
+farthest eleven lines of the road are plain. A picture's two rows of
+sprites share a band of eight lines but never a line: the band counts the
+more of the two, so a car level with the player's or just in front of it
+is drawn. No Master System cartridge for FujiNet has been built: this is all
 emulation.
