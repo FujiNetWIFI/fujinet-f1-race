@@ -25,10 +25,14 @@ void title(void)
     centre(6, "EIGHT DRIVERS, ANY MACHINE");
     centre(10, "A QUALIFYING LAP FOR THE GRID,");
     centre(11, "THEN THE RACE.");
-#ifdef __ATARI5200__
+#if defined(__ATARI5200__)
     centre(13, "STICK: STEER.  LOWER BUTTONS: BRAKE.");
     centre(14, "UP: A LOWER GEAR.  DOWN: A HIGHER.");
     centre(15, "#: THE GAS BY HAND (UPPER BUTTONS).");
+#elif defined(__ATARI7800__)
+    centre(13, "STICK: STEER.  BUTTON 1: BRAKE.");
+    centre(14, "UP: A LOWER GEAR.  DOWN: A HIGHER.");
+    centre(15, "SELECT: THE GAS BY HAND (BUTTON 2).");
 #else
     centre(14, "STICK: STEER.  FIRE: BRAKE.");
     centre(15, "FORWARD: A LOWER GEAR.  BACK: A HIGHER.");

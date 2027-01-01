@@ -7,6 +7,8 @@ cartridge), driven by a scenario: a command a line (FujiNet Golf's).
     wait N                      N frames of the console
     until SYMBOL VALUE [N]      till the byte at SYMBOL is VALUE (N frames at most: 3600)
     over SYMBOL VALUE [N]       ...is VALUE or more
+    untilne SYMBOL VALUE [N]    ...is not VALUE
+    frames                      how many frames the console has shown
     pad KEYS                    held from now on: u d l r, 1 2 (the buttons), P (PAUSE),
                                 R (RESET), S (SELECT), - (none)
     tap KEYS                    ...for six frames
@@ -62,7 +64,7 @@ local function take(name)
     shot:snapshot()
     local file = io.open(out .. "/shots.txt", "a") file:write(name .. "\n") file:close()
 end
--- The slots' lists: 192 bytes a slot, three sets 64 apart (sixty slots from
+-- The slots' lists: 192 bytes a slot, three sets 64 apart (58 slots from
 -- $4000), then the clouds' (thirty bytes a slot, three sets ten apart). The
 -- set that the list of lists last given to MARIA names ($22, $24, $26) is on
 -- the screen, or about to be: nothing writes to it while the race is on.
@@ -70,9 +72,9 @@ local shown = -1
 _G.dpp = mem:install_write_tap(0x2C, 0x2C, "dpp", function(addr, data)
     if data == 0x22 then shown = 0 elseif data == 0x24 then shown = 1 elseif data == 0x26 then shown = 2 else shown = -1 end
 end)
-_G.guard = mem:install_write_tap(0x4000, 0x6DD1, "guard", function(addr)
+_G.guard = mem:install_write_tap(0x4000, 0x6C51, "guard", function(addr)
     local set
-    if addr < 0x6D00 then set = ((addr - 0x4000) % 192) // 64 else set = ((addr - 0x6D00) % 30) // 10 end
+    if addr < 0x6B80 then set = ((addr - 0x4000) % 192) // 64 else set = ((addr - 0x6B80) % 30) // 10 end
     if shown >= 0 and set == shown then
         bad = bad + 1
         if bad == 1 then bad_at = string.format("first %04X, frame %d", addr, frames) end
@@ -94,9 +96,9 @@ _G.keep = emu.add_machine_frame_notifier(function()
         end
         local what = step[1]
         if what == "wait" then left = step[2]
-        elseif what == "until" or what == "over" then
+        elseif what == "until" or what == "over" or what == "untilne" then
             local val = mem:read_u8(step[2])
-            if val == step[3] or what == "over" and val > step[3] then tries = 0
+            if what == "untilne" and val ~= step[3] or what ~= "untilne" and val == step[3] or what == "over" and val > step[3] then tries = 0
             elseif tries == step[4] then print("SAID ran out: " .. step[5] .. " is " .. val) tries = 0
             else tries = tries + 1 return end
         elseif what == "pad" then pad(step[2])
@@ -115,6 +117,7 @@ _G.keep = emu.add_machine_frame_notifier(function()
                 end
             end)
         elseif what == "dbg" then manager.machine.debugger:command(step[2])
+        elseif what == "frames" then print("SAID frames " .. frames)
         elseif what == "pc" then
             local cpu = manager.machine.devices[":maincpu"]
             print(string.format("SAID pc %04X sp %02X a %02X", cpu.state["PC"].value, cpu.state["SP"].value & 255, cpu.state["A"].value))
@@ -157,7 +160,7 @@ def main():
         what = word[0]
         if what == "wait":
             steps.append('{"wait", %d}' % int(word[1]))
-        elif what in ("until", "over"):
+        elif what in ("until", "over", "untilne"):
             steps.append('{"%s", %d, %d, %d, "%s"}' % (what, sym(word[1]), int(word[2], 0), int((word + ["3600"])[3]), " ".join(word)))
         elif what == "pad":
             steps.append('{"pad", "%s"}' % word[1])
@@ -175,7 +178,7 @@ def main():
             steps.append('{"watch", %d}' % sym(word[1]))
         elif what == "dbg":
             steps.append('{"dbg", [[%s]]}' % line.split(None, 1)[1].strip().replace("OUT", out))
-        elif what in ("guard", "pc"):
+        elif what in ("guard", "pc", "frames"):
             steps.append('{"%s"}' % what)
         elif what == "dump":
             steps.append('{"dump", %d, %d, "%s"}' % (int(word[1], 16), int(word[2], 16), word[3]))

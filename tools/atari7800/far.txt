@@ -30,26 +30,25 @@
 3 drive_enter net
 3 drive_event net
 3 drive_leave net
-# bank 4 (L): the lobby's screens
+# bank 4 (L): the lobby's and the rooms' screens, the appkeys, the socket
 4 tick net
 4 message net
 4 title net
 4 name_entry net
 4 room_list net
 4 ask_play net
-# bank 5 (M): the rooms' screens, the appkeys, the socket
-5 wait_enter net
-5 wait_room net
-5 wait_frame net
-5 board_enter net
-5 board_table net
-5 board_frame net
-5 appkey_load net
-5 appkey_save_name net
-5 appkey_save_room net
-5 appkey_clear_room net
-5 nst_open net
-5 nst_close net
+4 wait_enter net
+4 wait_room net
+4 wait_frame net
+4 board_enter net
+4 board_table net
+4 board_frame net
+4 appkey_load net
+4 appkey_save_name net
+4 appkey_save_room net
+4 appkey_clear_room net
+4 nst_open net
+4 nst_close net
 # bank 6 (T): start-up's own, and the eye and the backdrop (the rows' bank is full)
 6 road_init
 6 road_theme

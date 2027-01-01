@@ -33,6 +33,7 @@
 ;
         .export _nmi, _irq, _dsp_mode, _dsp_vwait, _dsp_pal, _race_ticks, _vbi_count
         .export _dsp_detect, _dsp_ticks
+        .export _dsp_now := mode        ; (the rigs': the screen that is on: 0 none, 1 words, 2 the race)
         .export _rw_bg, _dsp_ready, _dsp_shown, _pend_n, _dsp_flips
         .export _skyc, _grassc, _racec, _hudc, _bordc
         .exportzp buf, buf_r
@@ -138,6 +139,8 @@ r_hud:  pha
         beq     r_last
         lda     #<r_step
         sta     nmivec
+        lda     #>r_step
+        sta     nmivec+1
         pla
         rti
 r_step: pha
@@ -154,6 +157,8 @@ r_step: pha
         bne     r_out
 r_last: lda     #<r_hor
         sta     nmivec
+        lda     #>r_hor
+        sta     nmivec+1
 r_out:  pla
         rti
 r_hor:  pha
@@ -163,6 +168,8 @@ r_hor:  pha
         sta     BACKGRND
         lda     #<r_end
         sta     nmivec
+        lda     #>r_end
+        sta     nmivec+1
         pla
         rti
 r_end:  pha
@@ -200,6 +207,8 @@ r_end:  pha
         inc     _dsp_flips+1
 @same:  lda     #<r_hud
         sta     nmivec
+        lda     #>r_hud
+        sta     nmivec+1
         ; (on into the clock)
 
 ; the clock and the sound: every screen's last interrupt (A, X and Y are on the stack)
@@ -219,7 +228,6 @@ clock:  inc     _vbi_count
         tax
         pla
         rti
-        .assert >r_hud = >r_end, error, "the race's interrupts must be in one page"
         .assert <DLL0 = 0 && <DLL1 = 0 && <DLL2 = 0, error, "the lists of lists begin a page"
 
 ; void dsp_vwait(void): the next frame's interrupt has been

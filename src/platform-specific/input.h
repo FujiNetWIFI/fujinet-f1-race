@@ -21,6 +21,9 @@
 #if defined(__ATARI5200__)
 #define TXT_ESC    "*"
 #define TXT_RETURN "START"
+#elif defined(__ATARI7800__)
+#define TXT_ESC    "RESET"
+#define TXT_RETURN "BUTTON 2"
 #else
 #define TXT_ESC    "ESC"
 #define TXT_RETURN "RETURN"

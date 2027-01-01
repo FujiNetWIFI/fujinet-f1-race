@@ -25,20 +25,35 @@ uint8_t plat_hz(void);          /* 50 or 60: the display's frames a second */
 #define TWO_BUTTONS
 #define TXT_GAS_BUTTON "GAS: TOP BUTTON"
 extern uint8_t auto_gas;
+#elif defined(__ATARI7800__)
+#define NAME_WHEEL
+/* The 7800's second button is the throttle, unless it is left to itself
+ * (SELECT: src/atari7800/run.s). */
+#define TWO_BUTTONS
+#define TXT_GAS_BUTTON "GAS: BUTTON 2"
+extern uint8_t auto_gas;
 #endif
 extern volatile uint8_t vbi_count;  /* +1 each display frame */
 
 /* what HELLO says this machine is (server/internal/proto) */
-#if defined(__ATARI5200__)
+#if defined(__ATARI7800__)
+#define PLAT_ID   4
+#elif defined(__ATARI5200__)
 #define PLAT_ID   2
 #else
 #define PLAT_ID   1
 #endif
 /* ...and what it asks of the server: the table only when it is shown; the
  * three nearest cars (it has players for no more), six times a second (a
- * moment is a thousand cycles of its frame for every eight bytes) */
+ * moment is a thousand cycles of its frame for every eight bytes). The
+ * 7800 shows all seven. */
 #define PLAT_CAPS CAP_BOARDS
+#if defined(__ATARI7800__)
+#define MAX_CARS  7
+#define SNAP_RATE 6
+#else
 #define MAX_CARS  3
 #define SNAP_RATE 6
+#endif
 
 #endif

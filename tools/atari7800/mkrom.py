@@ -4,11 +4,11 @@ into every switched bank, checked, with the .a78 header (FujiNet Golf's).
 
     tools/atari7800/mkrom.py MAP IMAGE.bin OUT.a78
 
-The image is eight 16K banks (src/atari7800/f1-a78.cfg): banks 0-6 are
-$8000-$A9FF the road's strips and the small pictures, and $AA00-$BFFF the
-bank's own; bank 7 is $C000-$FFFF. ld65 links the strips into bank 0 only;
-here banks 1-6 get the same bytes, so MARIA reads them whichever bank is
-in.
+The image is eight 16K banks (src/atari7800/f1-a78.cfg): a bank is
+$8000-$A9FF the road's strips and the small pictures, and $AA00-$BFFF its
+own (bank 4, the lobby's, is its own all through); bank 7 is $C000-$FFFF.
+ld65 links the strips into bank 0 only; here the rest get the same bytes,
+so MARIA reads them whichever bank is in while the race's screen is on.
 
 Then, over every code segment in its own bank:
   - no read-modify-write aimed at the mailbox's write pages ($0D00-$0FFF):
@@ -50,10 +50,10 @@ for op in (0x6D, 0x2D, 0x0E, 0x2C, 0xCD, 0xEC, 0xCC, 0xCE, 0x4D, 0xEE, 0x4C,
 
 # code segments and where they live (None: the fixed bank)
 CODE_SEGS = {"STARTUP": None, "ONCE": None, "CODE": None, "RCODE": 0, "SCODE": 1, "PCODE": 2,
-             "XCODE": 3, "LCODE": 4, "MCODE": 5, "TCODE": 6}
+             "XCODE": 3, "LCODE": 4, "TCODE": 6}
 OWN = (("R rows", 0, ("RCODE", "RRODATA", "ROWRO")), ("S frame", 1, ("SCODE", "SRODATA")),
        ("P pictures", 2, ("PCODE", "PRODATA", "SPRRO")), ("X race", 3, ("XCODE", "XRODATA")),
-       ("L lobby", 4, ("LCODE", "LRODATA")), ("M rooms", 5, ("MCODE", "MRODATA")), ("T", 6, ("TCODE", "TRODATA")))
+       ("L lobby", 4, ("LCODE", "LRODATA")), ("T", 6, ("TCODE", "TRODATA")))
 DATA_MODS = ("far.s.o",)        # the wrappers: a JSR and three bytes each (mkfar.py)
 
 
@@ -120,9 +120,10 @@ def main():
     bank_ok = lambda a: any(r[0] <= a < r[1] for r in banks)
     is_data = lambda a: any(r[0] <= a < r[1] for r in data)
 
-    # what MARIA reads, into banks 1-6
+    # what MARIA reads, into every bank that may be in while the race's
+    # screen is on (bank 4, the lobby's, is its own all through)
     repl = img[0:REPL]
-    for b in range(1, 7):
+    for b in (1, 2, 3, 5, 6):
         img[b * BANK:b * BANK + REPL] = repl
 
     bad = []
@@ -155,7 +156,8 @@ def main():
     for part, bank, names in OWN:
         n = sum(used.get(x, 0) for x in names)
         if n:
-            print("mkrom: bank %d %-10s %5d of %5d bytes, %5d free" % (bank, part, n, BANK - REPL, BANK - REPL - n))
+            room = BANK if bank == 4 else BANK - REPL
+            print("mkrom: bank %d %-10s %5d of %5d bytes, %5d free" % (bank, part, n, room, room - n))
     h = bytearray(128)
     h[0] = 1
     h[1:10] = b"ATARI7800"

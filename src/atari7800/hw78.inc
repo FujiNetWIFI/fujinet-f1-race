@@ -13,7 +13,7 @@
 ; of strips and pictures (repl.bin), so MARIA reads them whichever bank is
 ; in, and has its own code after.
 ;
-; RAM. The cartridge's: from $4000 the lists of the field's lower 60
+; RAM. The cartridge's: from $4000 the lists of the field's lower 58
 ; slots, 192 bytes a slot, three sets 64 bytes apart (SLOTS: one is on the
 ; screen, one ready for it, one being made); the clouds' lists; $6B00 the
 ; circuit, a byte a slice; then the variables and the C stack. The
@@ -77,13 +77,13 @@ DLLT     = EMPTY + 2    ; the text screen's list of lists (96 bytes)
 DLL0     = $2200        ; the race's, one for each set of the slots' lists
 DLL1     = $2400
 DLL2     = $2600
-SLOTS    = $4000        ; the lists of the slots that may have pictures (the 48 rows' and twelve
+SLOTS    = $4000        ; the lists of the slots that may have pictures (the 48 rows' and ten
 S_STEP   = 192          ; over them): slot s, set b (0 to 2) at SLOTS + 192 s + 64 b
-PSLOTS   = 60
+PSLOTS   = 58
 CLOUDS   = SLOTS + PSLOTS * S_STEP      ; the clouds' seven slots' lists: slot q, set b at CLOUDS + 30 q + 10 b
 C_STEP   = 30
 C_LEN    = 10
-TRACK    = $6E00        ; the circuit, a byte a slice: the bend + 7, bit 7 something to hit
+TRACK    = $6D00        ; the circuit, a byte a slice: the bend + 7, bit 7 something to hit
 
 ; A slot's list: two objects of the other band of ground (a row on it
 ; begins here), two objects of road or of far hills or clouds (else here),

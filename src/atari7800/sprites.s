@@ -86,7 +86,10 @@ c_pid:  .res MOST
 c_x:    .res MOST
 c_pal:  .res MOST
 c_cut:  .res MOST
-ord:    .res MOST       ; ...and the order they are in, the farthest first
+mi:     .res 1          ; the lists taken together: the next car, the next thing
+mj:     .res 1
+lbase:  .res 1          ; the list something in sight goes into, and how many it has
+lcount: .res 1
 ; what is in sight, as it was last looked for: the cars, then the things
 S_CARS  = 7
 S_THINGS = 8
@@ -254,72 +257,70 @@ _spr_frame:
         sta     turn
         jsr     cars
 @th:    jsr     things
-@up:    ldx     #0
-@ac:    cpx     s_cars
-        bcs     @at
-        jsr     shown
-        inx
-        bne     @ac
-@at:    ldx     #S_CARS
-@atl:   txa
+        ; The two lists are each in order, the farthest first: this frame's
+        ; pictures are the two taken together in that order (of two on a
+        ; row, the car is the farther).
+@up:    lda     #0
+        sta     mi
+        sta     total
+        lda     #S_CARS
+        sta     mj
+@merge: ldx     mi
+        cpx     s_cars
+        bcs     @thg            ; (no more cars)
+        lda     mj
         sec
         sbc     #S_CARS
         cmp     s_things
-        bcs     @done
+        bcs     @car            ; (no more things)
+        ldy     mj
+        lda     s_row,x
+        cmp     s_row,y
+        bcs     @car
+        tya
+        tax
+@tk:    inc     mj
         jsr     shown
-        inx
-        bne     @atl
-@done:
-        ; No more slots of pictures than a frame has time for. The cars come
-        ; first: if they alone are too many, the farthest go. Then the things,
-        ; the nearest first, each if there is room for it still.
-        lda     #0
-        sta     total
+        jmp     @merge
+@car:   inc     mi
+        jsr     shown
+        jmp     @merge
+@thg:   lda     mj
+        tax
+        sec
+        sbc     #S_CARS
+        cmp     s_things
+        bcc     @tk
+        ; No more slots of pictures than a frame has time for (`total` is the
+        ; cars' slots: `shown` adds them up). The cars come first: if they
+        ; alone are too many, the farthest go. Then the things, the nearest
+        ; first, each if there is room for it still.
         ldx     n
-        bne     @sum
+        bne     @some
         jmp     @stale
-@sum:   dex
-        ldy     c_pid,x
-        cpy     #K_SIGN
-        bcs     @ns
-        clc
-        lda     total
-        adc     pslots,y
-        sta     total
-@ns:    txa
-        bne     @sum
-        ldy     #0
+@some:  ldx     #0
 @over:  lda     total
         cmp     #SPR_BUDGET + 1
         bcc     @fit
-@far:   ldx     ord,y           ; the next car, from the far end: it goes
-        iny
-        lda     c_pid,x
-        cmp     #K_SIGN
+@far:   ldy     c_pid,x         ; the next car, from the far end: it goes
+        inx
+        cpy     #K_SIGN
         bcs     @far
-        stx     count
-        tax
         sec
-        lda     total
-        sbc     pslots,x
+        sbc     pslots,y
         sta     total
-        ldx     count
         lda     #$FF
-        sta     c_row,x
+        sta     c_row - 1,x
         bne     @over           ; (always)
-@fit:   ldy     n               ; the things, from the near end
-@thing: dey
+@fit:   ldx     n               ; the things, from the near end
+@thing: dex
         bmi     @put
-        ldx     ord,y
-        lda     c_pid,x
-        cmp     #K_SIGN
+        ldy     c_pid,x
+        cpy     #K_SIGN
         bcc     @thing
-        stx     count
-        tax
         clc
         lda     total
-        adc     pslots,x
-        ldx     count
+        adc     pslots,y
         cmp     #SPR_BUDGET + 1
         bcs     @none
         sta     total
@@ -329,10 +330,9 @@ _spr_frame:
         bne     @thing          ; (always)
 @put:   lda     #0
         sta     first
-@each:  ldy     first
-        cpy     n
+@each:  ldx     first
+        cpx     n
         bcs     @stale
-        ldx     ord,y
         lda     c_row,x
         bmi     @gone
         jsr     picture
@@ -641,14 +641,39 @@ cars:   lda     #0
         sta     cpal
         jsr     place
         bcc     @next
-        ldx     s_cars
-        inc     s_cars
+        lda     #0
+        sta     lbase
+        lda     s_cars
+        sta     lcount
         jsr     keep
+        inc     s_cars
         jmp     @next
 
-; What was just placed is in sight: into the list at X (ck, cwi, cx; cpid
-; its kind, cpal its palette)
-keep:   lda     ck
+; What was just placed is in sight (ck, cwi, cx; cpid its kind, cpal its
+; palette): into its list, which begins at `lbase` and has `lcount`
+; already; the list is kept the farthest first, and of two on a row the
+; one found first.
+keep:   clc
+        lda     lbase
+        adc     lcount
+        tax
+@up:    cpx     lbase           ; the nearer ones move up one
+        beq     @here
+        lda     s_row - 1,x
+        cmp     ck
+        bcs     @here
+        sta     s_row,x
+        lda     s_pid - 1,x
+        sta     s_pid,x
+        lda     s_pal - 1,x
+        sta     s_pal,x
+        lda     s_offl - 1,x
+        sta     s_offl,x
+        lda     s_offh - 1,x
+        sta     s_offh,x
+        dex
+        bpl     @up             ; (always)
+@here:  lda     ck
         sta     s_row,x
         lda     cx
         sta     s_offl,x
@@ -662,6 +687,7 @@ keep:   lda     ck
         lda     pwb,y
         ora     cpal
         sta     s_pal,x
+        inc     lcount
         rts
 
 ; ---- the things beside the road ----------------------------------------------
@@ -792,10 +818,11 @@ things: lda     #0
         lda     s_things
         cmp     #S_THINGS
         bcs     @skip
-        inc     s_things
-        adc     #S_CARS         ; (the carry is clear: the things' part of the lists)
-        tax
+        sta     lcount
+        lda     #S_CARS         ; (the things' part of the lists)
+        sta     lbase
         jsr     keep
+        inc     s_things
 @skip:  dec     left
         beq     @x
         jsr     tnext
@@ -1033,33 +1060,25 @@ seen:   lda     cx+1
         rts
 
 ; A picture that is on the screen (ck its row, cx its left edge, cpid its
-; kind and width, cpal its header's palette and width) into the list;
-; `ord` is the list in order, the farthest first: it goes after those on
-; its own row and beyond.
+; kind and width, cpal its header's palette and width) at the end of this
+; frame's list, which is made the farthest first. A car's slots are
+; added to `total`.
 take:   ldx     n
         cpx     #MOST
         bcc     @room
         rts
-@room:  ldy     n
-@shift: tya                     ; the nearer ones move up one
-        beq     @here
-        ldx     ord - 1,y
-        lda     c_row,x
-        cmp     ck
-        bcs     @here
-        txa
-        sta     ord,y
-        dey
-        bpl     @shift          ; (always)
-@here:  lda     n
-        sta     ord,y
-        tax
-        lda     ck
+@room:  lda     ck
         sta     c_row,x
         lda     cpid
         sta     c_pid,x
         tay
-        lda     cx
+        cmp     #K_SIGN
+        bcs     @thing
+        clc
+        lda     total
+        adc     pslots,y
+        sta     total
+@thing: lda     cx
         sta     c_x,x
         lda     cpal
         sta     c_pal,x

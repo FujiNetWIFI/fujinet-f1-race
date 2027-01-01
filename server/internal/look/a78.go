@@ -38,7 +38,7 @@ const (
 	A7Top    = 16  // the first line under the words
 	A7Lines  = 192
 	A7Slots  = (A7Lines - A7Top) / 2
-	A7Pics   = 60 // the slots from the bottom whose lists may have pictures: the rows', and twelve over them
+	A7Pics   = 58 // the slots from the bottom whose lists may have pictures: the rows', and ten over them
 	A7Hills  = 16  // lines of far hills over the road
 	A7CloudY = 10  // the clouds' first line under the words, and how many
 	A7CloudN = 14
@@ -49,7 +49,7 @@ const (
 	A7OwnX   = 64
 	A7Things = 45 // things beside the road are drawn out to this row
 	A7Look   = 8  // ...and only the first so many from the eye's slice on are looked at
-	A7Budget = 36 // slots of pictures a frame has the time for: the things beside the road go first, the farthest cars last
+	A7Budget = 30 // slots of pictures a frame has the time for: the things beside the road go first, the farthest cars last
 	A7Most   = 6  // pictures in one slot, besides the player's car
 	A7SprH   = 56 // a picture is no taller than this
 )

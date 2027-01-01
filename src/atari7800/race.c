@@ -143,7 +143,9 @@ static void words(uint8_t row, uint8_t col, const char *s)
  *    LAP 1/5      TIME 0'00"00       5TH/8
  *    245 KM/H        *****          GEAR 1
  * Each row is a few objects of letters, so that the time can be yellow
- * and the lamps their own colours: an object is five bytes (where its
+ * and the lamps their own colours, and so that MARIA reads only the
+ * letters that are there (forty a row would be a thousand cycles of the
+ * frame): an object is five bytes (where its
  * letters are, that they are letters, its palette and how many, where it
  * is across, four pixels a letter), and a list ends with a byte of 0 in
  * the place of a header's second.
@@ -170,21 +172,22 @@ static uint8_t *obj(uint8_t *d, uint8_t row, uint8_t col, uint8_t n, uint8_t pal
 }
 
 static uint8_t lit_n = 7;       /* the lamps: 0 to 5 red, 6 green, 7 none (words there, or nothing) */
+static uint8_t said_n;          /* the letters of the word there: from column 12 */
 
 /* the second row's lists: the speed, the lamps or a word, the gear */
 static void row2(void)
 {
     uint8_t *d = HUDDL + 24, n;
     d[1] = 0;
-    d = obj(d, 1, 0, 12, WHITE);
+    d = obj(d, 1, 1, 8, WHITE);
     if (lit_n == 7) {
-        d = obj(d, 1, 12, 16, WHITE);
+        d = obj(d, 1, 12, said_n, WHITE);       /* (a word: as long as it is) */
     } else {
         n = lit_n == 6 ? 5 : lit_n;
         d = obj(d, 1, 17, n, LIT);
         d = obj(d, 1, 17 + n, 5 - n, DARK);
     }
-    obj(d, 1, 28, 12, WHITE);
+    obj(d, 1, 33, 6, WHITE);
 }
 
 void hud_enter(void)
@@ -195,10 +198,11 @@ void hud_enter(void)
     words(1, 3, "0 KM/H");
     words(1, 33, "GEAR 1");
     d[1] = 0;
-    d = obj(d, 0, 0, 14, WHITE);
-    d = obj(d, 0, 14, 13, YELLOW);
-    obj(d, 0, 27, 13, WHITE);
+    d = obj(d, 0, 1, 10, WHITE);
+    d = obj(d, 0, 14, 12, YELLOW);
+    obj(d, 0, 33, 5, WHITE);
     lit_n = 7;
+    said_n = 0;
     row2();
 }
 
@@ -259,10 +263,13 @@ void __fastcall__ hud_say(const char *s)
     if (lit_n != 7)
         hud_lamps(7);
     memset(HUDROW + 40 + 12, ' ', 16);
+    said_n = 0;
     if (s) {
         n = strlen(s);
         words(1, 12 + (16 - n) / 2, s);
+        said_n = 16;
     }
+    row2();
 }
 
 void race_enter(void)
