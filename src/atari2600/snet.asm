@@ -178,14 +178,15 @@ SD1A:   lda     NF
         ora     #NF_HELLO
         sta     NF
         bne     SYES
-SD2:    lda     FNRPLY+NSDEVST  ; a status: 1, or the socket is gone
-        cmp     #1
-        bne     DEAD
-        lda     FNRPLY+NSAVHI
-        beq     SD3
+SD2:    lda     FNRPLY+NSAVHI   ; a status: what is waiting is read, though the server
+        beq     SD3             ;   has hung up since (it says why)
         lda     #255
         bne     SD4
 SD3:    lda     FNRPLY+NSAVLO
+        bne     SD4
+        lda     FNRPLY+NSDEVST  ; (1, or the socket is gone)
+        cmp     #1
+        bne     DEAD
         beq     SNO
 SD4:    sta     T2
         lda     #NCREAD

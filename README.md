@@ -22,10 +22,11 @@ each client where the other cars are.
   can pick, and an address that lets its author change it.
 - **Clients** (`src/`): the Atari 400/800/XL/XE (one disk: a 64K XL or XE
   and a 48K 400 or 800 each get their own build from it), the Atari 5200
-  (a 128K Super Cart), the Atari 7800 (a 128K SuperGame), the NES (MMC3)
-  and the Sega Master System (a 128K cartridge) are here and play:
+  (a 128K Super Cart), the Atari 7800 (a 128K SuperGame), the NES (MMC3),
+  the Sega Master System (a 128K cartridge) and the Atari 2600 (the FujiNet
+  cartridge's 32K, NTSC and PAL) are here and play:
   docs/ATARI.md, docs/ATARI5200.md, docs/ATARI7800.md, docs/NES.md,
-  docs/SMS.md. To come: the 2600; Apple II (hi-res, double hi-res) and
+  docs/SMS.md, docs/ATARI2600.md. To come: Apple II (hi-res, double hi-res) and
   IIgs; Coleco Adam, ColecoVision and MSX; Color Computer 1, 2 and 3; IBM
   PC (CGA, PCjr and Tandy, VGA); ZX Spectrum; Intellivision; Astrocade;
   Channel F; Arcadia 2001; Odyssey 2; Studio II; Heathkit H89; Challenger
@@ -71,6 +72,7 @@ is slow; a sign or a tree wrecks the car for two and a half seconds.
     make atari7800  r2r/atari7800/f1.a78
     make nes        r2r/nes/f1.nes
     make sms        r2r/sms/f1.sms
+    make atari2600  r2r/atari2600/f1.bin and f1-pal.bin (Macroassembler AS in ~/asl)
                     (SERVER=host:port: the server an image asks for with no
                     room from the Lobby; TEST=1: a rig's build with no server)
     make test       the server's tests

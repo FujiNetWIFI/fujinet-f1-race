@@ -56,12 +56,15 @@ PAL frame takes two. The road is drawn again every frame.
   The console sees a window of it that moves with the car, a write a frame.
   A circuit of more than 128 runs does not fit: the room says TOO LONG A
   LAP and a start is refused.
-- **The link** in a race is a step a frame: the bytes waiting, a read, a
-  piece of a moment decoded, our own word. In a race nothing waits for the
-  cartridge.
+- **The link** in a race is a step or more a frame: the bytes waiting, a
+  read, a piece of a moment decoded, our own word. Nothing waits for the
+  cartridge. After a word of ours the socket is always looked at before
+  another, or a slow line has the client talk and never listen.
 - **The words** are the cartridge's 36 columns. In a race its kernel's last
-  bank is entered late (firmware #2863 keeps the cycle), and one letter is
-  written a frame, those that changed first.
+  bank is entered late (firmware #2863 keeps the cycle), and one letter at
+  most is written a frame, those that changed first. Frames take turns: the
+  sound first, or a letter first; one in eight (PAL: four) is a letter's
+  whatever the road and the line want.
 - **Without a race** whatever bank is at work calls POLL at least every 300
   cycles, and the frame is taken from there (`poll.inc`, `sscr.asm`), so a
   slow answer, or a slow cartridge, never holds the picture.
@@ -91,3 +94,22 @@ it; the real one takes its time. `LAG=3500,260,40` (and `LAGTXN`,
 `LAGOPEN`) gives Stella's the real one's likely times
 (`tools/a26sim/mklag.py`).
 
+## What was measured (FujiNet Go 2600's Stella; 2027-01-01)
+
+    the picture       200 places on each of the three circuits, every clock the model's
+    the car           the scripted drive's sum is the server's (293d); twelve drives at
+                      random, a wreck and a bump: no frame off 262 lines
+    an evening        qualifying, a race, the result, the room, a second race begun:
+      PAL, a cartridge at the real one's likely times, 20 ms a transaction
+                      10,613 frames, 5 of them not 312 lines
+      NTSC, the same  11,615 frames, 10 not 262
+      NTSC, 150 ms of lag, a byte in a hundred frames lost
+                      11,615 frames, 12 not 262
+    our word          every 0.4 to 0.5 s (six tenths to eight at worst, one in twenty)
+    a held stick      a list ten steps a second; laps, each a word to the server and
+                      back, 4 to 5
+    said as it should a full room, a line cut in a race (and back in), too long a circuit
+
+At 40 ms a transaction a PAL console's word goes once a second, and the
+server, which lets a car make up half a second, scores it slower than it
+drove. On a bad line a START can be lost: press again.
