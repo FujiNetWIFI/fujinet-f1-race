@@ -83,7 +83,8 @@ not in this repository.
 that are not people and races them: for trying a server, and for loading
 one.
 
-`server/f1d.service` and `server/install.sh` put the server on a host.
+`server/f1d.service` and `server/install.sh` put the server on a host;
+`go run ./cmd/f1ping HOST:9918` (in `server/`) lists a server's rooms.
 
 docs/PROTOCOL.md is the stream between a client and the server;
 docs/PLAN.md is the plan this is built to. The clients' builds need cc65
