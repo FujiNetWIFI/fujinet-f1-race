@@ -2,6 +2,9 @@
 ; hw.inc -- the chips and the graphics memory (f1.cfg; atari.h has the same
 ; for C).
 ;
+.ifdef __ATARI7800__            ; (the 7800 shares car.s, others.s and snd.s: its own names)
+        .include "hw78.inc"
+.else
 .ifdef __ATARI5200__
 ; the 5200 (src/atari5200, f1-a52.cfg): the same ANTIC, GTIA and POKEY at
 ; other addresses, the graphics in its 16K of RAM, the crt0's shadows in
@@ -188,3 +191,4 @@ NSTUBS    = 37          ; of them: the words', the sky's seven, the road's 29
 .macro  SEG_SPRRO
         SEG_RACERO
 .endmacro
+.endif

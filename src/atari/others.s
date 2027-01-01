@@ -14,7 +14,11 @@
 
         .include "tables.inc"
 
+.ifdef __ATARI7800__
+MAX_CARS = 7
+.else
 MAX_CARS = 4
+.endif
 TOUCH_LONG = 39322
 TOUCH_WIDE = 22
 

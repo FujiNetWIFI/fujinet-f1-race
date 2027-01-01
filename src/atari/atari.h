@@ -2,6 +2,9 @@
  * atari.h -- where the Atari client keeps the chips and the graphics
  * (f1.cfg; hw.inc is the assembly's copy).
  */
+#ifdef __ATARI7800__            /* (the 7800 shares rigauto.c and test.c: its own) */
+#include "../atari7800/atari.h"
+#else
 #ifndef ATARI_H
 #define ATARI_H
 
@@ -46,4 +49,5 @@
 #define GTIA_GRACTL (*(volatile uint8_t *)(GTIA_BASE + 0x1D))
 #define POKEY_RANDOM (*(volatile uint8_t *)(POKEY_BASE + 0x0A))
 
+#endif
 #endif

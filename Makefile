@@ -1,6 +1,6 @@
 # FujiNet F1 Racer
 
-.PHONY: test f1d web look run vet editor-test gen-atari atari gen-atari48 atari48 gen-atari5200 atari5200 FORCE
+.PHONY: test f1d web look run vet editor-test gen-atari atari gen-atari48 atari48 gen-atari5200 atari5200 gen-atari7800 atari7800 FORCE
 
 FUJINET_LIB = 5.1.0
 PYTHON ?= python3
@@ -77,5 +77,14 @@ gen-atari5200: gen/server.h
 
 atari5200: gen-atari5200
 	defoogi make -f tools/atari5200/build.mk $(if $(TEST),TEST=$(TEST)) $(if $(XFLAGS),XFLAGS="$(XFLAGS)")
+
+# The Atari 7800 (src/atari7800, tools/atari7800/build.mk), for the FujiNet
+# 7800 cartridge: a 128K SuperGame with the cartridge's RAM and POKEY. The
+# road's strips and the pictures are tables of the server's (cmd/a78gen).
+gen-atari7800: gen/server.h
+	cd server && go run ./cmd/a78gen -o ../gen/atari7800 -testseg XRODATA -rowseg RODATA
+
+atari7800: gen-atari7800
+	defoogi make -f tools/atari7800/build.mk $(if $(TEST),TEST=$(TEST)) $(if $(XFLAGS),XFLAGS="$(XFLAGS)")
 
 FORCE:

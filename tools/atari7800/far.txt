@@ -1,0 +1,58 @@
+# far.txt -- what is called from outside its bank (tools/atari7800/mkfar.py):
+# each gets a wrapper in the core (the fixed bank) that picks its bank,
+# goes to it, and puts the caller's bank back. Its own is named ovl_<name>
+# when it is built (C: -D; assembly: FARX in hw78.inc). tools/atari7800/
+# farcheck.py fails a build that calls across without one.
+#
+# After the name: `net`: not in the test build (TEST=1: no server).
+#
+# A far function must not be given a pointer into its caller's bank (it
+# reads with its own bank in): only into RAM, or the core.
+#
+# bank 0 (R): the road
+0 road_reset
+0 road_pre
+0 road_rows
+# bank 1 (S): a frame's work, the cars
+1 race_run
+1 run_init
+1 run_pose
+1 car_step
+# bank 2 (P): the pictures
+2 spr_init
+2 spr_reset
+2 spr_frame
+# bank 3 (X): the race's C
+3 race_init
+3 race_enter
+3 race_leave
+3 track_begin
+3 track_feed
+3 track_end
+3 drive_enter net
+3 drive_event net
+3 drive_leave net
+# bank 4 (L): the lobby's screens
+4 tick net
+4 message net
+4 title net
+4 name_entry net
+4 room_list net
+4 ask_play net
+# bank 5 (M): the rooms' screens, the appkeys, the socket
+5 wait_enter net
+5 wait_room net
+5 wait_frame net
+5 board_enter net
+5 board_table net
+5 board_frame net
+5 appkey_load net
+5 appkey_save_name net
+5 appkey_save_room net
+5 appkey_clear_room net
+5 nst_open net
+5 nst_close net
+# bank 6 (T): start-up's own
+6 road_init
+6 road_theme
+6 road_static

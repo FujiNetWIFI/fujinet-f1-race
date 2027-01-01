@@ -23,31 +23,6 @@ func near(set []uint32) func(uint32) uint32 {
 }
 
 func init() {
-	av := road.NewView(160, 96, 72, 1.15, true)
-
-	// The Atari 7800: MARIA.
-	maria := pal.MariaNTSC[:]
-	add(&Machine{
-		Name: "a78", Title: "Atari 7800", W: 320, H: 192, Aspect: 109.0 / 128, FPS: 60,
-		Note: "MARIA, 160A: a display list a line holds the road, its kerbs and its dashes as objects, so every line has its own shades. " +
-			"Cars and signs are objects in three colours each, in size sets; the words are 320A.",
-		Draw: func(st *State) *image.RGBA {
-			th := ThemeOf(st.Track.Theme)
-			c := NewCanvas(160, 192)
-			sc := Build(av, st, 191, 0)
-			sc.Backdrop(c, BackOpts{Top: 16, Bands: 4, Hills: 15, Layers: 2, Clouds: true, Flat: 80})
-			sc.Road(c, RoadOpts{Bands: 2, Road2: true, Kerb: 0.11, Line: 0.03, Dash: 0.04, Chequer: true})
-			for _, d := range sc.Draws(SpriteOpts{Aspect: 109.0 / 64, Things: true, Keep: 3, KeepT: 3, Shadow: false}) {
-				c.Put(d.Sp, d.X, d.Y)
-			}
-			img := c.Image(tint(th, near(maria)))
-			shade(img, c, th, 16, 80, 10, near(maria))
-			hud := NewCanvas(320, 16)
-			hudWide(hud, st, Font8, 0, false, 8)
-			return over(double(img), hud.Image(tint(Themes["day"], near(maria))))
-		},
-	})
-
 	// The Master System.
 	six := pal.Six2[:]
 	sv := road.NewView(256, 96, 115, 1.15, false)

@@ -80,6 +80,24 @@ func (v *View) Stepped(rows int) *View {
 	return v
 }
 
+// Coarse makes the sums' steps whole 256ths: a bend's lean a row, a rise's,
+// and how much less each row up moves for a step across are then a byte
+// each, and the sums two bytes wide, for a machine whose processor adds a
+// byte at a time. It returns v.
+func (v *View) Coarse() *View {
+	round := func(x int32) int32 {
+		if x < 0 {
+			return -((-x + 128) >> 8 << 8)
+		}
+		return (x + 128) >> 8 << 8
+	}
+	for i := range v.DDX {
+		v.DDX[i], v.DDY[i] = round(v.DDX[i]), round(v.DDY[i])
+	}
+	v.LatD = round(v.LatD)
+	return v
+}
+
 // Row is a row of road.
 type Row struct {
 	X     int32  // the middle of the road, 256ths of a pixel
