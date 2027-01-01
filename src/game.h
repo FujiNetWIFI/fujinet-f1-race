@@ -66,6 +66,11 @@ void net_hello(void);
 uint8_t net_poll(void);             /* a frame's worth: what has come, the link's housekeeping */
 uint8_t net_frame(uint8_t n);       /* the frame in nst_buf (n bytes): what it was */
 uint8_t net_upkeep(uint8_t frames); /* the housekeeping alone, for that many frames gone by */
+#if defined(__ATARI5200__) || defined(__ATARI7800__) || defined(__NES__)
+void net_racing(void);              /* the race's loop has the link from here (a cartridge's mailbox: nstrans.h) */
+#else
+#define net_racing()
+#endif
 extern uint8_t net_credited;        /* the last count of bytes taken that we told the server */
 uint8_t net_rooms(void);            /* count, 0: none or no answer */
 void net_act(uint8_t act, uint8_t a, uint16_t b);

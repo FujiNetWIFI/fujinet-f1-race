@@ -78,12 +78,19 @@ static uint8_t add255(uint8_t a, uint8_t b)
 
 /* A frame: COBS of type, payload, Fletcher-16; then 0. */
 #if defined(NST_MAILBOX)
-/* While the race's own loop has the link (net_upkeep(64)), a frame that
- * finds no room is not waited for: on a cartridge's mailbox nothing that
- * is queued goes while we wait here (the race's loop is what writes it),
- * and the wait would be a second of no race. What the race's upkeep sends
- * is sent again in its turn. 1: it went (it is queued). */
+/* A cartridge's mailbox is worked a step at a time, by whoever has the
+ * link: what is queued goes only then. So a frame that finds no room
+ * waits with a step a frame (ns_idle); and while the race's own loop has
+ * the link (net_racing, to the next net_poll) it does not wait at all:
+ * there the mailbox may be holding bytes that only the race's loop takes
+ * apart, and the wait was a second of no race. What is sent in a race is
+ * sent again in its turn. 1: it went (it is queued). */
 static uint8_t no_wait;
+void net_racing(void)
+{
+    no_wait = 1;
+}
+
 static uint8_t send(uint8_t type, const uint8_t *p, uint8_t n)
 {
     uint8_t tries;
@@ -93,6 +100,7 @@ static uint8_t send(uint8_t type, const uint8_t *p, uint8_t n)
         if (!tries)
             return 0;
         frame_wait();
+        ns_idle();
     }
     return 1;
 }
@@ -284,6 +292,9 @@ uint8_t net_frame(uint8_t n)
 uint8_t net_poll(void)
 {
     uint8_t n, r = 0;
+#ifdef NST_MAILBOX
+    no_wait = 0;
+#endif
     if (!link)
         return NET_LOST;
     while ((n = nst_frame()) != 0) {
@@ -320,7 +331,8 @@ uint8_t net_upkeep(uint8_t frames)
         ++net_bad;
     again_hold = again_hold > frames ? again_hold - frames : 0;
 #ifdef NST_MAILBOX
-    no_wait = frames > 1;
+    if (frames > 1)
+        no_wait = 1;
 #endif
     if (frames > 1) {                   /* (the race's loop: it takes the frames itself) */
         if (run_heard) {

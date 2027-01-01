@@ -1,7 +1,8 @@
 // nescheck holds the NES client's picture to the server's model
 // (internal/look/nes.go), pixel for pixel.
 //
-//	nescheck -script FILE        write tools/nessim/nesrun's scenario: the test
+//	nescheck -script FILE [-model DIR]
+//	                             write tools/nessim/nesrun's scenario: the test
 //	                             build's car stood at each of the places, and a
 //	                             screen taken of each (pNNN.raw: 240 lines of
 //	                             256 of the PPU's colours)
@@ -129,6 +130,7 @@ func differ(got, model []uint8, from int, dump bool) (wrong int, first string) {
 
 func main() {
 	script := flag.String("script", "", "write nesrun's scenario here")
+	model := flag.String("model", "", "with -script: write the model's own screens here too (mNNN.raw: the PPU's colours), for another emulator's pictures (tools/nessim/mamecheck.py)")
 	shots := flag.String("shots", "", "the folder of nesrun's screens to check")
 	only := flag.Int("only", -1, "this place alone")
 	dumpN := flag.Int("dump", -1, "with -shots: print this place's pixels that differ")
@@ -193,6 +195,10 @@ func main() {
 			}
 			out += fmt.Sprintf("poke _car_slice %d %d\npoke _car_frac 0 %d\npoke _car_lat 0 %d\npoke _o_n %d\nwait 14\nraw p%03d.raw\n",
 				p.slice&255, p.slice>>8, p.frac, p.lat&255, len(p.cars), n)
+			if *model != "" {
+				st := &look.State{Track: all[p.track], Me: look.Car{Slice: p.slice, Frac: uint8(p.frac), Lat: p.lat}, Cars: p.cars}
+				check(os.WriteFile(filepath.Join(*model, fmt.Sprintf("m%03d.raw", n)), want(st, true), 0o644))
+			}
 		}
 		check(os.WriteFile(*script, []byte(out), 0o644))
 		fmt.Printf("%d places\n", len(list))

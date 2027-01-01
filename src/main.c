@@ -152,6 +152,7 @@ static uint8_t play_room(void)
                 break;
             case S_RACE:
                 overlay(1);
+                net_racing();
                 drive_enter();
                 break;
             default:

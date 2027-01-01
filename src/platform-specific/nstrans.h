@@ -16,6 +16,7 @@
  * time: what is queued to send goes only as the race's loop, or a screen's
  * tick, turns (the Atari's goes by its interrupts). */
 #define NST_MAILBOX
+void ns_idle(void);             /* the mailbox's next step, if no bytes wait to be taken apart */
 #endif
 
 #ifndef __CC65__

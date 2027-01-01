@@ -26,7 +26,7 @@
 ;
         .export _ns_frame, _ns_send, _ns_fbuf, _ns_tbuf, _ns_taken, _ns_budget, ns_busy
         .export _ns_on, _ns_lost, _ns_garbled, _ns_down, _ns_hold, _ns_reset, _ns_quiet, _ns_zero
-        .export _box_reg, _box_tx, _fuji_a5200_config
+        .export _box_reg, _box_tx, _fuji_a5200_config, _ns_idle
         .export st, olen, rlen, rpos, wtries, seq       ; (the rigs look at them)
         .import popa
         .importzp tmp1
@@ -369,6 +369,15 @@ out:    ldx     olen
         rts
 
 ; ---- the mailbox ---------------------------------------------------------------
+; void ns_idle(void): the mailbox's next step, if no bytes wait to be taken
+; apart (net.c: what is queued goes while it waits for room)
+_ns_idle:
+        lda     rpos
+        cmp     rlen
+        bcc     idled
+        jmp     step
+idled:  rts
+
 step:   lda     st
         bne     @going
         jmp     idle
