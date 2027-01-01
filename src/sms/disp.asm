@@ -49,7 +49,7 @@
 
         PUBLIC  _disp_init, _disp_race, _disp_on, _disp_off, _disp_go, _disp_first, _disp_busy, _disp_pub, _disp_reset
         PUBLIC  _set_made, _set_place, loop_out, irq_vec, _slot2_rom, _slot2_ram
-        PUBLIC  _frame_count, _vbi_count, _nmi_pal, _sms_pal_probe, _shown_at
+        PUBLIC  _frame_count, _vbi_count, _nmi_pal, _sms_pal_probe, _shown_at, _shown_n
         EXTERN  _sets, loop0, loop1, loop2, loop3, _f_sl, _f_sh, _f_dx, _shift_new, _cut_buf, ztab
         EXTERN  bg_runs, bg_tiles, bg_mapa, bg_road, theme_cram, theme_zones, theme_livery, _track_theme, set_of
         EXTERN  spr_own, spr_things, _liv_tab, _race_livery, sat_bufs, _sat_made, lk_cr
@@ -82,6 +82,7 @@ slot2_bank:  defs 1             ; and the bank
 cram_top:    defs 4             ; the four colours the road changes, as a frame begins
 _frame_count: defs 2
 _vbi_count:  defs 1
+_shown_n:    defs 2             ; (the rigs': frames shown, in all)
 _nmi_pal:    defs 1
 hz50_n:      defs 1
 
@@ -659,6 +660,9 @@ fr_same:
         ld      (pub),a
 fr_clock:
         call    snd_frame
+        ld      hl,(_shown_n)
+        inc     hl
+        ld      (_shown_n),hl
         ld      hl,_vbi_count
         inc     (hl)
         ld      hl,(_frame_count)
