@@ -18,20 +18,19 @@ const (
 	VcsBar                 = 0x00 // HMOVE on every line: the left eight clocks are black
 )
 
-// VcsWidths is each row's width in the playfield's steps of four clocks
-// (the spike's: a straight line from 2 to 38; tools/a26/mkroad.py has the
-// same).
+// VcsWidths is each row's width in the playfield's steps of four clocks:
+// two rows have one width (a width is a page of the kernel's tables). The
+// spike's: from 2 to 38; tools/a26/mkroad.py has the same.
 func VcsWidths() (w [VcsRows]int) {
 	for k := range w {
-		w[k] = 2 + (36*k+VcsRows/2)/(VcsRows-1)
+		w[k] = 2 + (36*(k/2)+VcsRows/4)/(VcsRows/2-1)
 	}
 	return
 }
 
 // VcsRoad is the road's scanlines for rows whose left edges are left[k]
-// (steps; 0 the screen's left). A row's tar is the playfield: the left
-// half from its left edge to the middle, the right half from the middle to
-// its right edge. The missiles are the kerbs, four clocks wide: the left
+// (steps; 0 the screen's left). A row's tar is the playfield, from its
+// left edge for its width. The missiles are the kerbs, four clocks wide: the left
 // one a step left of the road's left edge, the right one at its right
 // edge. A kerb moves every line, by the row's step from the row above: at
 // most eight clocks right and seven left a line (what is left over the
@@ -60,7 +59,7 @@ func VcsRoad(left [VcsRows]int) [][]uint8 {
 			line := make([]uint8, VcsW)
 			for x := range line {
 				p := x / 4
-				on := p < 20 && p >= left[k] || p >= 20 && p < left[k]+w[k]
+				on := p >= left[k] && p < left[k]+w[k]
 				line[x] = ground
 				if on {
 					line[x] = tar

@@ -23,7 +23,7 @@ import (
 const (
 	cellShape = 0x83
 	cellRowX  = 0x84
-	bias      = 40
+	bias      = 20
 )
 
 type scene struct {
@@ -38,9 +38,9 @@ func check(err error) {
 }
 
 // scenes are roads whose middles wander: the first straight, then leans
-// and bends of every size, the screen's middle kept inside the road (its
-// edges may be off the screen, and may step further than a kerb can
-// follow in a row). (Tried a bounded number of times: a rule no road can
+// and bends of every size: a road may be all in one half of the screen or
+// off one side of it, and may step further than a kerb can follow in a
+// row. (Tried a bounded number of times: a rule no road can
 // meet must not hang the tool.)
 func scenes(n int) []scene {
 	rnd := rand.New(rand.NewSource(1))
@@ -49,14 +49,14 @@ func scenes(n int) []scene {
 	for try := 0; len(out) < n && try < 200000; try++ {
 		var s scene
 		// the nearest row's middle, its lean and its bend, in half steps
-		mid, lean, bend := 40+rnd.Intn(41)-20, rnd.Intn(9)-4, rnd.Intn(5)-2
+		mid, lean, bend := 40+rnd.Intn(121)-60, rnd.Intn(9)-4, rnd.Intn(5)-2
 		if len(out) == 0 {
 			mid, lean, bend = 40, 0, 0
 		}
 		ok := true
 		for k := look.VcsRows - 1; k >= 0; k-- {
 			s.Left[k] = (mid - w[k]) >> 1
-			if s.Left[k] < -20 || s.Left[k] >= 20 || s.Left[k]+w[k] <= 20 || s.Left[k]+w[k] > 60 {
+			if s.Left[k] < -20 || s.Left[k] > 40 {
 				ok = false
 			}
 			mid += lean

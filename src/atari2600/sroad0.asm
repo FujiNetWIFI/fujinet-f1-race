@@ -7,6 +7,6 @@
         ORG     $1000
         jmp     $1000           ; (never entered here)
         INCLUDE "road0.inc"
-        INCLUDE "rtab.inc"
+        INCLUDE "rtab0.inc"
 DSTART:
         END
