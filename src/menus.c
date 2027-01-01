@@ -41,6 +41,10 @@ void title(void)
     centre(13, "PAD: STEER.  A: BRAKE.");
     centre(14, "UP/DOWN: LOWER/HIGHER GEAR.");
     centre(15, "START: THE GAS BY HAND (B).");
+#elif defined(__SMS__)
+    centre(13, "PAD: STEER.  1: BRAKE.");
+    centre(14, "UP/DOWN: LOWER/HIGHER GEAR.");
+    centre(15, "PAUSE: THE GAS BY HAND (2).");
 #else
     centre(14, "STICK: STEER.  FIRE: BRAKE.");
     centre(15, "FORWARD: A LOWER GEAR.  BACK: A HIGHER.");
