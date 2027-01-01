@@ -59,7 +59,7 @@ on:     .res 1          ; where the next sprite goes in the table (four bytes ea
         .bss
 nspr:   .res 1
 bands:  .res BANDS      ; sprites in each band of eight lines
-last:   .res 2          ; where each of the two tables' sprites ended when it was last made
+last:   .res 3          ; where each of the three tables' sprites ended when it was last made
 ; what is in sight: the nearest first
 s_row:  .res S_CARS + S_THINGS
 s_pid:  .res S_CARS + S_THINGS
@@ -193,12 +193,12 @@ _spr_frame:
         bne     @ptl
         ; the table's sprites that were shown when it was last made, and are
         ; not now: off the screen
-@hide:  ldx     #0
+@hide:  sec
         lda     _oam_made
-        cmp     #>OAM_A
-        beq     @which
-        inx
-@which: sta     ptr1+1
+        sbc     #>OAM_A
+        tax
+        lda     _oam_made
+        sta     ptr1+1
         lda     #0
         sta     ptr1
         lda     last,x

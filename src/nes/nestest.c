@@ -11,7 +11,7 @@ void road_pre(void);
 void road_rows(void);
 void spr_reset(void);
 void spr_frame(void);
-void __fastcall__ prg_r6(uint8_t bank);
+
 extern const uint8_t test_tracks[], test_at_lo[], test_at_hi[], test_len_lo[], test_len_hi[];
 
 void main(void)
@@ -35,13 +35,11 @@ void main(void)
     car_lat = 10 << 8;
     disp_mode = 2;
     for (;;) {
-        while (made)
-            ;
         road_pre();
         prg_r6(4);              /* the rows' bank */
         road_rows();
         prg_r6(3);
         spr_frame();
-        made = 1;
+        disp_made();
     }
 }

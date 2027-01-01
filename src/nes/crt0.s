@@ -21,8 +21,14 @@
 ;               both of its lines) and how far to slide it, and MMC3 the
 ;               road's tiles (the kerb's colour and the dash are tiles:
 ;               six 1K banks of the same 64). The four bytes a row and
-;               the bank are the tables t_nt to t_bank, made by road.s,
-;               two sets of them: the loop reads the set `shown` says.
+;               the bank are the tables t_nt to t_bank, made by road.s.
+;
+; Three sets of those tables, and three of the sprites' (their pages): one
+; is on the screen, one made and waiting for the next frame, one being
+; made (disp_made; the blank's interrupt takes the waiting one). So a
+; frame that takes a little longer than the screen's is shown at the
+; screen's next all the same: it costs a frame shown twice, not half the
+; pace.
 ;
 ; The loop is the CPU's for those 112 lines; the program has the rest of
 ; the frame, and is only interrupted by it.
@@ -32,7 +38,9 @@
 ;
         .export         __STARTUP__ : absolute = 1
         .export         _exit
-        .exportzp       _mmc3_sel, _r6_bank, _nes_region, _disp_mode, _shown, _sky_shift, _pal_new, _made, _oam_made
+        .exportzp       _mmc3_sel, _r6_bank, _nes_region, _disp_mode, _shown, _sky_shift, _pal_new, _oam_made
+        .exportzp       _set_made, _disp_ready, _pad, _hud_new
+        .export         _disp_made, _race_ticks, _hud
         .import         _shift_new
         .export         _nes_frames, _oam, _prg_r6, _disp_wait, _pal
         .export         t_nt, t_ys, t_xs, t_lo, t_bank
@@ -65,9 +73,15 @@ _disp_mode:  .res 1             ; DM_*
 _shown:      .res 1             ; the set of the rows' tables on the screen: 0 or ROWS_SET
 _sky_shift:  .res 1             ; how far the sky has slid
 _pal_new:    .res 1             ; the palettes have changed: written in the next blank
-_made:       .res 1             ; the other set of the rows' tables is whole: it shows from the next frame
-_oam_made:   .res 1             ; the sprites' table being made (its page); the other is on the screen
+_set_made:   .res 1             ; the set being made: 0, ROWS_SET or twice that
+_disp_ready: .res 1             ; the set made and waiting for the next frame ($FF: none)
+_oam_made:   .res 1             ; the sprites' table being made (its page)
 oam_shown:   .res 1
+_pad:        .res 1             ; the controller: PAD_*
+_hud_new:    .res 1             ; the words have changed: 1 the clock's digits, 2 and over all of them
+tick_all:    .res 1             ; sixtieths of a second, counted by the blank
+tick_seen:   .res 1
+pal5:        .res 1             ; (50 Hz: frames to the fifth, which is two sixtieths)
 irq_step:    .res 1
 groups:      .res 1
 nes_count:   .res 2
@@ -77,9 +91,11 @@ cnt:         .res 2
 .segment "BSS"
 _nes_frames: .res 2             ; every vertical blank
 _pal:        .res 32            ; the palettes: the background's four, the sprites' four
+_hud:        .res 64            ; the words: two rows of tiles (name table A's rows 1 and 2)
+shifts:      .res 3             ; each set's slide of the sky
 
 .segment "OAM"
-_oam:        .res 512           ; (two tables: OAM_A, OAM_B)
+_oam:        .res 768           ; (three tables: OAM_A and the two pages after it)
 
 ; the rows' tables, a page each: a set's 56 entries from 0 and from ROWS_SET
 .segment "ROWTAB"
@@ -154,13 +170,20 @@ start:
         sta     _r6_bank
         lda     #$F8            ; the sprites all off the screen
 @ofs:   sta     OAM_A,x
-        sta     OAM_B,x
+        sta     OAM_A + $100,x
+        sta     OAM_A + $200,x
         inx
         bne     @ofs
         lda     #>OAM_A
         sta     oam_shown
-        lda     #>OAM_B
+        lda     #>OAM_A + 1
         sta     _oam_made
+        lda     #ROWS_SET
+        sta     _set_made
+        lda     #$FF
+        sta     _disp_ready
+        lda     #5
+        sta     pal5
 
 @v2:    bit     PPUSTATUS
         bpl     @v2
@@ -221,6 +244,52 @@ _prg_r6:
         sta     _r6_bank
         stx     MMC3_SEL
         sta     MMC3_DATA
+        rts
+
+; void disp_made(void): the set being made is whole: it is on the screen
+; from the next frame, and the third set is the one to make now. (If the
+; set made before has not had its turn yet, that is waited for: a caller
+; with something better to do looks at disp_ready itself first.)
+_disp_made:
+        lda     _disp_ready
+        bpl     _disp_made
+        lda     _set_made       ; its slide of the sky goes with it
+        asl     a
+        rol     a
+        rol     a
+        and     #3
+        tax
+        lda     _shift_new
+        sta     shifts,x
+        sec                     ; the set that is neither on the screen nor this one
+        lda     #3 * ROWS_SET
+        sbc     _shown
+        sbc     _set_made
+        tax
+        lda     _set_made
+        stx     _set_made
+        sta     _disp_ready
+        txa
+        asl     a
+        rol     a
+        rol     a
+        and     #3
+        clc
+        adc     #>OAM_A
+        sta     _oam_made
+        rts
+
+; uint8_t race_ticks(void): sixtieths of a second since it was last asked
+_race_ticks:
+        lda     tick_all
+        sec
+        sbc     tick_seen
+        pha
+        clc
+        adc     tick_seen
+        sta     tick_seen
+        pla
+        ldx     #0
         rts
 
 ; void disp_wait(void): until the next vertical blank has been and gone
@@ -306,23 +375,44 @@ nmi:    pha
         inc     _nes_frames
         bne     @f
         inc     _nes_frames+1
-@f:     lda     _disp_mode
+@f:     inc     tick_all        ; a sixtieth of a second; at 50 Hz every fifth frame is two
+        lda     _nes_region
+        beq     @t
+        dec     pal5
+        bne     @t
+        lda     #5
+        sta     pal5
+        inc     tick_all
+@t:     lda     #1              ; the controller: A, B, SELECT, START, up, down, left, right
+        sta     $4016
+        sta     _pad
+        lsr     a
+        sta     $4016
+@p:     lda     $4016
+        lsr     a
+        rol     _pad
+        bcc     @p
+        lda     _disp_mode
         cmp     #DM_RACE
-        bne     @x
-        bit     PPUSTATUS
-        lda     _made           ; a frame that is made: its rows, its sky, its sprites
-        beq     @kept
-        lda     _shown
-        eor     #ROWS_SET
+        beq     @race
+        jmp     @x
+@race:  bit     PPUSTATUS
+        lda     _disp_ready     ; a frame that is made: its rows, its sky, its sprites
+        bmi     @kept
         sta     _shown
-        lda     _shift_new
+        asl     a
+        rol     a
+        rol     a
+        and     #3
+        tax
+        lda     shifts,x
         sta     _sky_shift
-        ldx     oam_shown
-        lda     _oam_made
+        txa
+        clc
+        adc     #>OAM_A
         sta     oam_shown
-        stx     _oam_made
-        lda     #0
-        sta     _made
+        lda     #$FF
+        sta     _disp_ready
 @kept:  lda     #0
         sta     OAMADDR
         lda     oam_shown
@@ -340,7 +430,35 @@ nmi:    pha
         inx
         cpx     #32
         bne     @pal
-@same:  lda     #CTRL_RACE
+        beq     @worded         ; (the words wait a frame: the blank is short)
+@same:  lda     _hud_new
+        beq     @worded
+        cmp     #2
+        bcs     @all
+        lda     #$20            ; the clock's seven
+        sta     PPUADDR
+        lda     #$20 + 15
+        sta     PPUADDR
+        ldx     #15
+@clk:   lda     _hud,x
+        sta     PPUDATA
+        inx
+        cpx     #22
+        bne     @clk
+        beq     @wdone          ; (always)
+@all:   lda     #$20
+        sta     PPUADDR
+        sta     PPUADDR
+        ldx     #0
+@w:     lda     _hud,x
+        sta     PPUDATA
+        inx
+        cpx     #64
+        bne     @w
+@wdone: lda     #0
+        sta     _hud_new
+@worded:
+        lda     #CTRL_RACE
         sta     PPUCTRL
         lda     #0
         sta     PPUSCROLL

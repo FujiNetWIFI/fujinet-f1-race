@@ -49,10 +49,18 @@ DM_RACE   = 2
 IRQ_WORDS = 24                  ; at the end of line 23: the words are done, the sky slides
 IRQ_ARM   = NES_ROAD - 4 - 23 - 1       ; at the end of line 124: it sets one for line 126's end, the loop's
 
-ROWS_SET  = 64                  ; the rows' tables: a set's entries (two sets)
+ROWS_SET  = 64                  ; the rows' tables: a set's entries (three sets)
 
-OAM_A     = $0200               ; the sprites' two tables: one on the screen, one being made
-OAM_B     = $0300
+OAM_A     = $0200               ; the sprites' three tables, a page each
+
+PAD_A     = $80                 ; the controller, as the blank reads it
+PAD_B     = $40
+PAD_SELECT = $20
+PAD_START = $10
+PAD_UP    = $08
+PAD_DOWN  = $04
+PAD_LEFT  = $02
+PAD_RIGHT = $01
 
 TRACK     = $7A00               ; the circuit, a byte a slice: the bend + 7, bit 7 something to hit
 

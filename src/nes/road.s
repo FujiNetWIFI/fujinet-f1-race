@@ -16,7 +16,7 @@
         .export _road_pre, _road_rows, _road_reset, _road_slices, _shift_new, rsl, rsh
         .exportzp eyeslice, eyefrac
         .import t_nt, t_ys, t_xs, t_lo, t_bank, tddx
-        .importzp _car_slice, _car_frac, _car_lat, _shown
+        .importzp _car_slice, _car_frac, _car_lat, _set_made
         .importzp ptr1, ptr2, tmp1, tmp2, tmp3
 
         .include "nes.inc"
@@ -401,8 +401,7 @@ done:   clc
         sta     dxm
 .endmacro
 
-; void road_rows(void): the 56 rows, into the set of tables that is not on
-; the screen
+; void road_rows(void): the 56 rows, into the set of tables being made
 _road_rows:
         lda     #$FF
         sta     lasth
@@ -432,9 +431,7 @@ _road_rows:
         bcc     @line
         ldx     #$FF
 @line:  stx     linek
-        lda     _shown
-        eor     #ROWS_SET
-        tax
+        ldx     _set_made
         .include "rowcode.inc"
         rts
         .assert <TRACK = 0, error, "the circuit's table begins a page (road_rows adds only its high byte)"
