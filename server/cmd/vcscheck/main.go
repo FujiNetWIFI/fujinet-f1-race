@@ -38,9 +38,10 @@ func check(err error) {
 }
 
 // scenes are roads whose middles wander: the first straight, then leans
-// and bends of every size the kerbs can follow, the road's middle kept
-// inside it and its edges on the screen. (Tried a bounded number of times:
-// a rule no road can meet must not hang the tool.)
+// and bends of every size, the screen's middle kept inside the road (its
+// edges may be off the screen, and may step further than a kerb can
+// follow in a row). (Tried a bounded number of times: a rule no road can
+// meet must not hang the tool.)
 func scenes(n int) []scene {
 	rnd := rand.New(rand.NewSource(1))
 	w := look.VcsWidths()
@@ -48,20 +49,14 @@ func scenes(n int) []scene {
 	for try := 0; len(out) < n && try < 200000; try++ {
 		var s scene
 		// the nearest row's middle, its lean and its bend, in half steps
-		mid, lean, bend := 40+rnd.Intn(5)-2, rnd.Intn(5)-2, rnd.Intn(3)-1
+		mid, lean, bend := 40+rnd.Intn(41)-20, rnd.Intn(9)-4, rnd.Intn(5)-2
 		if len(out) == 0 {
 			mid, lean, bend = 40, 0, 0
 		}
 		ok := true
 		for k := look.VcsRows - 1; k >= 0; k-- {
 			s.Left[k] = (mid - w[k]) >> 1
-			if k < look.VcsRows-1 {
-				d := s.Left[k+1] - s.Left[k]
-				if d < -7 || d > 7 || d+w[k+1]-w[k] > 7 || d+w[k+1]-w[k] < -7 {
-					ok = false
-				}
-			}
-			if s.Left[k] < 1 || s.Left[k] >= 20 || s.Left[k]+w[k] <= 20 || s.Left[k]+w[k] > 39 {
+			if s.Left[k] < -20 || s.Left[k] >= 20 || s.Left[k]+w[k] <= 20 || s.Left[k]+w[k] > 60 {
 				ok = false
 			}
 			mid += lean
@@ -106,11 +101,10 @@ func main() {
 		check(err)
 		check(json.Unmarshal(js, &list))
 		tv := palette(filepath.Join(*shots, "tv.pal"))
-		w := look.VcsWidths()
 		wrong := 0
 		for i, s := range list {
 			got, wide, high := ppm(filepath.Join(*shots, fmt.Sprintf("p%03d.ppm", i)))
-			want := look.VcsRoad(s.Left, 4*(s.Left[0]-1)+kerbAt, 4*(s.Left[0]+w[0])+kerbAt)
+			want := look.VcsRoad(s.Left)
 			// the road's first line: the first under the sky that has the bar
 			top := -1
 			for y := 0; y < high && top < 0; y++ {
@@ -168,15 +162,6 @@ func main() {
 	default:
 		flag.Usage()
 		os.Exit(2)
-	}
-}
-
-// kerbAt is where an object set down at clock x by the spike's POS is.
-var kerbAt = 0
-
-func init() {
-	if v := os.Getenv("KERB"); v != "" {
-		fmt.Sscan(v, &kerbAt)
 	}
 }
 

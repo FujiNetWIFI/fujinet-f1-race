@@ -33,6 +33,59 @@ WAIT12: rts                     ; (jsr WAIT12: twelve cycles)
         ERROR   "POS's loop crosses a page"
         ENDIF
 
+; KCLAMP -- a kerb's place A (signed) kept to 1..40.
+KCLAMP: bmi     KC1
+        cmp     #2
+        bcc     KC1
+        cmp     #40
+        bcc     KC9
+        lda     #40
+        rts
+KC1:    lda     #1
+KC9:    rts
+; HCLAMP -- a step A (signed) kept to what a line's motion can be: -7..8.
+HCLAMP: bmi     HC1
+        cmp     #9
+        bcc     HC9
+        lda     #8
+        rts
+HC1:    cmp     #$F9
+        bcs     HC9
+        lda     #$F9
+HC9:    rts
+; KCLOCK -- the clock POS is asked for a kerb at place A.
+KCLOCK: cmp     #40
+        bcc     KK1
+        lda     #0
+KK1:    asl     a
+        asl     a
+        ora     #1
+        rts
+WTAB:   RWIDE
+; the same two, in line (a row's four are 48 cycles of calls otherwise)
+KCL     MACRO
+        bmi     KCA
+        cmp     #2
+        bcc     KCA
+        cmp     #40
+        bcc     KCB
+        lda     #40
+        bne     KCB
+KCA:    lda     #1
+KCB:
+        ENDM
+HCL     MACRO
+        bmi     HCA
+        cmp     #9
+        bcc     HCB
+        lda     #8
+        bne     HCB
+HCA:    cmp     #$F9
+        bcs     HCB
+        lda     #$F9
+HCB:
+        ENDM
+
 START:  ldx     #0
         txa
 CLR:    sta     0,x
@@ -55,56 +108,10 @@ FRAME:  lda     #2
         sta     VSYNC
         lda     #43             ; the blank: 37 lines
         sta     TIM64T
-        ; the rows' bytes: the shape changes every 64 frames (SHAPE's top
-        ; bit: they are a rig's, left as they are)
-        bit     SHAPE
-        bmi     HMS
-        lda     MFRAME
-        asl     a
-        rol     a
-        rol     a
-        and     #3
-        tax
-        lda     SHPLO,x
-        sta     SHP
-        lda     SHPHI,x
-        sta     SHP+1
-        ldy     #ROWS-1
-ROWL:   lda     (SHP),y
-        sta     ROWX,y
-        dey
-        bpl     ROWL
-        ; a row's kerbs move, a line, by its step from the row above (the
-        ; other way: an object moves left by its motion)
-HMS:    ldx     #ROWS-1
-HML:    lda     ROWX-1,x
-        sec
-        sbc     ROWX,x
-        asl     a
-        asl     a
-        asl     a
-        asl     a
-        sta     ROWH,x
-        dex
-        bne     HML
-        stx     ROWH            ; (the first row: set down where it is)
-        ; where the kerbs are set down: the left one's right edge on the
-        ; road's left edge, the right one's left edge on its right
-        ; (POS sets a missile down a clock left of what it is asked)
-        lda     ROWX
-        sec
-        sbc     #RBIAS+1
-        asl     a
-        asl     a
-        ora     #1
-        sta     M0X
-        lda     ROWX
-        clc
-        adc     #W0-RBIAS
-        asl     a
-        asl     a
-        ora     #1
-        sta     M1X
+        ldx     #ROWS
+        stx     KEND
+        ldx     #ROWS/2
+        jsr     KL
         ; the kerbs set down, in the blank (a line each, and one for the
         ; motion that finishes it; an object near the right edge takes two)
         lda     M0X
@@ -158,6 +165,104 @@ BOTL:   sta     WSYNC
         lda     #35             ; the overscan: 30 lines
         sta     TIM64T
         inc     MFRAME
+        ; The rows' bytes for the next frame, in the overscan: the shape
+        ; changes every 64 frames (SHAPE's top
+        ; bit: they are a rig's, left as they are)
+        bit     SHAPE
+        bmi     HMS
+        lda     MFRAME
+        asl     a
+        rol     a
+        rol     a
+        and     #3
+        tax
+        lda     SHPLO,x
+        sta     SHP
+        lda     SHPHI,x
+        sta     SHP+1
+        ldy     #ROWS-1
+ROWL:   lda     (SHP),y
+        sta     ROWX,y
+        dey
+        bpl     ROWL
+        ; The kerbs. A kerb's place is in steps of four clocks: the left
+        ; one's is a step left of the road's left edge, the right one's the
+        ; road's right edge; under 2 or over 39 it is off the screen and
+        ; kept at 1 or 40, which are both under the eight clocks HMOVE
+        ; blacks out at the left (40 comes round). A row's byte is the two
+        ; motions a line that take them there from the row above: at most
+        ; eight clocks right, seven left; what is left over the next row
+        ; makes up.
+HMS:    lda     ROWX
+        sec
+        sbc     #RBIAS+1
+        jsr     KCLAMP
+        sta     K0
+        lda     ROWX
+        clc
+        adc     #W0-RBIAS
+        jsr     KCLAMP
+        sta     K1
+        lda     #0
+        sta     ROWH
+        ; where they are set down (POS sets a missile down a clock left of
+        ; what it is asked; 40 is clock 0)
+        lda     K0
+        jsr     KCLOCK
+        sta     M0X
+        lda     K1
+        jsr     KCLOCK
+        sta     M1X
+        ldx     #ROWS/2         ; (the first half of the rows here, the rest in the blank:
+        stx     KEND            ;   all of them are more than either has)
+        ldx     #1
+        jsr     KL
+        jmp     OV1
+KL:     lda     ROWX,x
+        sec
+        sbc     #RBIAS+1
+        KCL
+        sec
+        sbc     K0
+        HCL
+        tay
+        clc
+        adc     K0
+        sta     K0
+        tya
+        eor     #$FF
+        clc
+        adc     #1
+        asl     a
+        asl     a
+        asl     a
+        asl     a
+        sta     ROWH,x
+        lda     ROWX,x
+        clc
+        adc     WTAB,x
+        sec
+        sbc     #RBIAS
+        KCL
+        sec
+        sbc     K1
+        HCL
+        tay
+        clc
+        adc     K1
+        sta     K1
+        tya
+        eor     #$FF
+        clc
+        adc     #1
+        and     #15
+        ora     ROWH,x
+        sta     ROWH,x
+        inx
+        cpx     KEND
+        beq     KLX
+        jmp     KL
+KLX:    rts
 OV1:    lda     INTIM
         bne     OV1
         jmp     FRAME

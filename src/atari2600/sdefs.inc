@@ -25,6 +25,9 @@ ZPC     SET     ZPC+size
         VAR     ROWH,24         ; its kerbs' motion a line (the high nibble)
         VAR     M0X,1           ; where the kerbs are set down, clocks
         VAR     M1X,1
+        VAR     K0,1            ; (the blank's: a kerb's place as the rows are gone down)
+        VAR     K1,1
+        VAR     KEND,1
 
 GNDA    EQU     $C6             ; the ground's two greens,
 GNDB    EQU     $C8
