@@ -42,11 +42,11 @@ const (
 	NesSkyLo  = 64  // the lower sky's first line
 	NesRoad   = 128 // the road's first line: the loop's work is from here to the frame's end
 	NesEnd    = NesH
-	NesN      = 56  // rows of road, two lines each
-	NesFar    = 8   // the farthest rows, whose ground has no bands
-	NesHills  = 24  // lines of hills over the road
-	NesCloudY = 38  // the clouds' first line
-	NesOwnW   = 32  // the player's own car
+	NesN      = 56 // rows of road, two lines each
+	NesFar    = 8  // the farthest rows, whose ground has no bands
+	NesHills  = 24 // lines of hills over the road
+	NesCloudY = 38 // the clouds' first line
+	NesOwnW   = 32 // the player's own car
 	NesOwnH   = 21
 	NesOwnX   = (NesW - NesOwnW) / 2
 	NesCars   = 4  // the other cars shown: the nearest four
@@ -413,8 +413,32 @@ func NesSprites(sc *Scene) []NesCell {
 }
 
 // NesField paints the PPU's 240 lines as the client makes them, in
-// classes, but for the words (lines 8 to 31 are sky here).
+// classes, but for the words (their lines are sky here).
 func NesField(c *Canvas, sc *Scene) {
+	NesBack(c, sc)
+	// the sprites: on a line the first eight that have it, the first of
+	// those with ink on a pixel
+	cells := NesSprites(sc)
+	for y := 0; y < NesH; y++ {
+		var on []*NesCell
+		for n := range cells {
+			if cl := &cells[n]; y >= cl.Y && y < cl.Y+16 && len(on) < NesOnLine {
+				on = append(on, cl)
+			}
+		}
+		for n := len(on) - 1; n >= 0; n-- {
+			cl := on[n]
+			for i := 0; i < 8; i++ {
+				if ink := cl.at(i, y-cl.Y); ink != 0 {
+					c.Set(cl.X+i, y, cl.Inks[ink])
+				}
+			}
+		}
+	}
+}
+
+// NesBack is the background alone: the sky and the road.
+func NesBack(c *Canvas, sc *Scene) {
 	shift := AtariShift(sc.Head)
 	clouds := AtariClouds()
 	for y := 0; y < NesRoad; y++ {
@@ -456,25 +480,6 @@ func NesField(c *Canvas, sc *Scene) {
 	for s := range slots {
 		row(s, NesEnd-2-2*s)
 		row(s, NesEnd-1-2*s)
-	}
-	// the sprites: on a line the first eight that have it, the first of
-	// those with ink on a pixel
-	cells := NesSprites(sc)
-	for y := 0; y < NesH; y++ {
-		var on []*NesCell
-		for n := range cells {
-			if cl := &cells[n]; y >= cl.Y && y < cl.Y+16 && len(on) < NesOnLine {
-				on = append(on, cl)
-			}
-		}
-		for n := len(on) - 1; n >= 0; n-- {
-			cl := on[n]
-			for i := 0; i < 8; i++ {
-				if ink := cl.at(i, y-cl.Y); ink != 0 {
-					c.Set(cl.X+i, y, cl.Inks[ink])
-				}
-			}
-		}
 	}
 }
 
@@ -519,7 +524,7 @@ func NesColours(th *Theme) (class [NClasses]uint8) {
 		class[cl] = uint8(pal.Nearest(set, v))
 	}
 	class[CKerbB], class[CCloud], class[CHelmet], class[CHudFg], class[CHudHi] = class[CLine], class[CLine], class[CLine], class[CLine], class[CLine] // (one white)
-	class[CHudDim], class[CLight] = class[CRoadA], class[CKerbA]                                                                                     // (a lamp is the kerb's red, or the road's grey)
+	class[CHudDim], class[CLight] = class[CRoadA], class[CKerbA]                                                                                      // (a lamp is the kerb's red, or the road's grey)
 	return
 }
 

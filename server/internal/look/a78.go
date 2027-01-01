@@ -39,8 +39,8 @@ const (
 	A7Lines  = 192
 	A7Slots  = (A7Lines - A7Top) / 2
 	A7Pics   = 58 // the slots from the bottom whose lists may have pictures: the rows', and ten over them
-	A7Hills  = 16  // lines of far hills over the road
-	A7CloudY = 10  // the clouds' first line under the words, and how many
+	A7Hills  = 16 // lines of far hills over the road
+	A7CloudY = 10 // the clouds' first line under the words, and how many
 	A7CloudN = 14
 	A7Back   = 256 // the backdrop comes round every this many pixels
 	A7Sky    = 10  // lines a shade of sky

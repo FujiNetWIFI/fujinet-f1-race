@@ -1,6 +1,6 @@
 # FujiNet F1 Racer
 
-.PHONY: test f1d web look run vet editor-test gen-atari atari gen-atari48 atari48 gen-atari5200 atari5200 gen-atari7800 atari7800 FORCE
+.PHONY: test f1d web look run vet editor-test gen-atari atari gen-atari48 atari48 gen-atari5200 atari5200 gen-atari7800 atari7800 gen-nes nes FORCE
 
 FUJINET_LIB = 5.1.0
 PYTHON ?= python3
@@ -35,6 +35,7 @@ editor-test: f1d
 	build/f1d -stream 127.0.0.1:19918 -web 127.0.0.1:19919 -data build/webdata -roms build/roms & pid=$$!; sleep 1; \
 	python3 tools/webrig.py http://127.0.0.1:19919/ tools/webtests/smoke.py build/webshots; code=$$?; kill $$pid; exit $$code
 
+comma := ,
 # ---- the clients ------------------------------------------------------------
 gen/server.h: FORCE
 	@mkdir -p gen
@@ -86,5 +87,14 @@ gen-atari7800: gen/server.h
 
 atari7800: gen-atari7800
 	defoogi make -f tools/atari7800/build.mk $(if $(TEST),TEST=$(TEST)) $(if $(XFLAGS),XFLAGS="$(XFLAGS)")
+
+# The NES: an MMC3 image for the FujiNet NES cartridge (src/nes,
+# tools/nes/build.mk). Its pictures and tables are the server's own
+# (server/cmd/nesgen).
+gen-nes: gen/server.h
+	cd server && go run ./cmd/nesgen -o ../gen/nes $(if $(TEST),-scene 40$(comma)128$(comma)10)
+
+nes: gen-nes
+	defoogi make -f tools/nes/build.mk $(if $(TEST),TEST=$(TEST)) $(if $(XFLAGS),XFLAGS="$(XFLAGS)")
 
 FORCE:
