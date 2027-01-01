@@ -48,9 +48,9 @@
         defc    SAT_SIZE = 64 + 128 + 1 ; (sprites.asm)
 
         PUBLIC  _disp_init, _disp_race, _disp_on, _disp_off, _disp_go, _disp_first, _disp_busy, _disp_pub, _disp_reset
-        PUBLIC  _set_made, _set_place, _sets, loop_out, irq_vec, _slot2_rom, _slot2_ram
+        PUBLIC  _set_made, _set_place, loop_out, irq_vec, _slot2_rom, _slot2_ram
         PUBLIC  _frame_count, _vbi_count, _nmi_pal, _sms_pal_probe, _shown_at
-        EXTERN  loop0, loop1, loop2, loop3, _f_sl, _f_sh, _f_dx, _shift_new, _cut_buf, ztab
+        EXTERN  _sets, loop0, loop1, loop2, loop3, _f_sl, _f_sh, _f_dx, _shift_new, _cut_buf, ztab
         EXTERN  bg_runs, bg_tiles, bg_mapa, bg_road, theme_cram, theme_zones, theme_livery, _track_theme, set_of
         EXTERN  spr_own, spr_things, _liv_tab, _race_livery, sat_bufs, _sat_made, lk_cr
         EXTERN  job_state, job_area, job_cell, job_n, job_src
@@ -83,7 +83,6 @@ _frame_count: defs 2
 _vbi_count:  defs 1
 _nmi_pal:    defs 1
 hz50_n:      defs 1
-_sets:       defs 4 * SET_SIZE
 
         SECTION code_user
 

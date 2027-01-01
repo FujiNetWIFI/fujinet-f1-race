@@ -211,6 +211,7 @@ void race_enter(void)
     run_pose();
     road_reset();
     cuts_reset();
+    ev_init();
     spr_reset();
     road_pre();
     road_w();

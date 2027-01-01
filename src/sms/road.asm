@@ -40,11 +40,12 @@
         defc    s_ddxh = $D900          ; and its top byte
         defc    s_zone = $DA00          ; its zone, times 8
         defc    ztab = $DB00            ; a zone's eight bytes (smsgen: theme_zones)
+        defc    _sets = $D800 - 4 * SET_SIZE    ; the four sets of rows (disp.asm): a set's stream begins on a multiple of 8
 
-        PUBLIC  _road_pre, _road_w, _road_ev, _road_sums, _road_reset, _road_cuts, _cuts_reset, _shift_new, _cut_buf, set_of
-        PUBLIC  _f_sl, _f_sh, _f_dx, _w_ddx, ztab, set_base, eyeslice, eyefrac
+        PUBLIC  _road_pre, _road_w, _road_ev, _ev_init, _road_sums, _road_reset, _road_cuts, _cuts_reset, _shift_new, _cut_buf, set_of
+        PUBLIC  _f_sl, _f_sh, _f_dx, _w_ddx, ztab, set_base, eyeslice, eyefrac, _sets
         EXTERN  _car_slice, _car_frac, _car_lat, _road_slices
-        EXTERN  _sets, _set_made, _set_place, zinv, zrow, tddx, row_r8, bg_road, cut_groups
+        EXTERN  _set_made, _set_place, zinv, zrow, tddx, row_r8, bg_road, cut_groups
         PUBLIC  cut_code, ct_new
 
         SECTION bss_user
@@ -64,6 +65,8 @@ _shift_new: defs 1              ; how far the sky is slid in the set being made
 fill_sp:    defs 2
 ev_n:       defs 1
 ev_st:      defs 2
+ev_fix:     defs 4 * 4          ; a set's two events whose colours go elsewhere (0: none)
+ev_fixat:   defs 2
 line_seen:  defs 1              ; the line across the road is in sight:
 line_n:     defs 1              ; on so many of the colours' events,
 line_hi:    defs 2              ; the nearest of them from here down
@@ -430,6 +433,33 @@ wf_none:
 ; a run for each half slice: a table says which row is its first.
 _road_ev:
         ld      a,l
+        push    af
+        add     a,a
+        add     a,a
+        ld      e,a
+        ld      d,0
+        ld      hl,ev_fix
+        add     hl,de
+        ld      (ev_fixat),hl
+        ld      b,2             ; the two events the line had otherwise, when this set was last filled
+ev_un:  ld      e,(hl)
+        inc     hl
+        ld      d,(hl)
+        inc     hl
+        ld      a,d
+        or      e
+        jr      z,ev_un1
+        ld      a,INK_G
+        ld      (de),a
+        dec     hl
+        xor     a
+        ld      (hl),a
+        dec     hl
+        ld      (hl),a
+        inc     hl
+        inc     hl
+ev_un1: djnz    ev_un
+        pop     af
         call    set_of
         push    hl
         ld      de,SET_ST
@@ -471,12 +501,11 @@ ef_cnt: sub     c               ; ...so this half slice has so many
         add     a,c
         ld      c,a
         ld      h,0
+        add     hl,hl
         ld      d,h
         ld      e,l
         add     hl,hl
-        add     hl,hl
-        add     hl,hl
-        add     hl,de           ; nine bytes of stores an event
+        add     hl,de           ; six bytes of stores an event
         ex      de,hl
         ld      hl,ef_end
         or      a
@@ -515,16 +544,17 @@ ef_zone:
         inc     l
         ld      a,(hl)
         pop     hl
-        ld      bc,-5
+        ld      bc,-6
         ret                     ; (into the stores)
+        ; (An event's eight bytes are in one page: the sets are where they
+        ; are for that. Where its colours go is written once, ev_init, and
+        ; again after the line has had it otherwise.)
         REPT    EV_NEAR
         ld      (hl),a
-        dec     hl
+        dec     l
         ld      (hl),e
-        dec     hl
+        dec     l
         ld      (hl),d
-        dec     hl
-        ld      (hl),INK_G
         add     hl,bc
         ENDR
 ef_end: exx
@@ -558,6 +588,12 @@ ef_next:
         inc     hl
         inc     hl              ; the event after: where its colours go
         ld      (hl),INK_G + 1
+        ex      de,hl
+        ld      hl,(ev_fixat)
+        ld      (hl),e
+        inc     hl
+        ld      (hl),d
+        ex      de,hl
         inc     hl
         inc     hl
         ld      a,(hl)          ; its kerb,
@@ -585,9 +621,36 @@ rr_far: ld      a,(line_n)
         inc     hl
         inc     hl              ; the farthest: 8 n - 2 under, then its third byte
         ex      de,hl
+        ld      hl,(ev_fixat)
+        inc     hl
+        inc     hl
+        ld      (hl),e
+        inc     hl
+        ld      (hl),d
         ld      hl,ztab + ZONE_LINE + 4
         ld      bc,4
         ldir
+        ret
+
+; void ev_init(void): a race's first frame: every event of every set sends
+; its colours where the ground's is
+_ev_init:
+        ld      hl,ev_fix
+        ld      b,16
+ei_1:   ld      (hl),0
+        inc     hl
+        djnz    ei_1
+        ld      hl,_sets + SET_ST + 2
+        ld      c,4
+ei_2:   ld      b,SET_PAIRS + 1
+        ld      de,8
+ei_3:   ld      (hl),INK_G
+        add     hl,de
+        djnz    ei_3
+        ld      de,SET_SIZE - 8 * (SET_PAIRS + 1)
+        add     hl,de
+        dec     c
+        jr      nz,ei_2
         ret
 
 ; void road_sums(void): the loop's sums for the set being made, here and

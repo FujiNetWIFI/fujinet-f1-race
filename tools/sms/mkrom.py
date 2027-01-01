@@ -26,7 +26,8 @@ BANK = 0x4000
 WIN = 0x3000
 CLAIM = 0x7FDC
 FENCE = (0x7FD8, 0x7FF0)
-BSS_MAX = 0xD800                # over them the ring's four pages (src/sms/road.asm), then the stack, down from DFF0h
+BSS_MAX = 0xD800 - 4 * 520      # (and under them the four sets of rows)
+BSS_OLD = 0xD800                # over them the ring's four pages (src/sms/road.asm), then the stack, down from DFF0h
 MIN_BANKS = 8                   # (128K at least: a power of two, a Sega-mapper image's size)
 
 

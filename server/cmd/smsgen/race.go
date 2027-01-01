@@ -346,6 +346,9 @@ func raceGen(out, head string) {
 		"bg_tiles:\n        BINARY  \"bgtiles.bin\"\nbg_mapa:\n        BINARY  \"mapa.bin\"\n" +
 		"        SECTION rodata_user\nbg_road:\n        BINARY  \"roadmap.bin\"\n" + strings.Replace(f.file("rodata_user"), "        SECTION rodata_user\n", "", 1)
 	check(os.WriteFile(filepath.Join(out, "racedata.asm"), []byte(text), 0o644))
+	if setLand%8 != 0 || setSize%8 != 0 || setSize != 520 {
+		check(fmt.Errorf("a set is %d bytes, its stream %d in: src/sms/road.asm has the sets where an event's bytes are in one page", setSize, setLand))
+	}
 	if v.LatX != 477 || v.LatD != 1280 {
 		check(fmt.Errorf("the road's numbers are not the ones src/sms/road.asm has: %d, %d", v.LatX, v.LatD))
 	}
@@ -374,8 +377,8 @@ func farGen(out, head string) {
 			"        ld      a,(ring0)\n        add     a,h\n        ld      l,a\n        ld      h,s_zone / 256\n        ld      a,(hl)\n        cp      ZONE_LINE\n        jr      nz,ef%dz\n", int(v.Z[k])&255, int(v.Z[k])>>8, k)
 		fmt.Fprintf(&e, "        ld      hl,line_seen\n        ld      a,(hl)\n        or      a\n        jr      nz,ef%dl\n        inc     (hl)\n        push    iy\n        pop     hl\n        ld      de,%d\n        add     hl,de\n        ld      (line_hi),hl\n"+
 			"ef%dl:  ld      hl,line_n\n        inc     (hl)\n        ld      a,ZONE_LINE\n", k, at+6, k)
-		fmt.Fprintf(&e, "ef%dz:  ld      l,a\n        ld      h,ztab / 256\n        ld      a,(hl)\n        ld      (iy+%d),a\n        inc     l\n        ld      a,(hl)\n        ld      (iy+%d),a\n"+
-			"        inc     l\n        ld      a,(hl)\n        ld      (iy+%d),a\n        inc     l\n        ld      a,(hl)\n        ld      (iy+%d),a\n", k, at+2, at+3, at+4, at+5)
+		fmt.Fprintf(&e, "ef%dz:  ld      l,a\n        ld      h,ztab / 256\n        inc     l\n        ld      a,(hl)\n        ld      (iy+%d),a\n"+
+			"        inc     l\n        ld      a,(hl)\n        ld      (iy+%d),a\n        inc     l\n        ld      a,(hl)\n        ld      (iy+%d),a\n", k, at+3, at+4, at+5)
 	}
 	check(os.WriteFile(filepath.Join(out, "wfar.inc"), []byte(w.String()), 0o644))
 	check(os.WriteFile(filepath.Join(out, "efar.inc"), []byte(e.String()), 0o644))

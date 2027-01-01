@@ -55,6 +55,7 @@ void road_ev(uint8_t set) __z88dk_fastcall;
 void road_sums(void);
 void road_cuts(void);
 void cuts_reset(void);
+void ev_init(void);
 extern uint8_t nmi_pal;                 /* a 50 Hz console */
 extern volatile uint8_t vbi_count;      /* +1 a frame of the display */
 
