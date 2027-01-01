@@ -13,6 +13,7 @@ WorkingDirectory=/srv/fujinet-f1-race
 ExecStart=/srv/fujinet-f1-race/f1d -stream :9918 -data /var/lib/f1d -lobby prod -region us -url tcp://fujinet.online:9918/
 Environment=F1_CLIENT_ATARI=tnfs://apps.irata.online/fujinet-f1/atari/f1.atr
 Environment=F1_CLIENT_ATARI5200=tnfs://apps.irata.online/fujinet-f1/atari5200/f1.a52
+Environment=F1_CLIENT_ATARI2600=tnfs://apps.irata.online/fujinet-f1/atari2600/f1.bin
 Environment=F1_CLIENT_ATARI7800=tnfs://apps.irata.online/fujinet-f1/atari7800/f1.a78
 Environment=F1_CLIENT_NES=tnfs://apps.irata.online/fujinet-f1/nes/f1.nes
 Environment=F1_CLIENT_SMS=tnfs://apps.irata.online/fujinet-f1/sms/f1.sms

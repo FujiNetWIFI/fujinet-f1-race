@@ -42,12 +42,14 @@ The server is `fujinet.online:9918`, and the game is in the FujiNet Lobby
     tnfs://apps.irata.online/fujinet-f1/atari7800/f1.a78
     tnfs://apps.irata.online/fujinet-f1/nes/f1.nes
     tnfs://apps.irata.online/fujinet-f1/sms/f1.sms
+    tnfs://apps.irata.online/fujinet-f1/atari2600/f1.bin   (f1-pal.bin for a PAL console)
 
 A room's host picks the circuit, the laps, how many of the other cars the
 server drives and how well, and whether a qualifying lap sets the grid.
 No FujiNet cartridge for the 7800, the NES or the Master System has been
 built yet: their clients have run in emulators only (FujiNet Go Atari
-7800, NES and SMS, MAME).
+7800, NES and SMS, MAME). The 2600's has been tested
+in FujiNet Go 2600's Stella only.
 
 The game is our own: the mechanics are the genre's (a road seen from behind
 the car, a qualifying lap, gears), the circuits, the cars, the signs, the
