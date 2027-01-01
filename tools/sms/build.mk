@@ -18,7 +18,7 @@ R := r2r/sms$(SFX)
 G := gen/sms
 
 TARGET := +sms
-CFLAGS := $(TARGET) -compiler=sdcc -SO2 -D__SMS__ \
+CFLAGS := $(TARGET) -compiler=sdcc -SO2 -D__SMS__ -D__fastcall__= \
 	-Isrc -Isrc/platform-specific -Igen -I$(G) -Isrc/sms -Isrc/atari \
 	$(if $(filter 1,$(TEST)),-DTEST_BUILD -DTEST_NO_NET) $(XFLAGS)
 ASFLAGS := -Ca-I$(G) -Ca-Isrc/sms
@@ -30,7 +30,7 @@ HDRS := $(wildcard src/*.h src/platform-specific/*.h src/sms/*.h) gen/server.h
 INCS := $(G)/z80car.inc $(G)/race.inc $(G)/wfar.inc $(G)/efar.inc
 
 SRC := src/sms/plat.c src/sms/race.c src/sms/run.c src/sms/scr.c src/sms/input.c \
-	$(if $(filter 1,$(TEST)),src/test.c $(G)/testtrack.asm) \
+	$(if $(filter 1,$(TEST)),src/test.c $(G)/testtrack.asm,src/main.c src/net.c src/ui.c src/menus.c src/room.c src/drive.c src/appkey.c src/sms/nsbox.c) \
 	src/sms/map.asm src/sms/disp.asm src/sms/road.asm src/sms/sprites.asm src/sms/snd.asm src/z80/car.asm src/z80/others.asm \
 	$(G)/tables.asm $(G)/racedata.asm $(G)/loop.asm $(G)/sprites.asm $(G)/cuts.asm
 OBJ := $(patsubst %,$(B)/%.o,$(basename $(SRC)))

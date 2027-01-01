@@ -22,6 +22,9 @@
 #include "game.h"
 #include "proto.h"
 #include "nstrans.h"
+extern uint8_t ns_budget, net_bad, net_credited;
+extern uint8_t snap[];
+uint8_t ns_frame(void);
 #endif
 
 #define SAY_EVERY  6            /* steps between our words to the server */
@@ -305,7 +308,7 @@ static void link(void)
             break;
         ns_budget = LINK_BYTES - took;
         was = nst_taken;
-        n = nst_frame();
+        n = ns_frame();
         took += (uint8_t)(nst_taken - was);
         if (!n)
             break;

@@ -47,8 +47,8 @@ static uint8_t ak_open(uint8_t key, uint8_t mode)
     id[5] = 0;
     return sio(0xDC, 0x80, id, 6, 0);
 }
-#elif defined(__ATARI5200__) || defined(__ATARI7800__) || defined(__NES__)
-/* The 5200, the 7800 and the NES ask their cartridge (src/atari5200/nsbox.c,
+#elif defined(__ATARI5200__) || defined(__ATARI7800__) || defined(__NES__) || defined(__SMS__)
+/* The 5200, the 7800, the NES and the Master System ask their cartridge (src/atari5200/nsbox.c,
  * src/atari7800/nsbox.c, src/nes/nsbox.c). */
 #define BOX_APPKEYS
 uint8_t __fastcall__ box_key_open(uint8_t key, uint8_t mode);

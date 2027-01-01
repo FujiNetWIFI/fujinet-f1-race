@@ -5,13 +5,13 @@
 
 #include <stdint.h>
 
-#if defined(__ATARI__) || defined(__ATARI5200__) || defined(__ATARI7800__) || defined(__NES__)
+#if defined(__ATARI__) || defined(__ATARI5200__) || defined(__ATARI7800__) || defined(__NES__) || defined(__SMS__)
 #define nst_buf   ns_fbuf     /* nstream.s; the 5200's, the 7800's and the NES's nsbox.s */
 #define nst_taken ns_taken
 #define nst_tbuf  ns_tbuf
 #define NST_SEND              /* the link frames what we send itself */
 #endif
-#if defined(__ATARI5200__) || defined(__ATARI7800__) || defined(__NES__)
+#if defined(__ATARI5200__) || defined(__ATARI7800__) || defined(__NES__) || defined(__SMS__)
 /* The link is a cartridge's mailbox, which the program works a step at a
  * time: what is queued to send goes only as the race's loop, or a screen's
  * tick, turns (the Atari's goes by its interrupts). */
