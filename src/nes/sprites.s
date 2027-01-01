@@ -19,15 +19,17 @@
 ; What is in sight is looked for on alternate frames, the cars one and the
 ; things the next (it is long, and may be a frame old without harm), and
 ; put where the road is every frame: a row's slide says where its middle
-; is (road.s keeps all sixteen bits of it in rsl and rsh).
+; is (the set's t_xs, and t_nt for the table it is in: the timed loop has
+; done its sums by now). A row that is all ground has no slide: nothing
+; that stands on it is shown.
 ;
         .export _spr_frame, _spr_reset
         .export _spr_n := nspr          ; (the rigs': how many sprites a frame has)
         .import pw, prow, pnrow, rfirst, rn, cdx, ctile, wrow, soff, rowof, sq_lo, sq_hi
-        .import tz_lo, tz_hi, thw, rsl, rsh, _tlivery
+        .import tz_lo, tz_hi, thw, t_nt, t_xs, _tlivery
         .import _o_n, _o_seat, _o_slice_lo, _o_slice_hi, _o_frac_hi, _o_lat
         .import _things, _thing_n, _road_slices, _pal
-        .importzp eyeslice, eyefrac, _oam_made, _pal_new, _car_wheel
+        .importzp eyeslice, eyefrac, _oam_made, _set_made, _pal_new, _car_wheel
         .importzp ptr1, ptr2, tmp1, tmp2, tmp3, tmp4
 
         .include "nes.inc"
@@ -45,6 +47,9 @@ S_THINGS = SPR_LOOK
 ON_LINE = 8
 BANDS   = 33
 FLIP    = $40
+OWN_MOST = 48                   ; the player's car: its sprites' bytes at the most,
+OWN_B0  = (OWN_FOOT - 31) / 8   ; the first band it has lines in,
+OWN_BN  = OWN_FOOT / 8 - OWN_B0 + 1     ; and how many
 
         .zeropage
 cdz:    .res 2          ; a thing: how far from the eye
@@ -59,7 +64,13 @@ on:     .res 1          ; where the next sprite goes in the table (four bytes ea
         .bss
 nspr:   .res 1
 bands:  .res BANDS      ; sprites in each band of eight lines
-last:   .res 3          ; where each of the three tables' sprites ended when it was last made
+last:   .res 2          ; where each of the two tables' sprites ended when it was last made
+; the player's car in each pose (straight, steered right, steered left):
+own_t:  .res 3 * OWN_MOST       ; its sprites, as they go into the table,
+own_on: .res 3                  ; how many bytes of them,
+own_b:  .res 3 * OWN_BN         ; and how many each of its bands has
+own_in: .res 2                  ; the pose each of the two tables has ($FF: none)
+fast:   .res 1                  ; a picture with no cell off the screen
 ; what is in sight: the nearest first
 s_row:  .res S_CARS + S_THINGS
 s_pid:  .res S_CARS + S_THINGS
@@ -111,25 +122,89 @@ _spr_reset:
         sta     tvs
         sta     tvs+1
         sta     turn
+        sta     own_in
+        sta     own_in+1
         lda     #0
         sta     tv
         sta     tvend
         sta     s_cars
         sta     s_things
-        rts
-
-; void spr_frame(void): the sprites, into the table that is not on the
-; screen (after road_rows: the rows' slides say where the road is)
-_spr_frame:
+        ; The player's car is the same sprites every frame, for a pose: each
+        ; pose's are made here once, in the table being made (the display is
+        ; off), and kept.
+        ldx     #2
+@pose:  stx     slot
         lda     #0
         sta     on
-        ldx     #BANDS - 1
-@b:     sta     bands,x
-        dex
+        ldy     #BANDS - 1
+@b:     sta     bands,y
+        dey
         bpl     @b
-        ; the player's car: straight, or steered (left: turned over)
-        ldx     #OWN_PID
-        ldy     #0
+        lda     ownpid,x
+        sta     cpid
+        lda     ownat,x
+        sta     oat
+        lda     #OWN_X
+        sta     cx
+        lda     #0
+        sta     cx+1
+        lda     #OWN_FOOT
+        jsr     picture
+        ldx     slot
+        ldy     on
+        tya
+        sta     own_on,x
+        clc
+        adc     toff,x
+        tax
+@keep:  cpy     #0
+        beq     @kept
+        dey
+        dex
+        lda     (ptr1),y
+        sta     own_t,x
+        jmp     @keep
+@kept:  ldx     slot
+        ldy     boff,x
+        ldx     #0
+@kb:    lda     bands + OWN_B0,x
+        sta     own_b,y
+        iny
+        inx
+        cpx     #OWN_BN
+        bne     @kb
+        ldx     slot
+        dex
+        bpl     @pose
+        lda     #$F8            ; both tables: every sprite off the screen
+        ldx     #0
+@clr:   sta     OAM_A,x
+        sta     OAM_A + $100,x
+        inx
+        inx
+        inx
+        inx
+        bne     @clr
+        stx     last
+        stx     last+1
+        rts
+ownpid: .byte   OWN_PID, OWN_PID + 1, OWN_PID + 1
+ownat:  .byte   0, 0, FLIP
+toff:   .byte   0, OWN_MOST, 2 * OWN_MOST
+boff:   .byte   0, OWN_BN, 2 * OWN_BN
+
+; void spr_frame(void): the sprites of the set being made, into the table
+; that is not on the screen (when the loop has done the set's sums: the
+; rows' slides say where the road is)
+_spr_frame:
+        lda     #0
+        .repeat BANDS, i
+        sta     bands + i
+        .endrepeat
+        ; The player's car: straight, or steered (left: turned over). Its
+        ; sprites are the table's first, and are there already unless the
+        ; pose has changed since this table was made.
+        ldx     #0
         lda     _car_wheel
         bmi     @neg
         cmp     #9
@@ -138,16 +213,40 @@ _spr_frame:
         bne     @own
 @neg:   cmp     #<(-8)
         bcs     @own
-        inx
-        ldy     #FLIP
-@own:   stx     cpid
-        sty     oat
-        lda     #OWN_X
-        sta     cx
+        ldx     #2
+@own:   lda     _oam_made
+        and     #1
+        tay
+        txa
+        cmp     own_in,y
+        beq     @there
+        sta     own_in,y
+        stx     slot
+        lda     _oam_made
+        sta     ptr1+1
         lda     #0
-        sta     cx+1
-        lda     #OWN_FOOT
-        jsr     picture
+        sta     ptr1
+        ldy     own_on,x
+        clc
+        tya
+        adc     toff,x
+        tax
+@copy:  cpy     #0
+        beq     @copied
+        dey
+        dex
+        lda     own_t,x
+        sta     (ptr1),y
+        jmp     @copy
+@copied:
+        ldx     slot
+@there: lda     own_on,x
+        sta     on
+        ldy     boff,x
+        .repeat OWN_BN, i
+        lda     own_b + i,y
+        sta     bands + OWN_B0 + i
+        .endrepeat
         ; the others' liveries: two to a palette
         ldx     _o_n
         beq     @look
@@ -223,14 +322,25 @@ _spr_frame:
 ; List entry X of what is in sight, where the road has it now: its
 ; picture, if it has room. X is kept.
 shown:  stx     count
-        ldy     s_row,x
+        sec                     ; the row's place in the set's tables: the top row is first
+        lda     #VIEW_N - 1
+        sbc     s_row,x
+        clc
+        adc     _set_made
+        tay
+        lda     t_nt,y          ; the slide's high byte: 0, or the table beside's -1
+        bmi     @none           ; (neither: the row is all ground)
+        beq     @high
+        lda     #$FF
+@high:  sta     cx+1
         sec                     ; the row's middle is 128 less its slide
         lda     #128
-        sbc     rsl,y
+        sbc     t_xs,y
         sta     cx
         lda     #0
-        sbc     rsh,y
+        sbc     cx+1
         sta     cx+1
+        ldy     s_row,x
         clc
         lda     cx
         adc     s_offl,x
@@ -249,7 +359,7 @@ shown:  stx     count
         adc     #NES_ROAD + 2 * VIEW_N - 1
         jsr     picture
         ldx     count
-        rts
+@none:  rts
 
 ; Picture cpid, its left edge at cx (which may be off the screen), its
 ; foot's line A, with attributes oat: its sprites, if there is room for all
@@ -277,10 +387,34 @@ picture:
         sta     tmp4            ; the row of cells
         lda     pw,x
         sta     cwi
-        ; the cells that are on the screen, a row at a time
         lda     #0
         sta     cn
         sta     tmp2            ; which row
+        sta     fast
+        ; All of it on the screen, and room either side for a turned cell
+        ; to begin before it or a cell to be wider than it: every cell is
+        ; shown, and none is looked at here.
+        lda     cx+1
+        bne     @row
+        lda     cx
+        cmp     #8
+        bcc     @row
+        cmp     #225
+        bcs     @row
+        inc     fast
+        ldx     #0
+        ldy     tmp4
+        clc
+@all:   lda     rn,y
+        sta     trn,x
+        adc     cn
+        sta     cn
+        iny
+        inx
+        cpx     tmp3
+        bne     @all
+        jmp     @counted
+        ; the cells that are on the screen, a row at a time
 @row:   ldy     tmp4
         lda     rn,y
         sta     tmp1            ; cells to look at
@@ -330,6 +464,7 @@ picture:
         lda     tmp2
         cmp     tmp3
         bne     @row
+@counted:
         lda     cn
         bne     @any
         rts
@@ -418,8 +553,79 @@ picture:
         lda     #0
         sta     ptr1
         sta     tmp2            ; the row
-        tax                     ; the cell
         ldy     on
+        lda     fast
+        beq     @staged
+        ; every cell, straight from the picture's table (tmp4 is its row of
+        ; cells still); turned over, a cell is as far from the right edge
+        sec
+        lda     cx
+        sbc     #8
+        clc
+        adc     cwi
+        sta     ptr2+1
+@frow:  ldx     tmp2
+        lda     trn,x
+        beq     @fnext
+        sta     tmp1
+        sec
+        lda     oy
+        sbc     #1
+        sta     ptr2
+        ldx     tmp4
+        lda     rfirst,x
+        tax
+        bit     oat
+        bvs     @turned
+        clc
+@fc:    lda     ptr2
+        sta     (ptr1),y
+        iny
+        lda     ctile,x
+        sta     (ptr1),y
+        iny
+        lda     oat
+        sta     (ptr1),y
+        iny
+        lda     cdx,x
+        adc     cx              ; (no carry: the picture is all on the screen)
+        sta     (ptr1),y
+        iny
+        inx
+        dec     tmp1
+        bne     @fc
+        beq     @fnext          ; (always)
+@turned:
+        sec
+@tc:    lda     ptr2
+        sta     (ptr1),y
+        iny
+        lda     ctile,x
+        sta     (ptr1),y
+        iny
+        lda     oat
+        sta     (ptr1),y
+        iny
+        lda     ptr2+1
+        sbc     cdx,x           ; (no borrow)
+        sta     (ptr1),y
+        iny
+        inx
+        dec     tmp1
+        bne     @tc
+@fnext: clc
+        lda     oy
+        adc     #16
+        sta     oy
+        inc     tmp4
+        inc     tmp2
+        lda     tmp2
+        cmp     tmp3
+        bne     @frow
+        sty     on
+        rts
+@staged:
+        tax                     ; the cell
 @orow:  stx     tmp4
         ldx     tmp2
         lda     trn,x

@@ -20,8 +20,8 @@
         .export _race_ctl, _race_steps, _race_touched, _race_hold, _race_drawn, _race_mine
         .export _green, _clk_min, _clk_sec, _clk_60, _clk_on, _car_steps, _run_len, _run_heard, _run_every
         .export _auto_gas, _run_spare
-        .import _race_ticks, _disp_made, _road_pre, _road_rows, _spr_frame, _prg_r6, _hud, snd_pitch
-        .importzp _disp_ready, _pad, _hud_new
+        .import _race_ticks, _disp_go, _disp_busy, _disp_pub, _road_pre, _road_rows, _spr_frame, _prg_r6, _hud, snd_pitch
+        .importzp _pad, _hud_new
         .import _others_step
         .import _o_n, _o_seat, _o_flags, _o_slice_lo, _o_slice_hi, _o_frac_lo, _o_frac_hi
         .import _o_speed_lo, _o_speed_hi, _o_lat, _o_wheel
@@ -344,24 +344,20 @@ drive:  jsr     stick
         sta     _car_wheel
 @own:   jsr     upkeep
 
-; the picture, into the set that is being made
+; The picture, into the set that is being made: the rows' slices, and the
+; slide at the eye. The timed loop does the sums from there (if this is
+; said before it begins: a frame's work is all before the road's first
+; line).
         jsr     _road_pre
         lda     #PRG_ROWS
         jsr     _prg_r6
         jsr     _road_rows
-        lda     #PRG_RACE
-        jsr     _prg_r6
-        jsr     _spr_frame
+        jsr     _disp_go
         jsr     words
-        inc     _race_drawn
-        bne     @d
-        inc     _race_drawn+1
-        ; The set is made: it is on the screen from the next frame. If the
-        ; one made before it has not had its turn yet (this frame was quick),
-        ; that is waited for: the link has its turn meanwhile.
-@d:     lda     _disp_ready
-        cmp     #$FF
-        beq     @made
+        ; The loop's sums, and the set handed over before this one on the
+        ; screen: both waited for, and the link has its turn meanwhile.
+@d:     jsr     _disp_busy
+        beq     @summed
         inc     _run_spare      ; (the rigs': turns of this wait are a frame's time to spare)
         bne     @idle
         inc     _run_spare+1
@@ -370,7 +366,17 @@ drive:  jsr     stick
         jsr     _ns_idle
 .endif
         jmp     @d
-@made:  jsr     _disp_made
+        ; Now where the road is on each row is known: the sprites, and the
+        ; set is the next frame's.
+@summed:
+        lda     #PRG_RACE
+        jsr     _prg_r6
+        jsr     _spr_frame
+        jsr     _disp_pub
+        inc     _race_drawn
+        bne     @made
+        inc     _race_drawn+1
+@made:
 .ifndef TEST_NO_NET
         lda     say_due
         beq     @said

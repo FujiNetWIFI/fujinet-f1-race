@@ -49,9 +49,9 @@ DM_RACE   = 2
 IRQ_WORDS = 24                  ; at the end of line 23: the words are done, the sky slides
 IRQ_ARM   = NES_ROAD - 4 - 23 - 1       ; at the end of line 124: it sets one for line 126's end, the loop's
 
-ROWS_SET  = 64                  ; the rows' tables: a set's entries (three sets)
+ROWS_SET  = 64                  ; the rows' tables: a set's entries (three sets, and one that is no one's)
 
-OAM_A     = $0200               ; the sprites' three tables, a page each
+OAM_A     = $0200               ; the sprites' two tables, a page each
 
 PAD_A     = $80                 ; the controller, as the blank reads it
 PAD_B     = $40

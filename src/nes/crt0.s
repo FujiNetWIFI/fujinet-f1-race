@@ -9,29 +9,36 @@
 ; with its second). Table B, beside it, is the same sky and ground. A
 ; frame:
 ;
-;   the blank   the sprites, the scroll to the top of table A, and MMC3's
-;               counter set for line 23's end
+;   the blank   the sprites, the words, the scroll to the top of table A,
+;               and MMC3's counter set for line 23's end
 ;   line 24     the first interrupt: the words are done, the sky slides
-;               with the car's heading; the counter for line 125's end
-;   line 125    the second: it only sets a third for the end of the line
+;               with the car's heading; the counter for line 124's end
+;   line 125    the second: it sets a third for the end of the line
 ;               after, and waits for it in a run of NOPs, so the third
 ;               comes in with a cycle's doubt where the second had seven
-;   line 127-   the third: a timed loop, 112 lines. In each line's blank
-;               it tells the PPU the line of table A to show (a row's, for
-;               both of its lines) and how far to slide it, and MMC3 the
-;               road's tiles (the kerb's colour and the dash are tiles:
-;               six 1K banks of the same 64). The four bytes a row and
-;               the bank are the tables t_nt to t_bank, made by road.s.
+;   line 127-   the third: a timed loop, 112 lines (loop.s). In each
+;               line's blank it tells the PPU the line of table A to show
+;               (a row's, for both of its lines) and how far to slide it,
+;               and MMC3 the road's tiles (the kerb's colour and the dash
+;               are tiles: six 1K banks of the same 64): a row's bytes
+;               are the tables t_nt to t_bank of the set on the screen.
 ;
-; Three sets of those tables, and three of the sprites' (their pages): one
-; is on the screen, one made and waiting for the next frame, one being
-; made (disp_made; the blank's interrupt takes the waiting one). So a
-; frame that takes a little longer than the screen's is shown at the
-; screen's next all the same: it costs a frame shown twice, not half the
-; pace.
+; The loop has the CPU for those 112 lines, and between a line's writes it
+; has some seventy cycles to spare: in them it does the sums of a frame to
+; come (rowsum.inc). The program (road.s) gives a set of the tables what
+; each row's slice says (the source line, the tiles, the bend) and the
+; frame's slide and lean at the eye, and says so (disp_go); the loop, as
+; it shows another set, goes up the road for that one, a row a row: the
+; row's slide, on by the lean, the lean on by the row's bend. Then the
+; program has where the road is on every row, puts the sprites there
+; (sprites.s) and hands the set to the blank (disp_pub), which shows it
+; from the next frame.
 ;
-; The loop is the CPU's for those 112 lines; the program has the rest of
-; the frame, and is only interrupted by it.
+; So there are three sets of the tables (one on the screen, one handed
+; over or being given its sprites, one being made) and a fourth that is
+; no one's, for the loop's sums when the program has nothing ready for
+; them; and two of the sprites' table. A frame is on the screen two
+; blanks after the controller was read for it.
 ;
 ; MMC3's select register is shared: whoever writes it notes it in
 ; mmc3_sel first, and the interrupts put it back.
@@ -39,19 +46,21 @@
         .export         __STARTUP__ : absolute = 1
         .export         _exit
         .exportzp       _mmc3_sel, _r6_bank, _nes_region, _disp_mode, _shown, _sky_shift, _pal_new, _oam_made
-        .exportzp       _set_made, _disp_ready, _pad, _hud_new
-        .import         _snd_vbi
-        .export         _disp_made, _disp_reset, _race_ticks, _hud, _tick_all
-        .import         _shift_new
-        .export         _nes_frames, _oam, _prg_r6, _disp_wait, _pal
-        .export         t_nt, t_ys, t_xs, t_lo, t_bank
-        .export         _t_nt := t_nt, _t_ys := t_ys, _t_xs := t_xs, _t_lo := t_lo, _t_bank := t_bank
+        .exportzp       _set_made, _go, _pad, _hud_new, _tick_all
+        .exportzp       wsl, wsm, wsh, wdxl, wdxm, wdxh, sumy, golatch, zend
+        .export         _disp_go, _disp_busy, _disp_pub, _disp_reset, _race_ticks, _hud
+        .export         _nes_frames, _prg_r6, _disp_wait, _pal, loop_out
+        .export         t_nt, t_ys, t_xs, t_lo, t_bank, t_ylo, t_ddx, t_ddxs
+        .import         loop, _shift_new
+        .importzp       _f_sl, _f_sm, _f_sh, _f_dxl, _f_dxm
         .import         initlib, donelib, callmain, zerobss, copydata
         .import         __CSTACK_START__, __CSTACK_SIZE__
         .import         __ART1_LOAD__, __ART2_LOAD__
+        .import         _snd_vbi
         .include        "zeropage.inc"
         .include        "nes.inc"
         .include        "tables.inc"
+        .include        "rowsum.inc"
 
 ; ---------------------------------------------------------------------------
 ; The header: NES 2.0, mapper 4, 256K PRG, 32K CHR-RAM, 8K PRG-RAM.
@@ -71,24 +80,34 @@ _mmc3_sel:   .res 1             ; the program's bank select
 _r6_bank:    .res 1             ; and R6's bank
 _nes_region: .res 1             ; 0 NTSC, 1 PAL, 2 a Dendy (50 Hz, NTSC's lines)
 _disp_mode:  .res 1             ; DM_*
-_shown:      .res 1             ; the set of the rows' tables on the screen: 0 or ROWS_SET
+_shown:      .res 1             ; the set of the rows' tables on the screen: 0, ROWS_SET or twice that
+_set_made:   .res 1             ; ...and the one being made
+pub:         .res 1             ; ...and one handed over, for the blank to show ($FF: none),
+pub_oam:     .res 1             ; with its sprites' table
+_go:         .res 1             ; the program's part of the set being made is done: the loop's sums are wanted
+golatch:     .res 1             ; ...as the loop found it when it began
+sumy:        .res 1             ; the last entry of the set the loop's sums are for
 _sky_shift:  .res 1             ; how far the sky has slid
 _pal_new:    .res 1             ; the palettes have changed: written in the next blank
-_set_made:   .res 1             ; the set being made: 0, ROWS_SET or twice that
-_disp_ready: .res 1             ; the set made and waiting for the next frame ($FF: none)
 _oam_made:   .res 1             ; the sprites' table being made (its page)
 oam_shown:   .res 1
 _pad:        .res 1             ; the controller: PAD_*
 _hud_new:    .res 1             ; the words have changed: 1 the clock's digits, 2 and over all of them
-tick_all:    .res 1             ; sixtieths of a second, counted by the blank
-_tick_all = tick_all
+_tick_all:   .res 1             ; sixtieths of a second, counted by the blank
 tick_seen:   .res 1
 pal5:        .res 1             ; (50 Hz: frames to the fifth, which is two sixtieths)
 irq_step:    .res 1
-groups:      .res 1
+zend:        .res 1             ; the loop's last row
 nes_count:   .res 2
 src:         .res 2
 cnt:         .res 2
+; the loop's sums (rowsum.inc)
+wsl:         .res 1             ; a row's slide: 256ths of a pixel,
+wsm:         .res 1             ; pixels,
+wsh:         .res 1             ; and the table beside (or neither)
+wdxl:        .res 1             ; the lean a row,
+wdxm:        .res 1
+wdxh:        .res 1             ; ...and its sign
 
 .segment "BSS"
 _nes_frames: .res 2             ; every vertical blank
@@ -97,15 +116,20 @@ _hud:        .res 64            ; the words: two rows of tiles (name table A's r
 shifts:      .res 3             ; each set's slide of the sky
 
 .segment "OAM"
-_oam:        .res 768           ; (three tables: OAM_A and the two pages after it)
+_oam:        .res 512           ; (two tables: OAM_A and the page after it)
 
-; the rows' tables, a page each: a set's 56 entries from 0 and from ROWS_SET
+; The rows' tables, a page each: a set's 56 entries from 0, ROWS_SET and
+; twice that, the top row of the road first; and from three times, no
+; one's.
 .segment "ROWTAB"
-t_nt:        .res 256           ; the first write to PPUADDR: the table's bit
+t_nt:        .res 256           ; the first write to PPUADDR: the table's bit ($84: the row is all ground)
 t_ys:        .res 256           ; the source line
 t_xs:        .res 256           ; the slide's low eight bits
 t_lo:        .res 256           ; the second write to PPUADDR
 t_bank:      .res 256           ; the road's tiles' bank
+t_ylo:       .res 256           ; the source line's part of t_lo
+t_ddx:       .res 256           ; the bend of the row's slice: what the lean gains there,
+t_ddxs:      .res 256           ; and its sign
 
 ; ---------------------------------------------------------------------------
 .segment "STARTUP"
@@ -173,17 +197,9 @@ start:
         lda     #$F8            ; the sprites all off the screen
 @ofs:   sta     OAM_A,x
         sta     OAM_A + $100,x
-        sta     OAM_A + $200,x
         inx
         bne     @ofs
-        lda     #>OAM_A
-        sta     oam_shown
-        lda     #>OAM_A + 1
-        sta     _oam_made
-        lda     #ROWS_SET
-        sta     _set_made
-        lda     #$FF
-        sta     _disp_ready
+        jsr     _disp_reset
         lda     #5
         sta     pal5
 
@@ -248,57 +264,71 @@ _prg_r6:
         sta     MMC3_DATA
         rts
 
-; void disp_made(void): the set being made is whole: it is on the screen
-; from the next frame, and the third set is the one to make now. (If the
-; set made before has not had its turn yet, that is waited for: a caller
-; with something better to do looks at disp_ready itself first.)
-_disp_made:
-        lda     _disp_ready
-        cmp     #$FF            ; (a set is 0, 64 or 128: not the sign)
-        bne     _disp_made
-        lda     _set_made       ; its slide of the sky goes with it
-        asl     a
-        rol     a
-        rol     a
-        and     #3
-        tax
-        lda     _shift_new
-        sta     shifts,x
-        sec                     ; the set that is neither on the screen nor this one
-        lda     #3 * ROWS_SET
-        sbc     _shown
-        sbc     _set_made
-        tax
-        lda     _set_made
-        stx     _set_made
-        sta     _disp_ready
-        txa
-        asl     a
-        rol     a
-        rol     a
-        and     #3
-        clc
-        adc     #>OAM_A
-        sta     _oam_made
+; void disp_go(void): the program's part of the set being made is done
+; (the tables t_bank, t_ys, t_ylo, t_ddx, t_ddxs; f_s and f_dx): the loop
+; that begins after this does its sums, and then disp_busy says no.
+_disp_go:
+        lda     #1
+        sta     _go
         rts
+
+; uint8_t disp_busy(void): the loop has not done the sums yet, or the set
+; handed over before is not on the screen yet (its sprites' table is the
+; one to write next).
+_disp_busy:
+        ldx     #0
+        lda     _go
+        bne     @yes
+        lda     pub
+        eor     #$FF
+@yes:   rts
+
+; void disp_pub(void): the set being made is whole, its sprites too: it is
+; on the screen from the next blank. The next set is the one to make, and
+; the other table of sprites.
+_disp_pub:
+        lda     _set_made
+        asl     a
+        rol     a
+        rol     a
+        and     #3
+        tax
+        lda     _shift_new      ; its slide of the sky goes with it
+        sta     shifts,x
+        lda     _oam_made
+        sta     pub_oam
+        eor     #1
+        sta     _oam_made
+        lda     _set_made
+        sta     pub
+        clc
+        adc     #ROWS_SET
+        cmp     #3 * ROWS_SET
+        bcc     @set
+        lda     #0
+@set:   sta     _set_made
+        rts
+        .assert >OAM_A = 2, error, "the sprites' two tables: pages 2 and 3"
 
 ; void disp_reset(void): with the display off: nothing is made or waiting
 _disp_reset:
         lda     #$FF
-        sta     _disp_ready
+        sta     pub
         lda     #0
-        sta     _shown
-        lda     #ROWS_SET
+        sta     _go
+        sta     golatch
         sta     _set_made
-        lda     #>OAM_A
-        sta     oam_shown
+        lda     #2 * ROWS_SET
+        sta     _shown
         lda     #>OAM_A + 1
+        sta     oam_shown
+        lda     #>OAM_A
         sta     _oam_made
         rts
 
 ; uint8_t race_ticks(void): sixtieths of a second since it was last asked
 _race_ticks:
-        lda     tick_all
+        lda     _tick_all
         sec
         sbc     tick_seen
         pha
@@ -395,14 +425,14 @@ nmi:    pha
         inc     _nes_frames
         bne     @f
         inc     _nes_frames+1
-@f:     inc     tick_all        ; a sixtieth of a second; at 50 Hz every fifth frame is two
+@f:     inc     _tick_all       ; a sixtieth of a second; at 50 Hz every fifth frame is two
         lda     _nes_region
         beq     @t
         dec     pal5
         bne     @t
         lda     #5
         sta     pal5
-        inc     tick_all
+        inc     _tick_all
 @t:     lda     #1              ; the controller: A, B, SELECT, START, up, down, left, right
         sta     $4016
         sta     _pad
@@ -421,8 +451,8 @@ nmi:    pha
         sta     MMC3_IRQOFF
 @other: jmp     @x
 @race:  bit     PPUSTATUS
-        lda     _disp_ready     ; a frame that is made: its rows, its sky, its sprites
-        cmp     #$FF
+        lda     pub             ; a set handed over: its rows, its sky, its sprites
+        cmp     #$FF            ; (a set is 0, 64 or 128: not the sign)
         beq     @kept
         sta     _shown
         asl     a
@@ -432,12 +462,10 @@ nmi:    pha
         tax
         lda     shifts,x
         sta     _sky_shift
-        txa
-        clc
-        adc     #>OAM_A
+        lda     pub_oam
         sta     oam_shown
         lda     #$FF
-        sta     _disp_ready
+        sta     pub
 @kept:  lda     #0
         sta     OAMADDR
         lda     oam_shown
@@ -520,7 +548,7 @@ irq:    pha                     ; 3
         dex                     ; 2
         beq     @arm            ; 2
         jmp     loop            ; 3
-        ; line 24: the sky's slide; the next at line 125's end
+        ; line 24: the sky's slide; the next at line 124's end
 @words: sta     MMC3_IRQOFF
         lda     _sky_shift
         sta     PPUSCROLL
@@ -541,143 +569,39 @@ irq:    pha                     ; 3
         rti
         ; line 125: one more at the end of the line after this (the counter
         ; is loaded with 1 at this line's end: loaded with 0, some MMC3s
-        ; would not go off), met in a run of NOPs
+        ; would not go off), met in a run of NOPs. Before them: the set the
+        ; loop's sums are for (the one being made, if the program's part of
+        ; it is done; or the one that is no one's), and where they begin.
 @arm:   sta     MMC3_IRQOFF
         lda     #1
         sta     MMC3_LATCH
         sta     MMC3_RELOAD
         sta     MMC3_IRQON
         inc     irq_step
+        lda     #3 * ROWS_SET
+        ldx     _go
+        stx     golatch
+        beq     @none
+        lda     _set_made
+@none:  clc
+        adc     #VIEW_N - 1     ; (the nearest row is the set's last)
+        sta     sumy
+        PARAMS
         cli
         .repeat 110
         nop
         .endrepeat
-        jmp     loop_out        ; (it never came: the frame goes without its road)
+        ; (it never came: the frame goes without its road)
 
-; ---------------------------------------------------------------------------
-; The timed loop. Everything here is counted in cycles: no branch crosses
-; a page (the segment is a page's), the tables' reads do not (a page each).
-.segment "LOOP"
-
-; How long after the third interrupt the loop's first blank is: found with
-; tools/nessim's `events` (the three writes fall in dots 257 to 320).
-LEAD_NTSC = 16
-LEAD_PAL  = 7
-
-rts12:  rts                     ; (a JSR here and back: twelve cycles)
-
-; n cycles of nothing (2, or 4 and more... and 3, 5)
-.macro  delay   n
-        .if (n) = 1 || (n) < 0
-        .error  "a delay of one cycle, or less than none"
-        .endif
-        .if (n) >= 14
-        jsr     rts12
-        delay   (n) - 12
-        .elseif ((n) & 1) = 1
-        bit     $00
-        delay   (n) - 3
-        .elseif (n) > 0
-        nop
-        delay   (n) - 2
-        .endif
-.endmacro
-
-; in a line's blank: the slide and the source line to the PPU, the road's
-; tiles to MMC3 (16 cycles; Y and A hold the first two)
-.macro  BLANK
-        sty     PPUSCROLL
-        sta     PPUADDR
-        lda     t_bank,x
-        sta     MMC3_DATA
-.endmacro
-
-; before it: what only the PPU's own copy of the address hears, and the
-; two for the blank (24 cycles)
-.macro  AHEAD
-        lda     t_nt,x
-        sta     PPUADDR
-        lda     t_ys,x
-        sta     PPUSCROLL
-        ldy     t_xs,x
-        lda     t_lo,x
-.endmacro
-
-; A row: two lines of l1 and l2 cycles, and `after` cycles of the loop's own
-; counting that follow it.
-.macro  ROW     l1, l2, after
-        BLANK
-        AHEAD
-        delay   (l1) - 40
-        BLANK
-        inx
-        AHEAD
-        delay   (l2) - 42 - (after)
-.endmacro
-
-; The third interrupt: the first two left seven bytes on the stack that no
-; one will come back for but the first's three registers and its return.
-loop:   tsx                     ; 2
-        txa                     ; 2
-        clc                     ; 2
-        adc     #6              ; 2
-        tax                     ; 2
-        txs                     ; 2
-        sta     MMC3_IRQOFF     ; 4
-        lda     #SEL_R2         ; 2
-        sta     MMC3_SEL        ; 4
-        ldx     _shown          ; 3
-        lda     _nes_region     ; 3
-        cmp     #1              ; 2
-        bne     @ntsc           ; 3
-        jmp     pal
-@ntsc:  .assert >* = >(@ntsc - 2), error, "the loop: a branch across a page"
-        ; NTSC, and a Dendy: a line is 113 2/3 cycles. Six lines, 18 times;
-        ; then four.
-        lda     #18             ; 2
-        sta     groups          ; 3
-        AHEAD                   ; 24
-        delay   LEAD_NTSC
-@six:   ROW     114, 114, 0
-        ROW     113, 114, 0
-        ROW     114, 113, 10
-        dec     groups          ; 5
-        beq     @last           ; 2
-        jmp     @six            ; 3
-@last:  .assert >* = >(@last - 3), error, "the loop: a branch across a page"
-        nop                     ; (the branch taken was 3 where the other way is 5)
-        ROW     114, 114, 0
-        BLANK
-        AHEAD
-        delay   113 - 40
-        BLANK
-        jmp     loop_out
-
-        ; PAL: a line is 106 9/16 cycles. Sixteen lines, seven times.
-pal:    lda     #7
-        sta     groups
-        AHEAD
-        delay   LEAD_PAL
-@sixteen:
-        ROW     106, 107, 0
-        ROW     106, 107, 0
-        ROW     106, 107, 0
-        ROW     106, 107, 0
-        ROW     107, 106, 0
-        ROW     107, 106, 0
-        ROW     107, 106, 0
-        ROW     107, 107, 10
-        dec     groups
-        beq     @done
-        jmp     @sixteen
-@done:  jmp     loop_out
-
-.segment "CODE"
-
-; the loop's way out, and the missed interrupt's
+; the loop's way out: if it had a set to do the sums for, they are done
 loop_out:
         bit     PPUSTATUS       ; (the address's two writes are in step again)
-        lda     _mmc3_sel       ; (the road's tiles stay as the last row has them: its line is still to show)
+        lda     golatch
+        beq     @no
+        lda     #0
+        sta     golatch
+        sta     _go
+@no:    lda     _mmc3_sel       ; (the road's tiles stay as the last row has them: its line is still to show)
         sta     MMC3_SEL
         pla
         tay

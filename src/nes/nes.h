@@ -25,7 +25,7 @@ extern volatile uint16_t nes_frames;
 extern volatile uint8_t tick_all;       /* sixtieths of a second */
 #pragma zpsym("tick_all")
 void disp_wait(void);
-void disp_made(void);
+void disp_pub(void);
 void disp_reset(void);
 void __fastcall__ prg_r6(uint8_t bank);
 

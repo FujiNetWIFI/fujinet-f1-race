@@ -11,6 +11,7 @@
 void road_reset(void);          /* road.s */
 void road_pre(void);
 void road_rows(void);
+void road_sums(void);
 void run_init(void);            /* run.s */
 void run_pose(void);
 void spr_reset(void);           /* sprites.s */
@@ -232,12 +233,13 @@ void race_enter(void)
     spr_reset();
     run_pose();
     road_reset();
-    road_pre();                 /* a first picture */
+    road_pre();                 /* a first picture: the sums the timed loop does are done here */
     prg_r6(4);
     road_rows();
+    road_sums();
     prg_r6(3);
     spr_frame();
-    disp_made();
+    disp_pub();
     disp_mode = 2;
 }
 

@@ -374,6 +374,9 @@ func NesSprites(sc *Scene) []NesCell {
 			return
 		}
 		left, _ := sc.Rows[r].Edges()
+		if NesSlide(r, left) == NesW { // (a row that is all ground has no slide: the client shows nothing on it)
+			return
+		}
 		hw, w := NesCut(r).HW, AtWidths[wi]
 		x := left + hw + (lat*hw)>>6 - w/2
 		if x <= -w || x >= NesW {

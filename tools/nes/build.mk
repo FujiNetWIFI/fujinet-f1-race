@@ -16,8 +16,8 @@ else
   R := r2r/nes
 endif
 
-CFLAGS := -t nes -Os -Cl -O --cpu 6502 -I src -I src/platform-specific -I src/nes -I src/atari -I gen -I $(GEN)
-AFLAGS := -t nes --asm-include-dir src/nes --asm-include-dir $(GEN) --bin-include-dir $(GEN)
+CFLAGS := -t nes -g -Os -Cl -O --cpu 6502 -I src -I src/platform-specific -I src/nes -I src/atari -I gen -I $(GEN)
+AFLAGS := -t nes -g --asm-include-dir src/nes --asm-include-dir $(GEN) --bin-include-dir $(GEN)
 ifeq ($(TEST),1)
   CFLAGS += -DTEST_BUILD -DTEST_NO_NET
   AFLAGS += --asm-define TEST_NO_NET
@@ -26,7 +26,7 @@ CFLAGS += $(XFLAGS)
 AFLAGS += $(patsubst -D%,--asm-define %,$(filter -D%,$(XFLAGS)))
 
 CORE_C := src/nes/race.c src/nes/plat.c
-CORE_S := src/nes/crt0.s src/nes/art.s src/nes/road.s src/nes/sprites.s src/nes/run.s src/nes/snd.s \
+CORE_S := src/nes/crt0.s src/nes/loop.s src/nes/art.s src/nes/road.s src/nes/sprites.s src/nes/run.s src/nes/snd.s \
 	src/atari/car.s src/atari/others.s $(GEN)/tables.s $(GEN)/sprtab.s
 ifeq ($(TEST),1)
   CORE_C += src/test.c
@@ -54,7 +54,7 @@ $(B)/%.s.o: %.s $(HDR) $(wildcard $(GEN)/*.bin $(GEN)/*.chr) $(B)/flags.stamp
 
 $(R)/f1.nes: $(OBJ) $(CFG)
 	@mkdir -p $(R)
-	cl65 -t nes -C $(CFG) -vm -m $(B)/f1.map -o $@ $(OBJ) nes.lib
+	cl65 -t nes -C $(CFG) -vm -m $(B)/f1.map -Wl --dbgfile,$(B)/f1.dbg -o $@ $(OBJ) nes.lib
 	@ls -l $@
 
 .PHONY: all FORCE
