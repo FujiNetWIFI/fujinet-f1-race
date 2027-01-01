@@ -4,6 +4,10 @@
 
 #include <stdint.h>
 
+#ifndef __CC65__
+#define __fastcall__            /* (cc65's: other compilers pass arguments their own way) */
+#endif
+
 void plat_init(void);
 void plat_quit(void);
 

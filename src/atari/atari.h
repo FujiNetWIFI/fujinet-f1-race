@@ -6,6 +6,8 @@
 #include "../nes/nes.h"
 #elif defined(__ATARI7800__)    /* (the 7800's) */
 #include "../atari7800/atari.h"
+#elif defined(__SMS__)          /* (the Master System's) */
+#include "../sms/sms.h"
 #else
 #ifndef ATARI_H
 #define ATARI_H

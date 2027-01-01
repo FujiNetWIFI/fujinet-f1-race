@@ -25,3 +25,4 @@ tools/atarisim/*.o
 server/a78gen
 tools/a78sim/gorun78
 tools/nessim/nesrun
+tools/smssim/smsrun

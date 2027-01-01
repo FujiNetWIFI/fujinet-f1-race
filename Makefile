@@ -1,6 +1,6 @@
 # FujiNet F1 Racer
 
-.PHONY: test f1d web look run vet editor-test gen-atari atari gen-atari48 atari48 gen-atari5200 atari5200 gen-atari7800 atari7800 gen-nes nes FORCE
+.PHONY: test f1d web look run vet editor-test gen-atari atari gen-atari48 atari48 gen-atari5200 atari5200 gen-atari7800 atari7800 gen-nes nes gen-sms sms FORCE
 
 FUJINET_LIB = 5.1.0
 PYTHON ?= python3
@@ -96,5 +96,13 @@ gen-nes: gen/server.h
 
 nes: gen-nes
 	defoogi make -f tools/nes/build.mk $(if $(TEST),TEST=$(TEST)) $(if $(XFLAGS),XFLAGS="$(XFLAGS)")
+
+# The Sega Master System (src/sms), for the FujiNet SMS cartridge (z88dk,
+# in the defoogi container unless it is installed: tools/z80/z88dk). The
+# tables are from the server's own (server/cmd/smsgen).
+gen-sms: gen/server.h
+	cd server && go run ./cmd/smsgen -o ../gen/sms
+sms: gen-sms
+	tools/z80/z88dk $(MAKE) -f tools/sms/build.mk $(if $(TEST),TEST=$(TEST)) $(if $(XFLAGS),XFLAGS="$(XFLAGS)")
 
 FORCE:
