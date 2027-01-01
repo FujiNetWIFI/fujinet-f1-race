@@ -14,6 +14,7 @@
  * this after its own reading of the stick.) */
 uint8_t race_auto;
 static const uint16_t auto_up[3] = { 3400, 6200, 9200 };
+static const uint16_t auto_down[3] = { 2800, 5600, 8600 };      /* (600 under each) */
 static const uint16_t auto_most[8] = { 12136, 11500, 10000, 8600, 7400, 6400, 5600, 5000 };
 
 void rig_stick(void)
@@ -27,7 +28,7 @@ void rig_stick(void)
     f = car_speed > auto_most[hard] ? DO_BRAKE : DO_GAS;
     if (car_gear < 3 && car_speed > auto_up[car_gear])
         f |= DO_UP;
-    else if (car_gear && car_speed < auto_up[car_gear - 1] - 600)
+    else if (car_gear && car_speed < auto_down[car_gear - 1])
         f |= DO_DOWN;
     in_flags = f;
 }

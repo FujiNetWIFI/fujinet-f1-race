@@ -133,7 +133,11 @@ static uint8_t play_room(void)
         }
         if (r & NET_ROOM)
             phase = room[R_PHASE];
-        if (r & NET_SNAP)
+        /* (a snapshot of a room that is not the one we hold, its room spoiled
+         * on the way, says nothing of the screen: who is in the race is in
+         * the room, which is asked for again; to go by the snapshot would
+         * be to watch our own race) */
+        if ((r & NET_SNAP) && snap[G_ROOMREV] == room[R_REV])
             phase = snap[G_PHASE] >> 4;
         want = screen_for(phase);
         if (want != shown || (want == S_BOARD && phase != board)) {

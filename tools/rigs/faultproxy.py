@@ -9,7 +9,9 @@ WHAT   drop   the whole frame, its 0 too: nothing shows it was there
        lose   one byte of it goes missing (its 0 included)
        flip   one byte is changed
 TYPES  the frame types it applies to (V, S, QC, A ...), any for all; V+ is
-       only a scene's last frame, swing only a swing's action
+       only a scene's last frame, swing only a swing's action; lights only
+       a room ('r') whose phase is the lamps' (1 or 4): the one that says
+       a race has begun, and who is in it
 CHANCE of each such frame, 0 to 1
 COUNT  no more than so many times (default: no end)
 
@@ -38,6 +40,9 @@ class Rule:
         kind = chr(raw[0]) if raw else ""
         if self.types == "V+":
             if kind != "V" or not raw[2] & 1:
+                return False
+        elif self.types == "lights":
+            if kind != "r" or len(raw) < 3 or raw[2] not in (1, 4):
                 return False
         elif self.types == "swing":
             if kind != "A" or len(raw) < 3 or raw[2] != 4:

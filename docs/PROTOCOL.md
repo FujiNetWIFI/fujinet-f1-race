@@ -42,6 +42,11 @@ every moment carries the numbers of the room and the table as they now are,
 and a client whose own differ sends `R`. A piece of the circuit that does not
 come is asked for again.
 
+A client takes the phase for its screen from a moment only when the
+moment's room is the one it holds. The room that begins a race says who is
+in it; if that frame came spoiled, a client that went by the moment after
+it would go in with the seats it had, and watch its own race.
+
 ## Client → server
 
 | type | payload | meaning |
