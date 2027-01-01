@@ -10,8 +10,6 @@
 # reads with its own bank in): only into RAM, or the core.
 #
 # bank 0 (R): the road
-0 road_reset
-0 road_pre
 0 road_rows
 # bank 1 (S): a frame's work, the cars
 1 race_run
@@ -52,7 +50,9 @@
 5 appkey_clear_room net
 5 nst_open net
 5 nst_close net
-# bank 6 (T): start-up's own
+# bank 6 (T): start-up's own, and the eye and the backdrop (the rows' bank is full)
 6 road_init
 6 road_theme
 6 road_static
+6 road_reset
+6 road_pre

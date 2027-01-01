@@ -17,6 +17,7 @@ cartridge), driven by a scenario: a command a line (FujiNet Golf's).
     trace off
     pc                          where the processor is
     watch SYMBOL                the first twelve stores there, and where from
+    dbg COMMAND                 a command for MAME's debugger (A78SIM_DEBUG=1; OUT is OUTDIR)
     guard                       how often a slot's list that was on the screen was written to
     dump FROM TO FILE           memory, the addresses in hex
 
@@ -110,6 +111,7 @@ _G.keep = emu.add_machine_frame_notifier(function()
                     print(string.format("SAID write %04X = %02X from %04X, frame %d", addr, data, pc, frames))
                 end
             end)
+        elseif what == "dbg" then manager.machine.debugger:command(step[2])
         elseif what == "pc" then
             local cpu = manager.machine.devices[":maincpu"]
             print(string.format("SAID pc %04X sp %02X a %02X", cpu.state["PC"].value, cpu.state["SP"].value & 255, cpu.state["A"].value))
@@ -168,6 +170,8 @@ def main():
             steps.append('{"trace", "%s", {%s}}' % (word[1], ", ".join(str(sym(w)) for w in word[2:])))
         elif what == "watch":
             steps.append('{"watch", %d}' % sym(word[1]))
+        elif what == "dbg":
+            steps.append('{"dbg", [[%s]]}' % line.split(None, 1)[1].strip().replace("OUT", out))
         elif what in ("guard", "pc"):
             steps.append('{"%s"}' % what)
         elif what == "dump":
@@ -188,6 +192,10 @@ def main():
         cmd += ["-cart", os.path.abspath(cart)]
     if not os.environ.get("A78SIM_THROTTLE"):
         cmd.append("-nothrottle")
+    if os.environ.get("A78SIM_DEBUG"):     # (for `dbg`: MAME's debugger, with no window, let go at once)
+        with open(out + "/go.dbg", "w") as file:
+            file.write("go\n")
+        cmd += ["-debug", "-debugger", "none", "-debugscript", out + "/go.dbg"]
     if os.environ.get("A78WAV"):
         cmd += ["-wavwrite", os.path.abspath(os.environ["A78WAV"])]
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")

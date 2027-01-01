@@ -30,7 +30,8 @@ import (
 // two objects of that under its strip. The sky is the background too,
 // changed a shade every ten lines by an interrupt; the far hills and the
 // clouds are objects. Cars and the things beside the road are objects, a
-// header in every slot they stand in.
+// header in every slot they stand in. The road is one shade of grey: a
+// second, for its bands, would be a palette and a store a row.
 const (
 	A7W      = 160 // the picture's pixels across
 	A7N      = 48  // rows of road on the flat
@@ -47,7 +48,7 @@ const (
 	A7OwnX   = 64
 	A7Things = 45 // things beside the road are drawn out to this row
 	A7Look   = 8  // ...and only the first so many from the eye's slice on are looked at
-	A7Budget = 44 // slots of pictures a frame has the time for: the farthest are left out
+	A7Budget = 36 // slots of pictures a frame has the time for: the things beside the road go first, the farthest cars last
 	A7Most   = 6  // pictures in one slot, besides the player's car
 	A7SprH   = 56 // a picture is no taller than this
 )
@@ -321,18 +322,11 @@ type A7Obj struct {
 // Slots is how many slots the picture stands in.
 func (o *A7Obj) Slots() int { return (A78Pic(o.Kind, o.WI).H + 1) / 2 }
 
-// A78CarInks is the inks of the n'th of the other cars, counted in the
-// order of their seats without ours: six of them have a livery and black
-// tyres, two to a palette; the seventh shares the far hills' palette, and
-// its tyres are the nearer hills' colour. body is which ink the livery
-// is: the picture's ink 1 is to be read as that.
-func A78CarInks(n, livery int) (inks [4]uint8, body int) {
-	body = 1 + n&1
-	tyre := uint8(CTyre)
-	if n >= 6 {
-		body, tyre = 2, CFar2
-	}
-	inks[1], inks[3] = CBody+uint8(livery), tyre
+// A78CarInks is the inks of any of the other cars: its livery (ink 1 in
+// its picture; the client has it as ink 1 or 2, two cars to a palette)
+// and black tyres.
+func A78CarInks(livery int) (inks [4]uint8) {
+	inks[1], inks[3] = CBody+uint8(livery), CTyre
 	return
 }
 
@@ -370,13 +364,8 @@ func A78Objects(sc *Scene) []*A7Obj {
 		objs = append(objs, o)
 		return true
 	}
-	for _, c := range st.Cars {
-		n := c.Livery
-		if n > st.Me.Livery {
-			n--
-		}
-		inks, _ := A78CarInks(n, c.Livery)
-		place(c.Slice, c.Frac, c.Lat, A7Car, inks, n)
+	for n, c := range st.Cars {
+		place(c.Slice, c.Frac, c.Lat, A7Car, A78CarInks(c.Livery), n)
 	}
 	// The things, from the first at or past the eye's slice, in the order
 	// of their slices, round the lap's end: A7Look of them at most.
@@ -416,15 +405,39 @@ func A78Objects(sc *Scene) []*A7Obj {
 		}
 	}
 	sort.SliceStable(objs, func(a, b int) bool { return objs[a].Row > objs[b].Row })
-	total := 0
+	// No more slots of pictures than a frame has time for. The cars come
+	// first: if they alone are too many, the farthest go. Then the things,
+	// the nearest first, each if there is room for it still.
+	cars := 0
 	for _, o := range objs {
-		total += o.Slots()
+		if o.Car >= 0 {
+			cars += o.Slots()
+		}
 	}
-	for len(objs) > 0 && total > A7Budget {
-		total -= objs[0].Slots()
-		objs = objs[1:]
+	keep := make([]bool, len(objs))
+	for n, o := range objs {
+		if o.Car >= 0 {
+			if cars > A7Budget {
+				cars -= o.Slots()
+				continue
+			}
+			keep[n] = true
+		}
 	}
-	return objs
+	left := A7Budget - cars
+	for n := len(objs) - 1; n >= 0; n-- {
+		if o := objs[n]; o.Car < 0 && o.Slots() <= left {
+			left -= o.Slots()
+			keep[n] = true
+		}
+	}
+	var out []*A7Obj
+	for n, o := range objs {
+		if keep[n] {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 // A78Field paints the 176 lines under the words as the client's lists
@@ -450,6 +463,7 @@ func A78Field(c *Canvas, sc *Scene) int {
 			c.Set(x, y, cl)
 		}
 	}
+	bars := make([]int, A7Slots)
 	for s, k := range slots {
 		r := sc.Rows[k]
 		z := AtariZone(r.Slice, r.Frac)
@@ -462,7 +476,7 @@ func A78Field(c *Canvas, sc *Scene) int {
 			for i, ink := range line {
 				switch ink {
 				case 1:
-					c.Set(left-lo.Kerb+i, y, CRoadA+uint8(z.Band))
+					c.Set(left-lo.Kerb+i, y, CRoadA)
 				case 2:
 					c.Set(left-lo.Kerb+i, y, CKerbA)
 				case 3:
@@ -473,9 +487,11 @@ func A78Field(c *Canvas, sc *Scene) int {
 				a, b := max(0, left), min(A7W, left+2*lo.HW)
 				if s >= sc.Own && s < sc.Own+(A7OwnH+1)/2 {
 					c.HLine(a, min(b, A7OwnX), y, CLine)
+					bars[s] += a78Bars(a, min(b, A7OwnX)) * n
 					a = max(a, A7OwnX+A7OwnW)
 				}
 				c.HLine(a, b, y, CLine)
+				bars[s] += a78Bars(a, b) * n // (counted on the slot's lower line)
 			}
 		}
 	}
@@ -507,11 +523,24 @@ func A78Field(c *Canvas, sc *Scene) int {
 	}
 	st := sc.St
 	put(A78Own(st.Me.Steer), A7OwnX, sc.Own, [4]uint8{0, CBody + uint8(st.Me.Livery), CTyre, CHelmet}, 0, nil)
-	count := make([]int, A7Slots)
+	count := bars // (a slot's list holds A7Most headers: the line's are among them)
 	for _, o := range A78Objects(sc) {
 		put(A78Pic(o.Kind, o.WI), o.X, o.Slot, o.Inks, o.Cut, count)
 	}
 	return top
+}
+
+// a78Bars is how many objects paint white from a up to b: runs of twenty
+// bytes at the most, and a byte of the odd pixels.
+func a78Bars(a, b int) int {
+	if b <= a {
+		return 0
+	}
+	n := ((b-a)/4 + 19) / 20
+	if (b-a)%4 != 0 {
+		n++
+	}
+	return n
 }
 
 // a78Sky is the sky's eight shades, top to horizon, and A78Colours a
@@ -534,7 +563,7 @@ func init() {
 		Name: "a78", Title: "Atari 7800", W: 320, H: 192, Aspect: 109.0 / 128, FPS: 60,
 		Note: "MARIA, 160A: the picture is 88 zones of two lines, each with a list of its own. A row of road is a ready-made strip, an object put where the kerb should be; " +
 			"the zone's second line reads it a page higher, so the road's width is a line's and only its lean a row's. Every row has its own colours, to the horizon. No hills, as the Atari. " +
-			"Cars and the things beside the road are objects: the player's car in three colours, the others a livery and black. " +
+			"Cars and the things beside the road are objects: the player's car in three colours, the others a livery and black. The road is one grey. " +
 			"No gantry: the lamps are in the words, which are 320A.",
 		Draw: func(st *State) *image.RGBA {
 			th := ThemeOf(st.Track.Theme)

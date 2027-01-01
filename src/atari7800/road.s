@@ -19,7 +19,7 @@
 ;
         .export _road_slices, _road_shift, linelo, linehi
         .exportzp eyeslice, eyefrac, dllp
-        .import tddx, tcolours, tcloud_lo, tcloud_hi, tcloudx, tcloudw, s1lo, s2lo, _thud, tlivery
+        .import tddx, tcolours, tcloud_lo, tcloud_hi, tcloudx, tcloudw, s1lo, s2lo, s1w, s2w, _thud, tlivery
         .import _skyc, _grassc, _racec, _hudc, _bordc, _dsp_pal, _pend_n
         .importzp _car_slice, _car_frac, _car_lat, dsp_buf
         .importzp ptr1, ptr2, tmp1, tmp2, tmp3
@@ -42,6 +42,7 @@ OWN_UNITS = 160         ; our car is this far in front of the eye, 256ths of a s
 DLLB    = DLLT + 96
 W20     = $0C           ; an object of 20 bytes, as a header has it
 W21     = $0B
+INLINE  = 30             ; the far rows whose sums are in line
 HILL0   = VIEW_N        ; the far hills' lowest slot, and the clouds' lowest
 CLOUD0  = NSLOTS - CLOUD_SLOT - CLOUD_SLOTS
 
@@ -53,7 +54,6 @@ xm:     .res 1          ; pixels,
 xh:     .res 1          ; and whether it is off the screen's left or right
 dxl:    .res 1          ; its lean a row
 dxm:    .res 1
-dxs:    .res 1          ; ...and that's sign, a byte of it
 ddx:    .res 1          ; the slice's bend's
 ddxs:   .res 1
 lasth:  .res 1          ; the last row's half slice ($FF: look again)
@@ -67,7 +67,6 @@ zs:     .res 1          ; the row's zone, less the half's bit
 zline:  .res 1          ; 8 on the line's slice
 zhi:    .res 1          ; the zone: twice its set of strips,
 zhik:   .res 1          ; ...twice its kerb's alone (a near row's left object),
-zpal:   .res 1          ; its palette in a header,
 zdl:    .res 1          ; and where its lists begin, with the set's own 64
 dllp:   .res 2          ; row 47's entry in the list of lists being made
 crow:   .res 1          ; the row `change` is called for
@@ -87,11 +86,10 @@ theme:  .res THEME_LEN
         .segment "RRODATA"
 ; a zone (the line 8, the band 4, an odd slice 2, the far half 1): twice
 ; its set (the kerb white in the far half * 2 + the dash on an even
-; slice), twice its kerb's alone, its palette, and 8 where its list
-; begins after the ground's objects
+; slice), twice its kerb's alone, and 8 where its list begins after the
+; ground's objects
 tzhi:   .byte   2, 6, 0, 4, 2, 6, 0, 4, 2, 6, 0, 4, 2, 6, 0, 4
 tzhk:   .byte   0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2
-tzpal:  .byte   0, 0, 0, 0, $20, $20, $20, $20, 0, 0, 0, 0, $20, $20, $20, $20
 tzdl:   .byte   8, 8, 8, 8, 0, 0, 0, 0, 8, 8, 8, 8, 0, 0, 0, 0
 
         .segment "TCODE"        ; (start-up's own: bank 6)
@@ -284,12 +282,18 @@ cells:  sta     tmp3
         lda     s1lo,x
         ldy     #S_ROAD
         sta     (ptr2),y
+        iny
+        lda     s1w,x           ; (palette 0: the road, red, white)
+        sta     (ptr2),y
         cpx     #NEAR_N
         bcs     @far
         lda     s2lo,x
         ldy     #S_ROAD + 4
         sta     (ptr2),y
-        bne     @next           ; (its headers' other bytes: every frame)
+        iny
+        lda     s2w,x
+        sta     (ptr2),y
+        bne     @next           ; (its headers' pages and places: every frame)
 @far:   cpx     #OWN_ROW + OWN_SLOTS    ; a far row that the player's car stands in: an object of nothing
         bcs     @next                   ; in the second's place, so that the car's is where it is
         ldy     #S_ROAD + 5
@@ -518,36 +522,32 @@ _road_static:
         sta     _grassc
         lda     theme+9         ; palette 0: the road, red, white
         sta     P0C1
-        lda     theme+10        ; palette 1: the road's other band
-        sta     P1C1
         lda     theme+11
         sta     P0C2
-        sta     P1C1+1
         lda     theme+12
         sta     P0C3
-        sta     P1C1+2
+        sta     P4C3
         lda     theme+13        ; palette 2: the other ground, the dark leaf, the trunk
         sta     P2C1
         lda     theme+14
         sta     P2C1+1
         lda     theme+15
         sta     P2C1+2
-        lda     theme+16        ; palette 3: the far hills, the seventh car, the nearer hills
+        lda     theme+16        ; palette 3: the far hills, the nearer
         sta     P3C1
         lda     theme+17
         sta     P3C3
-        ; palette 4: ours, black, white; 5 to 7: two cars each and black
+        ; palette 4: ours, black, white; 1 and 5 to 7: two cars each and black
         ldx     _race_livery
         lda     tlivery,x
         jsr     hue
         sta     P4C1
         lda     _thud+3
         sta     _racec
+        sta     P1C1+2
         sta     P5C3
         sta     P6C3
         sta     P7C3
-        lda     theme+12
-        sta     P4C3
         ldx     #0              ; the others, in the order of their seats
         ldy     #0
 @seat:  cpx     _race_livery
@@ -559,22 +559,26 @@ _road_static:
 @skip:  inx
         cpx     #8
         bne     @seat
+        lda     _thud+3         ; (an eighth, when ours is none of them: black)
+        sta     cars,y
         lda     cars
-        sta     P5C1
+        sta     P1C1
         lda     cars+1
-        sta     _racec+1
+        sta     P1C1+1
         lda     cars+2
-        sta     P6C1
+        sta     P5C1
         lda     cars+3
-        sta     _racec+2
+        sta     _racec+1
         lda     cars+4
-        sta     P7C1
+        sta     P6C1
         lda     cars+5
-        sta     _racec+3
+        sta     _racec+2
         lda     cars+6
-        sta     P3C2
+        sta     P7C1
+        lda     cars+7
+        sta     _racec+3
         ldx     #2              ; the words': white, the time's yellow, the dark lamps' (the fourth
-@hud:   lda     _thud,x          ; is the lit lamps': race.c)
+@hud:   lda     _thud,x         ; is the lit lamps': race.c)
         sta     _hudc,x
         dex
         bpl     @hud
@@ -584,9 +588,8 @@ _road_static:
         sta     _bordc
         rts
         .bss
-cars:   .res 8
-        SEG_ROWS
-
+cars:   .res 9
+        .segment "TCODE"
 ; void road_reset(void): a circuit has come, or the car is somewhere else
 _road_reset:
         lda     #0
@@ -704,8 +707,6 @@ eye:    sec
         lda     dxm
         adc     tmp3
         sta     dxm
-        lda     #0
-        sta     dxs
         lda     lat
         bmi     @left
         ; right of the middle: x = $5080 - p; dx as it is
@@ -738,11 +739,7 @@ eye:    sec
         lda     #0
         sbc     dxm
         sta     dxm
-        ora     dxl
-        beq     @x              ; (nothing: not a negative one)
-        lda     #$FF
-        sta     dxs
-@x:     rts
+        rts
 
 ; the heading at the eye, and what it makes the backdrop's scroll: hb is
 ; kept for the start of slice hbs, and walked on to the eye's
@@ -826,6 +823,8 @@ bendat: clc
         sbc     #7
         rts
 
+        SEG_ROWS
+
 ; ---- the rows -----------------------------------------------------------------
 ; Row `crow` is in another half slice than the row under it (A): on another
 ; slice, that slice's bend and its zone's bits; then the row's zone, as
@@ -877,8 +876,6 @@ change: sta     lasth
         sta     zhi
         lda     tzhk,y
         sta     zhik
-        lda     tzpal,y
-        sta     zpal
         lda     tzdl,y
         ora     dsp_buf
         sta     zdl
@@ -900,8 +897,11 @@ change: sta     lasth
         sta     linehi
         rts
 
-; on up the screen: x += dx, dx += the bend's
-rownext:
+; on up the screen: x += dx, dx += the bend's. (The lean is two bytes,
+; signed: x's top byte moves when the sum of the low two carries and the
+; lean is not negative, or does not and it is.)
+.macro  ROWSUMS
+        .local  neg, done
         clc
         lda     xl
         adc     dxl
@@ -909,20 +909,23 @@ rownext:
         lda     xm
         adc     dxm
         sta     xm
-        lda     xh
-        adc     dxs
-        sta     xh
-        clc
+        lda     dxm
+        bmi     neg
+        bcc     done
+        inc     xh
+        bcs     done            ; (always)
+neg:    bcs     done
+        dec     xh
+done:   clc
         lda     dxl
         adc     ddx
         sta     dxl
         lda     dxm
         adc     ddxs
         sta     dxm
-        ora     #$7F
-        bmi     @neg
-        lda     #0
-@neg:   sta     dxs
+.endmacro
+rownext:
+        ROWSUMS
         rts
 
 ; A row's half slice: if that is the last row's, nothing; else `change`.
@@ -946,9 +949,9 @@ same:
 ; An object of a row's strip: it begins `edge` pixels left of the road's
 ; middle, is w bytes wide as a header has it, and may begin as far left
 ; as lmin (the low byte: the high is $FF) with some of it still on the
-; screen. Its place across, its strips' page with the zone's set (zp:
-; which) and its palette, into the header at `at`; off the screen, it is
-; put at 160, where nothing of it shows.
+; screen. Its place across and its strips' page with the zone's set (zp:
+; which) into the header at `at`; off the screen, it is put at 160, where
+; nothing of it shows.
 .macro  ROWOBJ  at, edge, lmin, w, base, zp
         .local  on, gone, put
         sec
@@ -971,9 +974,6 @@ put:    tya
         lda     zp
         ora     #>(base)
         sta     at + 2,x
-        lda     #w
-        ora     zpal
-        sta     at + 1,x
         .assert (>(base) & 7) = 0 || ((>(base) & 3) = 0 && .xmatch(zp, zhik)), error, "a row's strips' page must have room for the set"
 .endmacro
 
@@ -985,11 +985,21 @@ put:    tya
         sta     (dllp),y
 .endmacro
 
+; on up the screen: in line for the far rows (the bank has no room for 48
+; of it), a call for the rest
+.macro  ROWNEXT r
+.if r >= VIEW_N - INLINE
+        ROWSUMS
+.else
+        jsr     rownext
+.endif
+.endmacro
+
 .macro  ROWF    r, zlo, zhi2, edge, lmin, w, base
         ROWHEAD r, zlo, zhi2
         ROWOBJ  SLOTS + 128 * r + S_ROAD, edge, lmin, w, base, zhi
         ROWBAND r
-        jsr     rownext
+        ROWNEXT r
 .endmacro
 
 .macro  ROWN    r, zlo, zhi2, edge, lmin, w, base, edge2, lmin2, w2, base2
@@ -997,7 +1007,7 @@ put:    tya
         ROWOBJ  SLOTS + 128 * r + S_ROAD, edge, lmin, w, base, zhik
         ROWOBJ  SLOTS + 128 * r + S_ROAD + 4, edge2, lmin2, w2, base2, zhi
         ROWBAND r
-        jsr     rownext
+        ROWNEXT r
 .endmacro
 
 ; void road_rows(void): the 48 rows, into the set of lists being made

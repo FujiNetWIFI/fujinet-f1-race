@@ -244,7 +244,7 @@ func main() {
 		"; distance's low byte and twice its high; from the road's middle back to its strip's start; the low byte\n" +
 		"; of the furthest left the strip may begin and still show; its width as a header has it; its strips'\n" +
 		"; page (the set's is added). A near row (ROWN): the same for its left object, and again for its right.\n")
-	var hw []int
+	var hw, w1, w2 []int
 	for k := 0; k < v.N; k++ {
 		lo, _ := look.A78Row(k)
 		n, seam := look.A78Bytes(k), look.A78Seam(k)
@@ -277,6 +277,10 @@ func main() {
 			check(fmt.Errorf("row %d: an object of %d bytes and one of %d: 24 at most", k, first, n-first))
 		}
 		s1 = append(s1, want(one, "strip"))
+		w1 = append(w1, -first&31)
+		if seam > 0 {
+			w2 = append(w2, -(n-first)&31)
+		}
 		z := int(v.Z[k])
 		hw = append(hw, lo.HW)
 		if seam == 0 {
@@ -448,6 +452,8 @@ func main() {
 	check(os.WriteFile(filepath.Join(*out, "rowcode.inc"), []byte(rc.String()), 0o644))
 	rt.bytes("s1lo", addr(s1))
 	rt.bytes("s2lo", addr(s2))
+	rt.bytes("s1w", w1)
+	rt.bytes("s2w", w2)
 	t.split("tz", z)
 	t.bytes("thw", hw)
 	var ddx []int
@@ -621,6 +627,11 @@ func main() {
 		begin, most = append(begin, at), append(most, at+4*look.A7Most)
 		slo, shi = append(slo, s&1<<7), append(shi, 0x40+s>>1)
 	}
+	var sq []int // a quarter of a number's square: a product is two of them (sprites.s)
+	for n := 0; n < 256; n++ {
+		sq = append(sq, n*n/4)
+	}
+	st.split("sq", sq)
 	st.bytes("tedge", edge)
 	st.bytes("tedge2", edge2)
 	st.bytes("rowof", rowof)
@@ -651,7 +662,8 @@ func main() {
 	check(os.WriteFile(filepath.Join(*out, "testtrack.s"), []byte(head+tt.file("RODATA")+tb.file(*testSeg)), 0o644))
 	check(os.WriteFile(filepath.Join(*out, "tables.s"), []byte(head+t.file("RODATA")), 0o644))
 	check(os.WriteFile(filepath.Join(*out, "rowtab.s"), []byte(head+
-		"; s1lo and s2lo: the low byte of a row's strips' address (a near row's left object's, and its right's).\n"+rt.file(*rowSeg)), 0o644))
+		"; s1lo and s2lo: the low byte of a row's strips' address (a near row's left object's, and its right's);\n"+
+		"; s1w and s2w: their widths as a header has them.\n"+rt.file(*rowSeg)), 0o644))
 	check(os.WriteFile(filepath.Join(*out, "sprtab.s"), []byte(head+
 		"; A picture is kind*16 + width (kind 0 a car with its livery ink 1, 1 with ink 2, then a sign, a tree,\n"+
 		"; a post, an arrow to the right, to the left). pw: its pixels (0: there is none); pwb: its width as a\n"+
