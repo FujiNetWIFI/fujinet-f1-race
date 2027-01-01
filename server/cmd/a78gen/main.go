@@ -476,7 +476,7 @@ func main() {
 	}
 	for name, val := range map[string]int{
 		"VIEW_N": v.N, "VIEW_AHEAD": (z[v.N-1]+255)>>8 + 1, "LAT_D": int(v.LatD >> 8), "OWN_ROW": own0,
-		"NEAR_N": near, "NSLOTS": look.A7Slots, "OWN_SLOTS": (look.A7OwnH + 1) / 2, "OWN_X": look.A7OwnX,
+		"NEAR_N": near, "NSLOTS": look.A7Slots, "GEN_PSLOTS": look.A7Pics, "OWN_SLOTS": (look.A7OwnH + 1) / 2, "OWN_X": look.A7OwnX,
 		"OWN_W": look.A7OwnW, "Z_NEAR": z[0], "Z_FAR": z[v.N-1], "Z_THINGS": z[look.A7Things], "SPR_LOOK": look.A7Look,
 		"SPR_BUDGET": look.A7Budget, "SPR_MOST": look.A7Most, "HILL_SLOTS": look.A7Hills / 2, "CLOUD_SLOT": look.A7CloudY / 2,
 		"CLOUD_SLOTS": look.A7CloudN / 2, "SKY_STEP": look.A7Sky / 2,
@@ -616,7 +616,7 @@ func main() {
 		}
 		rowof = append(rowof, k)
 	}
-	for s := 0; s < look.A7Slots; s++ {
+	for s := 0; s < look.A7Pics; s++ {
 		at := 16
 		switch {
 		case s >= own0 && s < own0+(look.A7OwnH+1)/2:
@@ -625,7 +625,16 @@ func main() {
 			at = 12
 		}
 		begin, most = append(begin, at), append(most, at+4*look.A7Most)
-		slo, shi = append(slo, s&1<<7), append(shi, 0x40+s>>1)
+		slo, shi = append(slo, s*192&255), append(shi, 0x40+s*192>>8)
+	}
+	for kind := 0; kind < look.A7Kinds; kind++ { // (no picture stands higher than the slots that have lists)
+		for r := 0; r < v.N; r++ {
+			if wi := look.A78Width(kind, r); wi >= 0 && look.A78Pic(kind, wi) != nil {
+				if top := r + (look.A78Pic(kind, wi).H+1)/2; top > look.A7Pics {
+					fmt.Printf("a picture of kind %d on row %d would stand to slot %d: it is cut at %d\n", kind, r, top, look.A7Pics)
+				}
+			}
+		}
 	}
 	var sq []int // a quarter of a number's square: a product is two of them (sprites.s)
 	for n := 0; n < 256; n++ {

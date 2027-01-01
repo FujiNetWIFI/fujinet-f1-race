@@ -12,7 +12,7 @@
 #define HUD_ADDR    (TEXT_ADDR + 960)
 #define TXDL_ADDR   (HUD_ADDR + 80)     /* the text rows' lists, 12 bytes each */
 #define HUDDL_ADDR  (TXDL_ADDR + 288)   /* the race's words' lists: two of 24 */
-#define TRACK_ADDR  0x6C00
+#define TRACK_ADDR  0x6E00
 #define TRACK_MAX   1152        /* slices: a lap of 9 km and a little */
 #define VIEW_AHEAD  55          /* slices past the eye's that the picture may show (gen/atari7800/tables.inc) */
 

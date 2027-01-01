@@ -13,11 +13,12 @@
 ; of strips and pictures (repl.bin), so MARIA reads them whichever bank is
 ; in, and has its own code after.
 ;
-; RAM. The cartridge's: $4000-$6BFF the field's 88 slots' lists, 128 bytes
-; a slot, the two sets 64 bytes apart (SLOTS); $6C00 the circuit, a byte a
-; slice; then the variables and the C stack. The console's: $1800 a text
-; screen's letters, the race's two rows of words, their lists; $2200 and
-; $2400 the race's two lists of lists.
+; RAM. The cartridge's: from $4000 the lists of the field's lower 60
+; slots, 192 bytes a slot, three sets 64 bytes apart (SLOTS: one is on the
+; screen, one ready for it, one being made); the clouds' lists; $6B00 the
+; circuit, a byte a slice; then the variables and the C stack. The
+; console's: $1800 a text screen's letters, the race's two rows of words,
+; their lists; $2200, $2400 and $2600 the race's three lists of lists.
 ;
 BACKGRND = $20
 P0C1     = $21          ; palette n's colour c: $20 + 4n + c
@@ -75,8 +76,14 @@ EMPTY    = HUDDL + 48   ; a list of nothing
 DLLT     = EMPTY + 2    ; the text screen's list of lists (96 bytes)
 DLL0     = $2200        ; the race's, one for each set of the slots' lists
 DLL1     = $2400
-SLOTS    = $4000        ; the slots' lists: slot s, set b at SLOTS + 128 s + 64 b
-TRACK    = $6C00        ; the circuit, a byte a slice: the bend + 7, a rise's code << 4, bit 7 something to hit
+DLL2     = $2600
+SLOTS    = $4000        ; the lists of the slots that may have pictures (the 48 rows' and twelve
+S_STEP   = 192          ; over them): slot s, set b (0 to 2) at SLOTS + 192 s + 64 b
+PSLOTS   = 60
+CLOUDS   = SLOTS + PSLOTS * S_STEP      ; the clouds' seven slots' lists: slot q, set b at CLOUDS + 30 q + 10 b
+C_STEP   = 30
+C_LEN    = 10
+TRACK    = $6E00        ; the circuit, a byte a slice: the bend + 7, bit 7 something to hit
 
 ; A slot's list: two objects of the other band of ground (a row on it
 ; begins here), two objects of road or of far hills or clouds (else here),

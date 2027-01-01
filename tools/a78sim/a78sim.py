@@ -62,15 +62,18 @@ local function take(name)
     shot:snapshot()
     local file = io.open(out .. "/shots.txt", "a") file:write(name .. "\n") file:close()
 end
--- the slots' lists: 128 bytes a slot, the two sets 64 apart. The set that the
--- list of lists last given to MARIA names ($22: set 0, $24: set 1) is on the
--- screen, or about to be: nothing writes to it while the race's screen is on
+-- The slots' lists: 192 bytes a slot, three sets 64 apart (sixty slots from
+-- $4000), then the clouds' (thirty bytes a slot, three sets ten apart). The
+-- set that the list of lists last given to MARIA names ($22, $24, $26) is on
+-- the screen, or about to be: nothing writes to it while the race is on.
 local shown = -1
 _G.dpp = mem:install_write_tap(0x2C, 0x2C, "dpp", function(addr, data)
-    if data == 0x22 then shown = 0 elseif data == 0x24 then shown = 64 else shown = -1 end
+    if data == 0x22 then shown = 0 elseif data == 0x24 then shown = 1 elseif data == 0x26 then shown = 2 else shown = -1 end
 end)
-_G.guard = mem:install_write_tap(0x4000, 0x6BFF, "guard", function(addr)
-    if shown >= 0 and (addr & 64) == shown then
+_G.guard = mem:install_write_tap(0x4000, 0x6DD1, "guard", function(addr)
+    local set
+    if addr < 0x6D00 then set = ((addr - 0x4000) % 192) // 64 else set = ((addr - 0x6D00) % 30) // 10 end
+    if shown >= 0 and set == shown then
         bad = bad + 1
         if bad == 1 then bad_at = string.format("first %04X, frame %d", addr, frames) end
     end

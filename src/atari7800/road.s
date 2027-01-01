@@ -21,8 +21,8 @@
         .exportzp eyeslice, eyefrac, dllp
         .import tddx, tcolours, tcloud_lo, tcloud_hi, tcloudx, tcloudw, s1lo, s2lo, s1w, s2w, _thud, tlivery
         .import _skyc, _grassc, _racec, _hudc, _bordc, _dsp_pal, _pend_n
-        .importzp _car_slice, _car_frac, _car_lat, dsp_buf
-        .importzp ptr1, ptr2, tmp1, tmp2, tmp3
+        .importzp _car_slice, _car_frac, _car_lat, buf, buf_r
+        .importzp ptr1, ptr2, tmp1, tmp2, tmp3, tmp4
 
         .include "hw78.inc"
         .include "tables.inc"
@@ -35,6 +35,7 @@
 
         .assert LAT_D = 6, error, "the eye's sums are written for a step of 6"
         .assert <TRACK = 0 && <SLOTS = 0, error, "the circuit's table and the slots begin a page"
+        .assert S_STEP = 192 && S_LEN = 64, error, "a slot's lists are three of 64 bytes"
         .assert <HILLS_AT + 105 <= 256, error, "a line of hills does not cross a page"
         .assert VIEW_N = 48 && NSLOTS = 88, error, "the lists of lists are written for 48 rows in 88 slots"
 
@@ -42,7 +43,7 @@ OWN_UNITS = 160         ; our car is this far in front of the eye, 256ths of a s
 DLLB    = DLLT + 96
 W20     = $0C           ; an object of 20 bytes, as a header has it
 W21     = $0B
-INLINE  = 30             ; the far rows whose sums are in line
+INLINE  = 29             ; the far rows whose sums are in line
 HILL0   = VIEW_N        ; the far hills' lowest slot, and the clouds' lowest
 CLOUD0  = NSLOTS - CLOUD_SLOT - CLOUD_SLOTS
 
@@ -91,6 +92,7 @@ theme:  .res THEME_LEN
 tzhi:   .byte   2, 6, 0, 4, 2, 6, 0, 4, 2, 6, 0, 4, 2, 6, 0, 4
 tzhk:   .byte   0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2
 tzdl:   .byte   8, 8, 8, 8, 0, 0, 0, 0, 8, 8, 8, 8, 0, 0, 0, 0
+dllhi:  .byte   >DLL0, >DLL1, >DLL2
 
         .segment "TCODE"        ; (start-up's own: bank 6)
 
@@ -155,19 +157,50 @@ border: lda     #<EMPTY
         ldy     #15
         jmp     entry
 
-; ptr2 = slot X's list in set tmp3 (0 or 64)
+; ptr2 = slot X's list (a slot under PSLOTS) in set tmp3 (0 to 2): 64
+; bytes each, a slot's three side by side. X is kept.
 cell:   txa
+        asl     a
+        sta     tmp4
+        txa
+        clc
+        adc     tmp4
+        adc     tmp3            ; three times the slot, and the set
+        sta     tmp4
         lsr     a
-        php
+        lsr     a
         clc
         adc     #>SLOTS
         sta     ptr2+1
-        plp
-        lda     #0
-        ror     a               ; (the slot's low bit: 128)
-        ora     tmp3
+        lda     tmp4
+        and     #3
+        tay
+        lda     sixty4,y
         sta     ptr2
         rts
+sixty4: .byte   0, 64, 128, 192
+
+; ptr2 = the list of the clouds' slot A (0 the lowest) in set tmp3: ten
+; bytes each, a slot's three side by side
+ccell:  sta     tmp4
+        asl     a
+        clc
+        adc     tmp4
+        adc     tmp3            ; three times the slot, and the set: ten bytes each
+        sta     tmp4
+        asl     a
+        asl     a
+        clc
+        adc     tmp4
+        asl     a
+        clc
+        adc     #<CLOUDS
+        sta     ptr2
+        lda     #>CLOUDS
+        adc     #0
+        sta     ptr2+1
+        rts
+        .assert CLOUD_SLOTS * C_STEP < 256, error, "the clouds' lists are under a page"
 
 ; void road_init(void): the lists of lists and the slots' lists. Once, at
 ; start-up, with the display off.
@@ -242,38 +275,34 @@ _road_init:
         bne     @bz
         sec
         jsr     border
-        ; the race's two
+        ; the race's three, and the slots' lists in each set
         lda     #12
         ldx     _dsp_pal
         beq     @fo
         lda     #18
 @fo:    sta     field
-        lda     #0
+        lda     #2
         sta     tmp3
-        lda     #>DLL0
+@set:   ldx     tmp3
+        lda     dllpg,x
         jsr     racell
-        lda     #S_LEN
-        sta     tmp3
-        lda     #>DLL1
-        jsr     racell
-        ; the slots' lists, in both sets
-        lda     #0
         jsr     cells
-        lda     #S_LEN
-        ; (on into it)
+        dec     tmp3
+        bpl     @set
+        rts
+dllpg:  .byte   >DLL0, >DLL1, >DLL2
 
-; the slots' lists of set A
-cells:  sta     tmp3
-        ldx     #NSLOTS - 1
+; the slots' lists of set tmp3
+cells:  ldx     #PSLOTS - 1
 @slot:  jsr     cell
-        ldy     #S_LEN - 1      ; nothing, then what it is
+        ldy     #63             ; nothing, then what it is
         lda     #0
 @clr:   sta     (ptr2),y
         dey
         bpl     @clr
         cpx     #VIEW_N
         bcs     @sky
-        ; a row: the other ground, twice; its strips' addresses' low bytes
+        ; a row: the other ground, twice; its strips' addresses' low bytes and widths
         ldy     #S_GRASS
         lda     #0
         jsr     ground
@@ -306,10 +335,10 @@ cells:  sta     tmp3
         lda     #160
         sta     (ptr2),y
         bne     @next
-@sky:   cpx     #HILL0 + HILL_SLOTS
-        bcs     @cloud
         ; the far hills: two objects of a line of them (their addresses'
-        ; low bytes and their places: each frame)
+        ; low bytes and their places: each frame); over them, nothing
+@sky:   cpx     #HILL0 + HILL_SLOTS
+        bcs     @next
         txa
         sec
         sbc     #HILL0
@@ -329,17 +358,17 @@ cells:  sta     tmp3
         iny
         pla
         sta     (ptr2),y
-        bne     @next
-@cloud: cpx     #CLOUD0
-        bcc     @next
-        cpx     #CLOUD0 + CLOUD_SLOTS
-        bcs     @next
+@next:  dex
+        bmi     @clouds
+        jmp     @slot
+        ; the clouds' slots: two objects of the clouds' lines (their places: each frame)
+@clouds: ldx    #CLOUD_SLOTS - 1
+@cl:    txa
+        jsr     ccell
         txa
-        sec
-        sbc     #CLOUD0
         asl     a
         sta     tmp1
-        ldy     #S_ROAD
+        ldy     #0
         lda     tcloud_lo
         sta     (ptr2),y
         iny
@@ -350,7 +379,7 @@ cells:  sta     tmp3
         lda     tcloud_hi
         adc     tmp1
         sta     (ptr2),y
-        ldy     #S_ROAD + 4
+        ldy     #4
         lda     tcloud_lo+1
         sta     (ptr2),y
         iny
@@ -361,11 +390,17 @@ cells:  sta     tmp3
         lda     tcloud_hi+1
         adc     tmp1
         sta     (ptr2),y
-@next:  dex
-        bmi     @done
-        jmp     @slot
-@done:  rts
+        ldy     #8
+        lda     #0
+        sta     (ptr2),y
+        iny
+        sta     (ptr2),y
+        dex
+        bpl     @cl
+        rts
         .assert >GRASS_AT <> 0 && >HILLS_AT <> 0, error, "a branch counts on these"
+        .assert HILL0 + HILL_SLOTS <= PSLOTS, error, "the far hills' slots have lists"
+        .assert C_LEN = 10, error, "a cloud slot's list is two objects and its end"
 
 ; an object of the other ground at A across, into (ptr2),y on
 ground: pha
@@ -418,7 +453,8 @@ letters: pha
 ; the race's list of lists at page A, for set tmp3: the words' two rows,
 ; the 88 slots (the top one first), the frame's. A slot's entry has an
 ; interrupt if it is the first (the words are over), a step of the sky's
-; shade, or the road's top row.
+; shade, or the road's top row. The sky's slots have a list of nothing,
+; but for the clouds'.
 racell: sta     ptr1+1
         lda     #0
         sta     ptr1
@@ -439,21 +475,29 @@ racell: sta     ptr1+1
         ldx     #NSLOTS - 1
         lda     #SKY_STEP
         sta     tmp2            ; slots to the next step of the sky
-@slot:  jsr     cell
-        clc                     ; a row, the far hills, a cloud: from its road's objects; plain sky: after
-        lda     ptr2
-        adc     #S_OWN
-        sta     ptr2
+@slot:  cpx     #PSLOTS
+        bcs     @sky
+        jsr     cell            ; a row, the far hills: from its road's objects; over them: from the pictures
+        lda     #S_ROAD
         cpx     #HILL0 + HILL_SLOTS
-        bcc     @road
+        bcc     @from
+        lda     #S_OWN
+@from:  clc
+        adc     ptr2
+        sta     ptr2
+        bne     @at             ; (always)
+@sky:   lda     #<EMPTY
+        sta     ptr2
+        lda     #>EMPTY
+        sta     ptr2+1
         cpx     #CLOUD0
         bcc     @at
         cpx     #CLOUD0 + CLOUD_SLOTS
         bcs     @at
-@road:  sec
-        lda     ptr2
-        sbc     #S_OWN - S_ROAD
-        sta     ptr2
+        txa
+        sec
+        sbc     #CLOUD0
+        jsr     ccell
 @at:    lda     #0
         cpx     #NSLOTS - 1
         beq     @int
@@ -471,6 +515,7 @@ racell: sta     ptr1+1
         bpl     @slot
         sec
         jmp     border
+        .assert <EMPTY <> 0, error, "a branch counts on the list of nothing not beginning a page"
 
 ; void __fastcall__ road_theme(uint8_t n): the circuit's colours
 _road_theme:
@@ -604,7 +649,7 @@ _road_reset:
 _road_pre:
         jsr     eye
         jsr     heading
-        ldx     dsp_buf
+        ldx     buf_r
         ; the far hills: a window of 41 bytes on each line, in two objects
         lda     _road_shift
         lsr     a
@@ -612,11 +657,11 @@ _road_pre:
         clc
         adc     #<HILLS_AT
         .repeat HILL_SLOTS, n
-        sta     SLOTS + 128 * (HILL0 + n) + S_ROAD,x
+        sta     SLOTS + S_STEP * (HILL0 + n) + S_ROAD,x
         .endrepeat
         adc     #21             ; (the carry is clear: a line does not cross a page)
         .repeat HILL_SLOTS, n
-        sta     SLOTS + 128 * (HILL0 + n) + S_ROAD + 4,x
+        sta     SLOTS + S_STEP * (HILL0 + n) + S_ROAD + 4,x
         .endrepeat
         lda     _road_shift     ; ...the first as far left of the screen as the window's byte begins
         and     #3
@@ -624,27 +669,30 @@ _road_pre:
         clc
         adc     #1
         .repeat HILL_SLOTS, n
-        sta     SLOTS + 128 * (HILL0 + n) + S_ROAD + 3,x
+        sta     SLOTS + S_STEP * (HILL0 + n) + S_ROAD + 3,x
         .endrepeat
         clc
         adc     #84
         .repeat HILL_SLOTS, n
-        sta     SLOTS + 128 * (HILL0 + n) + S_ROAD + 7,x
+        sta     SLOTS + S_STEP * (HILL0 + n) + S_ROAD + 7,x
         .endrepeat
         ; the clouds: each where it is in the backdrop, less the scroll
+        ldx     buf
+        ldy     ten,x
         sec
         lda     tcloudx
         sbc     _road_shift
         .repeat CLOUD_SLOTS, n
-        sta     SLOTS + 128 * (CLOUD0 + n) + S_ROAD + 3,x
+        sta     CLOUDS + C_STEP * n + 3,y
         .endrepeat
         sec
         lda     tcloudx+1
         sbc     _road_shift
         .repeat CLOUD_SLOTS, n
-        sta     SLOTS + 128 * (CLOUD0 + n) + S_ROAD + 7,x
+        sta     CLOUDS + C_STEP * n + 7,y
         .endrepeat
         rts
+ten:    .byte   0, C_LEN, 2 * C_LEN
 
 ; the eye: OWN_UNITS behind the car, on its line across the road
 eye:    sec
@@ -877,7 +925,7 @@ change: sta     lasth
         lda     tzhk,y
         sta     zhik
         lda     tzdl,y
-        ora     dsp_buf
+        ora     buf_r
         sta     zdl
         cpy     #8              ; the line: its rows are noted (the pictures' code paints it)
         bcs     @line
@@ -980,7 +1028,8 @@ put:    tya
 ; whether the row's list begins with the other ground, in the list of lists
 .macro  ROWBAND r
         lda     zdl
-        ora     #<(SLOTS + 128 * r)
+        clc
+        adc     #<(SLOTS + S_STEP * r)
         ldy     #3 * (VIEW_N - 1 - r) + 2
         sta     (dllp),y
 .endmacro
@@ -997,15 +1046,15 @@ put:    tya
 
 .macro  ROWF    r, zlo, zhi2, edge, lmin, w, base
         ROWHEAD r, zlo, zhi2
-        ROWOBJ  SLOTS + 128 * r + S_ROAD, edge, lmin, w, base, zhi
+        ROWOBJ  SLOTS + S_STEP * r + S_ROAD, edge, lmin, w, base, zhi
         ROWBAND r
         ROWNEXT r
 .endmacro
 
 .macro  ROWN    r, zlo, zhi2, edge, lmin, w, base, edge2, lmin2, w2, base2
         ROWHEAD r, zlo, zhi2
-        ROWOBJ  SLOTS + 128 * r + S_ROAD, edge, lmin, w, base, zhik
-        ROWOBJ  SLOTS + 128 * r + S_ROAD + 4, edge2, lmin2, w2, base2, zhi
+        ROWOBJ  SLOTS + S_STEP * r + S_ROAD, edge, lmin, w, base, zhik
+        ROWOBJ  SLOTS + S_STEP * r + S_ROAD + 4, edge2, lmin2, w2, base2, zhi
         ROWBAND r
         ROWNEXT r
 .endmacro
@@ -1047,10 +1096,9 @@ _road_rows:
         lda     field
         adc     #3 * (NSLOTS - VIEW_N)
         sta     dllp
-        lda     #>DLL0
-        ldx     dsp_buf
-        beq     @set
-        lda     #>DLL1
-@set:   sta     dllp+1
+        ldx     buf
+        lda     dllhi,x
+        sta     dllp+1
+        ldx     buf_r
         .include "rowcode.inc"
         rts

@@ -27,7 +27,7 @@
         .import linelo, linehi
         .import _o_n, _o_seat, _o_slice_lo, _o_slice_hi, _o_frac_hi, _o_lat
         .import _things, _thing_n, _road_slices, _race_livery
-        .importzp eyeslice, eyefrac, dsp_buf
+        .importzp eyeslice, eyefrac, buf, buf_r
         .importzp ptr1, ptr2, tmp1, tmp2, tmp3, tmp4
 
         .include "hw78.inc"
@@ -46,6 +46,7 @@ K_ARROW = 80
 K_ARROWL = 96
 AHEAD   = VIEW_AHEAD - 1        ; slices in front of the eye's that anything is drawn on
 OWN_TOP = OWN_ROW + OWN_SLOTS   ; the first slot over the player's car
+        .assert GEN_PSLOTS = PSLOTS, error, "the tables are made for other slots than hw78.inc has"
 MOST    = 16                    ; pictures a frame
 RUNS    = 24                    ; runs of slots a frame's pictures and bars may be
 
@@ -66,17 +67,18 @@ ocut:   .res 1          ; the first slot it may be in,
 pi:     .res 1          ; which part
 
         .bss
-fill:   .res NSLOTS     ; where a slot's list ends: where its pictures begin (tfill), if it has none
+fill:   .res PSLOTS     ; where a slot's list ends: where its pictures begin (tfill), if it has none
 ; the runs of slots that had something put in their lists when each set
 ; was last made (a run: its first slot, and how many), and this time's
-old_s:  .res 2 * RUNS
-old_n:  .res 2 * RUNS
-oldc:   .res 2
+old_s:  .res 3 * RUNS
+old_n:  .res 3 * RUNS
+oldc:   .res 3
 cur_s:  .res RUNS
 cur_n:  .res RUNS
 curc:   .res 1
-pose:   .res 2          ; how the player's car leans in each set ($FF: not yet)
-buf:    .res 1          ; the set being made: 0 or 1
+rbase:  .res 1          ; where the set being made has its runs
+pose:   .res 3          ; how the player's car leans in each set ($FF: not yet)
+bufp:   .res 1          ; the set being made: where its part of sl_lo and sl_hi begins
 ; what is in sight: the farthest first
 n:      .res 1
 c_row:  .res MOST
@@ -124,6 +126,7 @@ tclass: .byte   48, 96, 144, $FF, 192, $FF, $FF, $FF
 tkind:  .byte   K_SIGN, K_TREE, K_POST, 0, K_ARROW, 0, 0, 0
 tpal:   .byte   $00, $40, $00, 0, $00, 0, 0, 0
 smul:   .byte   0, 48, 96, 144          ; soff's four parts
+runb:   .byte   0, RUNS, 2 * RUNS       ; a set's runs
 
         SEG_SPR
 
@@ -140,17 +143,18 @@ _spr_init:
         lda     sl_lo,y
         sta     p
         ldy     #S_OWN + 1
-        lda     #$80 | ((-OWN_W / 4) & 31)
+@set:   lda     #$80 | ((-OWN_W / 4) & 31)
         sta     (p),y
-        ldy     #S_OWN + 3
+        iny
+        iny
         lda     #OWN_X
         sta     (p),y
-        ldy     #S_OWN + S_LEN + 1
-        lda     #$80 | ((-OWN_W / 4) & 31)
-        sta     (p),y
-        ldy     #S_OWN + S_LEN + 3
-        lda     #OWN_X
-        sta     (p),y
+        tya
+        clc
+        adc     #S_LEN - 2
+        tay
+        cpy     #3 * S_LEN
+        bcc     @set
         dex
         bpl     @slot
         ; (on into the reset)
@@ -161,13 +165,14 @@ _spr_reset:
         lda     #$FF
         sta     pose
         sta     pose+1
+        sta     pose+2
         sta     tvs
         sta     tvs+1
         lda     #0
         sta     tv
         sta     tvend
-        ; every slot's list ends where its pictures would begin, in both sets
-        ldx     #NSLOTS - 1
+        ; every slot's list ends where its pictures would begin, in every set
+        ldx     #PSLOTS - 1
 @end:   lda     sl_hi,x
         sta     p+1
         lda     sl_lo,x
@@ -176,36 +181,45 @@ _spr_reset:
         tya
         sta     fill,x
         iny
-        lda     #0
+@three: lda     #0
         sta     (p),y
         tya
         clc
         adc     #S_LEN
         tay
-        lda     #0
-        sta     (p),y
+        cpy     #3 * S_LEN
+        bcc     @three
         dex
         bpl     @end
+        lda     #0
         sta     oldc
         sta     oldc+1
+        sta     oldc+2
         sta     s_cars
         sta     s_things
         lda     #$FF
         sta     turn
         rts
 
+; p = slot X's list in the set being made
+.macro  CELL
+        clc
+        lda     sl_lo,x
+        adc     buf_r
+        sta     p
+        lda     sl_hi,x
+        adc     #0
+        sta     p+1
+.endmacro
+
 ; void __fastcall__ spr_frame(uint8_t pose): the pictures, into the set
 ; of lists being made (after road_rows: the rows' strips say where the
 ; road is). pose: the player's car steered left (0), straight, or right.
 _spr_frame:
-        ldx     #0
-        ldy     dsp_buf
-        beq     @set
-        inx
-@set:   stx     buf
+        ldx     buf
         cmp     pose,x
         bne     @lean
-        jmp     @leant
+        jmp     @fresh
 @lean:  sta     pose,x
         asl     a               ; its fifteen slots' pages, that way
         asl     a
@@ -214,40 +228,13 @@ _spr_frame:
         sec
         sbc     pose,x
         tay
-        ldx     dsp_buf
+        ldx     buf_r
         .repeat OWN_SLOTS, i
         lda     own_lo + i,y
-        sta     SLOTS + 128 * (OWN_ROW + i) + S_OWN,x
+        sta     SLOTS + S_STEP * (OWN_ROW + i) + S_OWN,x
         lda     own_hi + i,y
-        sta     SLOTS + 128 * (OWN_ROW + i) + S_OWN + 2,x
+        sta     SLOTS + S_STEP * (OWN_ROW + i) + S_OWN + 2,x
         .endrepeat
-@leant: ; the slots the last frame's pictures stood in (the other set's): their
-        ; lists end where their pictures would begin, as every other slot's
-        lda     buf
-        eor     #1
-        tax
-        ldy     oldc,x
-        beq     @fresh
-        cpx     #0
-        beq     @runs
-        tya                     ; (the second set's runs are after the first's)
-        clc
-        adc     #RUNS
-        tay
-@runs:  ; Y: one past the last run
-@run:   dey
-        ldx     old_s,y
-        lda     old_n,y
-        sta     count
-@rs:    lda     tfill,x
-        sta     fill,x
-        inx
-        dec     count
-        bne     @rs
-        tya
-        beq     @fresh
-        cmp     #RUNS
-        bne     @run
 @fresh: lda     #0
         sta     curc
         sta     n
@@ -354,15 +341,14 @@ _spr_frame:
         ; a list that had something when this set was last made, and has
         ; nothing now: it ends where its pictures would begin
 @stale: ldx     buf
-        ldy     oldc,x
-        beq     @keep
-        cpx     #0
-        beq     @old
-        tya
+        lda     runb,x
+        sta     rbase
         clc
-        adc     #RUNS
+        adc     oldc,x
         tay
-@old:   dey
+@old:   cpy     rbase
+        beq     @keep
+        dey
         sty     k
         ldx     old_s,y
         lda     old_n,y
@@ -370,12 +356,7 @@ _spr_frame:
 @os:    lda     fill,x
         cmp     tfill,x
         bne     @has
-        lda     sl_hi,x         ; (nothing now)
-        sta     p+1
-        lda     sl_lo,x
-        ora     dsp_buf
-        sta     p
-        tay
+        CELL                    ; (nothing now)
         ldy     tfill,x
         iny
         lda     #0
@@ -384,30 +365,34 @@ _spr_frame:
         dec     count
         bne     @os
         ldy     k
-        beq     @keep
-        cpy     #RUNS
-        bne     @old
-        ; this time's runs: for the next time this set is made
+        jmp     @old
+        ; this time's runs: for the next time this set is made; and the
+        ; lists' ends as they are with nothing, for the next frame
 @keep:  ldx     buf
-        ldy     curc
-        tya
+        lda     curc
         sta     oldc,x
         beq     @x
-        cpx     #0
-        bne     @c1
-@c0:    lda     cur_s - 1,y
-        sta     old_s - 1,y
-        lda     cur_n - 1,y
-        sta     old_n - 1,y
-        dey
-        bne     @c0
-        rts
-@c1:    lda     cur_s - 1,y
-        sta     old_s + RUNS - 1,y
-        lda     cur_n - 1,y
-        sta     old_n + RUNS - 1,y
-        dey
-        bne     @c1
+        sta     k
+        ldy     rbase
+        ldx     #0
+@copy:  lda     cur_s,x
+        sta     old_s,y
+        lda     cur_n,x
+        sta     old_n,y
+        sta     count
+        stx     nsl
+        lda     cur_s,x
+        tax
+@rs:    lda     tfill,x
+        sta     fill,x
+        inx
+        dec     count
+        bne     @rs
+        ldx     nsl
+        iny
+        inx
+        cpx     k
+        bne     @copy
 @x:     rts
 
 ; List entry X of what is in sight: if any of it is on the screen, it is
@@ -450,11 +435,7 @@ run:    ldy     curc
 
 ; A header into slot X's list: alo, opal, ahi, ohp; the list ends after
 ; it. (Its run is noted by whoever calls; X is kept.)
-header: lda     sl_hi,x
-        sta     p+1
-        lda     sl_lo,x
-        ora     dsp_buf
-        sta     p
+header: CELL
         ldy     fill,x
         lda     alo
         sta     (p),y
@@ -861,11 +842,7 @@ tnext:  clc
 ; set being made (the carry clear: the strip is off the screen, and so
 ; nothing is known). X is the row after.
 middle: ldx     ck
-        lda     sl_hi,x
-        sta     p+1
-        lda     sl_lo,x
-        ora     dsp_buf
-        sta     p
+        CELL
         ldy     #S_ROAD + 3
         lda     (p),y
         cmp     #160
@@ -1132,23 +1109,19 @@ picture:
         sta     nsl
         lda     c_row,x
         sta     sn
-        clc                     ; no higher than the field's top slot
+        clc                     ; no higher than the top slot that has a list
         adc     nsl
-        cmp     #NSLOTS + 1
+        cmp     #PSLOTS + 1
         bcc     @fits
-        lda     #NSLOTS
-        sbc     sn               ; (the carry is set)
+        lda     #PSLOTS
+        sbc     sn              ; (the carry is set)
         sta     nsl
 @fits:  ldx     sn
         lda     nsl
         jsr     run
         bcs     @x
         ldx     sn
-        lda     sl_hi,x
-        sta     p+1
-        lda     sl_lo,x
-        ora     dsp_buf
-        sta     p
+        CELL
 @part:  ldy     pi
         lda     part_lo,y
         sta     alo
@@ -1185,10 +1158,11 @@ picture:
 @next:  dec     nsl
         beq     @x
         inc     sn
-        lda     p               ; the next slot's list: 128 on
-        eor     #$80
+        clc                     ; the next slot's list
+        lda     p
+        adc     #S_STEP
         sta     p
-        bmi     @same
+        bcc     @same
         inc     p+1
 @same:  dec     k
         bne     @slot

@@ -38,6 +38,7 @@ const (
 	A7Top    = 16  // the first line under the words
 	A7Lines  = 192
 	A7Slots  = (A7Lines - A7Top) / 2
+	A7Pics   = 60 // the slots from the bottom whose lists may have pictures: the rows', and twelve over them
 	A7Hills  = 16  // lines of far hills over the road
 	A7CloudY = 10  // the clouds' first line under the words, and how many
 	A7CloudN = 14
@@ -497,7 +498,7 @@ func A78Field(c *Canvas, sc *Scene) int {
 	}
 	// the pictures: the player's own car, then the rest, the farthest first
 	put := func(p *A7Pic, x, slot int, inks [4]uint8, from int, count []int) {
-		for n := 0; 2*n < p.H && slot+n < A7Slots; n++ {
+		for n := 0; 2*n < p.H && slot+n < A7Pics; n++ {
 			s := slot + n
 			if s < from {
 				continue

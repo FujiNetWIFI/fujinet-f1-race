@@ -11,21 +11,22 @@
 ;
 ; A frame: what has come from the link; the stick and the cars' steps, as
 ; many as sixtieths of a second have gone by; the eye, the backdrop and
-; the rows (road.s), the pictures (sprites.s), the words; our word to the
-; server; then the set just made is asked for (dsp.s: the frame's
-; interrupt puts it on), and C has its turn, if it has one, while that is
-; waited for. Nothing is written to a set that is on the screen: a frame
-; that is not made in time is the last one, shown again.
+; the rows (road.s), the pictures (sprites.s), the words, into a set of
+; lists that is not on the screen; then that set is given to the display
+; (dsp.s: the frame's interrupt puts it on) and the next is begun in the
+; third set at once. So a frame that takes a little longer than the
+; screen's is still shown at the screen's next; one that takes less waits
+; for its turn.
 ;
         .export _race_ctl, _race_steps, _race_touched, _race_hold, _race_drawn, _race_mine
         .export _green, _clk_min, _clk_sec, _clk_60, _clk_on, _car_steps, _run_len, _run_heard, _run_every
         .export _auto_gas, _run_spare
-        .import _race_ticks, _flip_req, _road_pre, _road_rows, _spr_frame, snd_pitch
+        .import _race_ticks, _dsp_ready, _dsp_made, _road_pre, _road_rows, _spr_frame, snd_pitch
         .import _others_step
         .import _o_n, _o_seat, _o_flags, _o_slice_lo, _o_slice_hi, _o_frac_lo, _o_frac_hi
         .import _o_speed_lo, _o_speed_hi, _o_lat, _o_wheel
         .importzp _car_slice, _car_frac, _car_speed, _car_lat, _car_wheel, _car_gear, _car_wreck
-        .importzp _in_steer, _in_flags, dsp_buf
+        .importzp _in_steer, _in_flags
         .importzp ptr1, tmp1, tmp2, tmp3
 .ifndef TEST_NO_NET
         .import _ns_frame, _ns_send, _ns_fbuf, _ns_tbuf, _ns_taken, _ns_budget, _ns_idle
@@ -90,7 +91,6 @@ _run_heard:    .res 1   ; a frame has come since C last asked
 _run_every:    .res 1   ; RUN_TICK comes when the count of frames has none of these bits (63: every 64th)
 _auto_gas:     .res 1   ; 1: the throttle is on unless the brake is (as a one-button machine's)
 _run_spare: .res 2      ; (the rigs': turns of the wait for the set to be shown, in all)
-owed:   .res 1          ; a set has been asked for: when it is on, the other is the one to write
 pend:   .res 1          ; what the frame just made has for C
 fpend:  .res 1          ; ...and a frame from the server that is C's: it is in the buffer still
 tick_due: .res 1        ; C's once-a-second turn is owed
@@ -179,7 +179,6 @@ _run_pose:
         sta     tick_due
         sta     fpend
         sta     pend
-        sta     owed
         lda     #$FF
         sta     gear
         rts
@@ -205,24 +204,7 @@ _race_run:
         rts
 
 ; ---- a frame -----------------------------------------------------------------
-frame:  lda     _flip_req       ; the set asked for last is on the screen: the other is ours to write
-        beq     @ours
-        inc     _run_spare      ; (the rigs': turns of this wait, 17 cycles each, are a frame's time to spare)
-        bne     @idle
-        inc     _run_spare+1
-@idle:
-.ifndef TEST_NO_NET
-        jsr     _ns_idle        ; (the link has its turn while this is waited for)
-.endif
-        jmp     frame
-@ours:  lda     owed
-        beq     link
-        lda     #0
-        sta     owed
-        lda     dsp_buf
-        eor     #S_LEN
-        sta     dsp_buf
-
+frame:
 ; what has come from the server
 link:
 .ifndef TEST_NO_NET
@@ -382,9 +364,20 @@ drive:  jsr     stick
         inc     _race_drawn
         bne     @d
         inc     _race_drawn+1
-@d:     lda     #1
-        sta     owed
-        sta     _flip_req
+        ; The set is made: it is on the screen from the next frame. If the
+        ; one made before it has not had its turn yet (this frame was quick),
+        ; that is waited for: the link has its turn meanwhile.
+@d:     lda     _dsp_ready
+        bmi     @made
+        inc     _run_spare      ; (the rigs': turns of this wait, 17 cycles each, are a frame's time to spare)
+        bne     @idle
+        inc     _run_spare+1
+@idle:
+.ifndef TEST_NO_NET
+        jsr     _ns_idle
+.endif
+        jmp     @d
+@made:  jsr     _dsp_made
 .ifndef TEST_NO_NET
         lda     say_due
         beq     @said

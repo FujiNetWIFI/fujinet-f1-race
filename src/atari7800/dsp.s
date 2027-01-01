@@ -6,8 +6,11 @@
 ;   text   24 rows of 320A words, each its own paper (an interrupt a row)
 ;          and ink (its lists' palette)
 ;   race   two rows of words, then the picture's 88 slots of 160A, in one
-;          of two sets of lists: road.s makes the set not shown, dsp_flip
-;          asks for it, and the frame's interrupt puts it on
+;          of three sets of lists: one is on the screen, one made and
+;          waiting for the next frame (dsp_made; the frame's interrupt
+;          puts it on), one being made (run.s). So a frame that takes a
+;          little longer than the screen's is shown at the next one all
+;          the same, and nothing is written to what is on the screen.
 ;
 ; An interrupt on a zone's entry comes as MARIA ends the read of the last
 ; line of the zone above, and that line is shown on the next: a store
@@ -28,11 +31,11 @@
 ; The clock: ticks counts sixtieths of a second (a 50 Hz console's frame
 ; counts every fifth one twice), vbi_count frames.
 ;
-        .export _nmi, _irq, _dsp_mode, _dsp_flip, _dsp_vwait, _dsp_pal, _race_ticks, _vbi_count
+        .export _nmi, _irq, _dsp_mode, _dsp_vwait, _dsp_pal, _race_ticks, _vbi_count
         .export _dsp_detect, _dsp_ticks
-        .export _rw_bg, _flip_req, _pend_n, _dsp_flips
+        .export _rw_bg, _dsp_ready, _dsp_shown, _pend_n, _dsp_flips
         .export _skyc, _grassc, _racec, _hudc, _bordc
-        .exportzp dsp_buf
+        .exportzp buf, buf_r
         .import _snd_vbi
 
         .include "hw78.inc"
@@ -50,7 +53,8 @@ nextbg: .res 1          ; what it stores
 trow:   .res 1          ; a text screen: the row the next interrupt is for
 stepi:  .res 1          ; the race: the shade of sky the next interrupt brings, and how many are to come
 stepn:  .res 1
-dsp_buf: .res 1         ; the set of lists being made: 0, or 64
+buf:    .res 1          ; the set of lists being made: 0 to 2,
+buf_r:  .res 1          ; ...and where it is in a slot's 192 bytes
 
         .segment "CONSBSS"      ; (console RAM: what the interrupts read)
 _rw_bg: .res ROWS + 1   ; each text row's paper, and the border's
@@ -63,7 +67,8 @@ mode:   .res 1
 started: .res 1         ; the display has been put on
 live_n: .res 1          ; shades of sky after the first, in the set shown
 _pend_n: .res 1         ; ...and in the set asked for
-_flip_req: .res 1       ; 1: the other set from the next frame
+_dsp_ready: .res 1      ; the set that is made and waits for the next frame ($FF: none)
+_dsp_shown: .res 1      ; the set on the screen
 _dsp_flips: .res 2      ; frames that began with a set just made (the rigs count them)
 _vbi_count: .res 1
 _dsp_ticks: .res 1
@@ -179,20 +184,17 @@ r_end:  pha
         sta     P6C2
         lda     _hudc+3
         sta     P7C2
-        lda     _flip_req
-        beq     @same
-        lda     dsp_buf         ; the set just made: its list of lists
-        beq     @zero
-        lda     #>DLL1
-        .byte   $2C             ; (BIT: over the next two bytes)
-@zero:  lda     #>DLL0
+        ldx     _dsp_ready      ; a set is made: its list of lists, from the next frame
+        bmi     @same
+        lda     dllhi,x
         sta     DPPH
         lda     #<DLL0
         sta     DPPL
+        stx     _dsp_shown
         lda     _pend_n
         sta     live_n
-        lda     #0
-        sta     _flip_req
+        lda     #$FF
+        sta     _dsp_ready
         inc     _dsp_flips
         bne     @same
         inc     _dsp_flips+1
@@ -218,7 +220,7 @@ clock:  inc     _vbi_count
         pla
         rti
         .assert >r_hud = >r_end, error, "the race's interrupts must be in one page"
-        .assert <DLL0 = 0 && <DLL1 = 0, error, "the lists of lists begin a page"
+        .assert <DLL0 = 0 && <DLL1 = 0 && <DLL2 = 0, error, "the lists of lists begin a page"
 
 ; void dsp_vwait(void): the next frame's interrupt has been
 _dsp_vwait:
@@ -229,7 +231,7 @@ _dsp_vwait:
 
 ; void __fastcall__ dsp_mode(uint8_t mode): that screen, from the next
 ; frame (0 blank, 1 the text screen, 2 the race in the set of lists
-; dsp_buf names; then dsp_buf is the other)
+; buf names; then buf is the next)
 _dsp_mode:
         ldx     mode            ; (the display is not on yet, at start-up: nothing to wait for)
         bmi     @on
@@ -245,22 +247,24 @@ _dsp_mode:
         beq     @blank
         dex
         beq     @text
-        ; the race
-        lda     #0
-        sta     _flip_req
+        ; the race: the set just made is on; the next is the one to make
         lda     _pend_n
         sta     live_n
-        lda     dsp_buf
-        beq     @zero
-        lda     #>DLL1
-        .byte   $2C
-@zero:  lda     #>DLL0
+        ldx     buf
+        stx     _dsp_shown
+        lda     dllhi,x
         sta     DPPH
         lda     #<DLL0
         sta     DPPL
-        lda     dsp_buf
-        eor     #S_LEN
-        sta     dsp_buf
+        lda     #$FF
+        sta     _dsp_ready
+        inx
+        cpx     #3
+        bcc     @set
+        ldx     #0
+@set:   stx     buf
+        lda     bufr,x
+        sta     buf_r
         lda     #<r_hud
         ldx     #>r_hud
         bne     @vec            ; (always)
@@ -289,17 +293,30 @@ _dsp_mode:
         sta     CTRL
         rts
 
-; void dsp_flip(void): the set of lists just made is shown from the next
-; frame, and the other is the one to make: when it is no longer shown
-_dsp_flip:
-        lda     #1
-        sta     _flip_req
-@w:     lda     _flip_req
-        bne     @w
-        lda     dsp_buf
-        eor     #S_LEN
-        sta     dsp_buf
+; void dsp_made(void): the set of lists just made is shown from the next
+; frame (when the one made before it has had its turn: that is waited for),
+; and the third is the one to make.
+        .export _dsp_made
+_dsp_made:
+        lda     _dsp_ready
+        bpl     _dsp_made
+        ldx     buf
+        lda     #3              ; the third: neither the one on the screen nor this one
+        sec
+        sbc     _dsp_shown
+        sec
+        sbc     buf
+        stx     _dsp_ready
+        sta     buf
+        tax
+        lda     bufr,x
+        sta     buf_r
         rts
+
+        .rodata
+dllhi:  .byte   >DLL0, >DLL1, >DLL2
+bufr:   .byte   0, 64, 128
+        .code
 
 ; uint8_t race_ticks(void): sixtieths of a second since this was last
 ; asked, six at most: the car's steps
