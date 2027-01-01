@@ -1,26 +1,75 @@
-; swin.asm -- in the overscan: what is due of the circuit's window, a blit a
-; frame; the words' letter waits if there was one.
+; swin.asm -- in the overscan: what is due of the circuit's window and, on the
+; line, of the link: one of them a frame, for the cartridge does one thing
+; at a time; the words' letter waits if it was the cartridge's blit.
         CPU     6502
         INCLUDE "vcs.inc"
         INCLUDE "fujinet.inc"
         INCLUDE "sdefs.inc"
         INCLUDE "tail.inc"
+        INCLUDE "proto.inc"
         ORG     $1000
-        bit     TIMINT          ; (a full frame: the window can wait for the next, and
-        bmi     WN0             ;   so can the letter)
+        IFDEF   LINKED
+        lda     #0
+        sta     WBLT
+SW1:    ldx     NSTATE          ; the ticks the next step takes, and the way home
+        ldy     #0
+        cpx     #$10
+        bcc     SW2
+        cpx     #NS_DEAD
+        beq     SW2
+        txa
+        and     #$0F
+        tay
+        iny
+SW2:    bit     TIMINT
+        bmi     WNT
         lda     INTIM
-        cmp     #WINT
-        bcs     WN2
+        cmp     WNEED,y
+        bcc     WNT
+        cmp     #$40            ; (run out between the two looks: this one took the
+        bcs     WNL             ;   latch the frame waits for, so it is put back)
+        jsr     RSTEP
+        bcs     WN0             ; (the cartridge has something of ours to do)
+        ldx     NSTATE          ; more of our own, if there is the time
+        cpx     #$10
+        bcs     SW1
+        bit     WBLT
+        bmi     WN0
+        lda     #ENFRAME
+        bne     WN1
 WN0:    lda     #ENBUSY
         bne     WN1
-WN2:    jsr     WINSTEP
-        lda     #ENBUSY
-        bcs     WN1
+WNL:    lda     #1
+        sta     TIM1T
+WNT:    lda     NSTATE          ; no time for it: a letter may still go, if nothing
+        and     #$0F            ;   is out
+        cmp     NSTATE
+        bne     WNU
+        cmp     #0
+        bne     WN0
+        bit     WBLT
+        bmi     WN0
+WNU:    lda     #ENFRAME
+        bne     WN1
+        ELSE
+        bit     TIMINT          ; (a full frame: it can wait for the next, and so
+        bmi     WN0             ;   can the letter)
+        lda     INTIM
+        cmp     #7
+        bcc     WN0
+        jsr     WINSTEP
         lda     #ENFRAME
+        bcc     WN1
+WN0:    lda     #ENBUSY
+        ENDIF
 WN1:    sta     MENT
         lda     #BKWORDS
         jmp     MGOTO
-WINT    EQU     7               ; the ticks they take, and the way home
+WNEED:  DB      9,8,9,8,8,10,7,7,8,8    ; (tools/a26/cost.sh: a step and the way home)
 DSTART:
         INCLUDE "win.inc"
+        IFDEF   LINKED
+        INCLUDE "link.inc"
+        INCLUDE "rlink.inc"
+        ENDIF
         END

@@ -160,35 +160,35 @@ C_DRAG:  lda     #CAR_OFFTOP&255
         lda     #CAR_OFFDRAG
         jsr     CLESS
 C_ON:    ; across: d = wheel * turn[v >> 8] >> 1 - bend * cent[v >> 8]
-        ldy     CSPEED+1
-        lda     CTURN,y
-        sta     XH
-        lda     #0
-        sta     DL
+        ldy     CSPEED+1        ; |wheel| times turn: two numbers' product is the
+        lda     #0              ;   quarter squares of their sum and difference,
+        sta     DL              ;   one less the other
         sta     DH
         lda     CWHEEL
+        beq     C_HALF
         bpl     C_WP
         eor     #$FF
         clc
         adc     #1
-C_WP:    beq     C_HALF
-        sta     XL            ; |wheel| times turn, a bit of the wheel at a time
-        lda     #0
-        sta     KLIM
-        ldx     #6
-C_WM:    lsr     XL
-        bcc     C_WN
+C_WP:   sta     XL
         clc
-        lda     DL
-        adc     XH
+        adc     CTURN,y
+        tax
+        sec
+        lda     XL
+        sbc     CTURN,y
+        bcs     C_WQ
+        eor     #$FF
+        adc     #1
+C_WQ:   tay
+        sec
+        lda     CQSLO,x
+        sbc     CQSLO,y
         sta     DL
-        lda     DH
-        adc     KLIM
+        lda     CQSHI,x
+        sbc     CQSHI,y
         sta     DH
-C_WN:    asl     XH
-        rol     KLIM
-        dex
-        bne     C_WM
+        ldy     CSPEED+1
         lda     CWHEEL
         bpl     C_HALF
         sec
@@ -202,32 +202,70 @@ C_HALF:  lda     DH             ; halved, the sign kept
         cmp     #$80
         ror     DH
         ror     DL
-        lda     CBEND
-        beq     C_SUM
+        lda     CBEND           ; the bend times what it throws at this speed
+        beq     C_SUM           ;   (XL, XH), three bits of it
         bpl     C_BP
         eor     #$FF
         clc
         adc     #1
-C_BP:    tax
-C_BM:    lda     CBEND
+C_BP:   sta     KLIM
+        lda     #0
+        sta     XL
+        sta     XH
+        lsr     KLIM
+        bcc     C_B1
+        lda     CCENTLO,y
+        sta     XL
+        lda     CCENTHI,y
+        sta     XH
+C_B1:   lda     CCENTLO,y       ; (twice it, then four times, in A and X)
+        asl     a
+        pha
+        lda     CCENTHI,y
+        rol     a
+        tax
+        pla
+        lsr     KLIM
+        bcc     C_B2
+        pha
+        clc
+        adc     XL
+        sta     XL
+        txa
+        adc     XH
+        sta     XH
+        pla
+C_B2:   lsr     KLIM
+        bcc     C_B3
+        asl     a
+        tay
+        txa
+        rol     a
+        tax
+        tya
+        clc
+        adc     XL
+        sta     XL
+        txa
+        adc     XH
+        sta     XH
+C_B3:   lda     CBEND
         bmi     C_ADD
         sec                     ; a bend to the right throws the car left
         lda     DL
-        sbc     CCENTLO,y
+        sbc     XL
         sta     DL
         lda     DH
-        sbc     CCENTHI,y
+        sbc     XH
         sta     DH
-        jmp     C_BN
-C_ADD:   clc
+        jmp     C_SUM
+C_ADD:  clc
         lda     DL
-        adc     CCENTLO,y
+        adc     XL
         sta     DL
         lda     DH
-        adc     CCENTHI,y
+        adc     XH
         sta     DH
-C_BN:    dex
-        bne     C_BM
 C_SUM:   clc
         lda     CLAT
         adc     DL

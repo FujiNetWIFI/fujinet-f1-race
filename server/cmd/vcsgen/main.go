@@ -223,6 +223,12 @@ func carTables(table func(name, word string, vals []int)) {
 	table("CTOPHI", "DB", thi)
 	table("CACCEL", "DB", acc)
 	table("CTURN", "DB", turn)
+	var qlo, qhi []int // quarter squares, to the wheel's most and the turn's
+	for x := 0; x <= car.WheelMax+int(car.Turn[len(car.Turn)-1]); x++ {
+		qlo, qhi = append(qlo, x*x/4&255), append(qhi, x*x/4>>8)
+	}
+	table("CQSLO", "DB", qlo)
+	table("CQSHI", "DB", qhi)
 	table("CCENTLO", "DB", clo)
 	table("CCENTHI", "DB", chi)
 }

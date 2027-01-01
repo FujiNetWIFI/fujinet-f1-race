@@ -13,7 +13,7 @@
         INCLUDE "tail.inc"
 K36P1X  EQU     64              ; the 36-column kernel's player 1,
 K36MX   EQU     143             ;   and its missiles (the other parity: 4 on)
-OSTIM   EQU     27
+OSTIM   EQU     30
 
         ORG     $1000
         jmp     LETTER
@@ -153,8 +153,12 @@ KBACK:  sta     WSYNC
 ; number: sixteen frames to all of them, the speed's and the clock's last
 ; twice. A letter is a blit of the cartridge's: one a frame is what it can
 ; always take.
-LETTER: lda     CLAPS           ; (the clock runs from the line)
+LETTER: lda     NF              ; the clock runs from the green (off the line:
+        lsr     a               ;   from the start's line)
+        bcs     LTC
+        lda     CLAPS
         beq     LT2
+LTC:
         inc     CLKF
         lda     CLKF
         and     #7
@@ -190,10 +194,65 @@ LT2:    lda     MFRAME
         tax
         and     #7
         bne     LT3
+        bit     TIMINT          ; (if there is the time: if not, the last ones stay)
+        bpl     FAR2
+        jmp     LT9
+FAR2:
+        lda     INTIM
+        cmp     #8
+        bcs     FAR1
+        jmp     LT9
+LT9L:   lda     #1              ; (run out between the two looks, which took the
+        sta     TIM1T           ;   latch: put back)
+        jmp     LT9
+FAR1:   cmp     #$40
+        bcs     LT9L
         jsr     KMH             ; (all three of its digits from one speed)
-LT3:    lda     MENT            ; (the window had the frame's blit)
+LT3:    bit     TIMINT          ; (no time left)
+        bpl     FAR3
+        jmp     LT9
+FAR3:
+        lda     INTIM
+        cmp     #5
+        bcc     LT9
+        cmp     #$40
+        bcs     LT9L
+        lda     MENT            ; (the window had the frame's blit)
         cmp     #ENBUSY
         beq     LT9
+        lda     PHASE           ; the lamps, while they hold the car and for a
+        beq     LTW             ;   second after: a lamp a frame
+        lda     NF
+        lsr     a
+        bcc     LTL
+        lda     CLKS
+        ora     CLKMT
+        bne     LTW
+LTL:    txa
+        and     #7
+        cmp     #5
+        bcs     LTW
+        tay
+        adc     #R13+13
+        sta     FNRSEL+FH_BDL
+        lda     NF
+        lsr     a
+        lda     #' '
+        bcs     LTM
+        lda     PLACE
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        sta     XL
+        lda     #'.'
+        cpy     XL
+        bcs     LTM
+        lda     #'*'
+LTM:    ldx     #1
+        stx     FNRSEL+FH_BDH
+        bne     LTS
+LTW:
         lda     WCELL,x
         sta     FNRSEL+FH_BDL
         lda     #1
@@ -215,7 +274,7 @@ LT6:    clc                     ; (the gears are from 1)
         adc     #1
 LT7:    clc
         adc     #'0'
-        sta     FNRSEL+FH_BSL
+LTS:    sta     FNRSEL+FH_BSL
         lda     #0
         sta     FNRSEL+FH_BSH
         lda     #FB_TCELL
@@ -244,11 +303,11 @@ KMH:    lda     CSPEED+1
 ; the letters' places (past 256); the cells of their digits, and whether a
 ; digit is its cell's high half
 WCELL:  DB      R13+3,R13+4,R13+5,R12+30,R13+25,R12+28,R12+27,R12+25
-        DB      R13+3,R13+4,R13+5,R12+30,R13+25,R12+7,R12+30,R12+28
+        DB      R13+3,R13+4,R13+5,R12+30,R13+25,R12+7,R13+31,R12+28
 R12     EQU     12*36-256
 R13     EQU     13*36-256
 WHAT:   DB      CLKF,KMHB,KMHB,CLKMT,CGEAR,CLKS,CLKS,CLKMT
-        DB      CLKF,KMHB,KMHB,CLKMT,CGEAR,CLAPS,CLKMT,CLKS
+        DB      CLKF,KMHB,KMHB,CLKMT,CGEAR,CLAPS,PLACE,CLKS
 WHIGH:  DB      1,1,0,0,0,0,1,1, 1,1,0,0,0,0,0,0
         INCLUDE "kmh.inc"
         IF      * > K36BACK

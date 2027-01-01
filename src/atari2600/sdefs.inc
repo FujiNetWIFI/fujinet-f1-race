@@ -9,6 +9,7 @@ BKROAD4 EQU     5
 BKWORK  EQU     7               ; the overscan's work
 BKWIN   EQU     11              ; the circuit's window kept filled
 BKWORDS EQU     10              ; the words under the road
+BKTEXT  EQU     13              ; the words of those frames
 BKNET   EQU     12              ; the link, and the frames without a race
 BKPROJ  EQU     9               ; what stands on the road, onto the screen
 BKTEST  EQU     8               ; (the rig's: the car's scripted drive)
@@ -22,6 +23,8 @@ ENSEEK  EQU     4               ; the init bank: the window filled from the eye'
 ENBUSY  EQU     5               ; the words' bank: the cartridge's blit is spoken for
 ENPTRS  EQU     6               ; the projection's bank: the kernel's pointers
 ENRACE  EQU     8               ; the init bank: a race begins
+ENBACK  EQU     9               ; the link's bank: a race is over, or the link is gone
+ENTEXT  EQU     10              ; to the words' bank and back
 ENSKY3  EQU     7               ; the boot bank: and back from them
 ENOVER  EQU     3               ; the boot bank: the picture is done, the overscan
 ENSKY   EQU     2               ; the boot bank: the sky's lines go on
@@ -51,6 +54,8 @@ DH      EQU     SHARE+3
 PTR     EQU     SHARE+4
 KEND    EQU     SHARE+6
 CBEND   EQU     SHARE+6         ; (car.inc's)
+INSTR   EQU     SHARE+4         ; (the overscan's) where the wheel is wanted,
+INFLG   EQU     SHARE+5         ;   IN_*
 PR0     EQU     SHARE+7         ; the row a thing stands on, still to be come to by the sums
 K0      EQU     SHARE+7         ; (then) the left kerb's place as the rows are gone down
 P0P     EQU     SHARE
@@ -77,6 +82,8 @@ CTMP1   EQU     SHARE2+2
         VAR     OSLICE,2        ; another car: its slice,
         VAR     OFRAC,1         ;   256ths of it,
         VAR     OLAT,1          ;   across,
+        VAR     OFRLO,1         ;   (and 65536ths)
+        VAR     OSPD,1          ;   its speed, over 64
         VAR     OSEAT,1         ;   which of the seven other colours
         VAR     OROW0,1          ; the rows the two stand on (0: not to be seen)
         VAR     OROW1,1
@@ -100,8 +107,6 @@ CTMP1   EQU     SHARE2+2
         VAR     CGEAR,1
         VAR     CWRECK,1
         VAR     CLAPS,1
-        VAR     INSTR,1         ; where the wheel is wanted
-        VAR     INFLG,1         ; IN_*
         VAR     INHELD,1        ; the stick's up and down, as last seen
         ; the words
         VAR     CLKF,1          ; the clock: sixtieths to the next tenth; (the high half: the speed's hundreds)
@@ -122,7 +127,8 @@ CTMP1   EQU     SHARE2+2
         VAR     PHASE,1         ; the room's
         VAR     MYSEAT,1
         VAR     RREV,1          ; the room held
-        VAR     GREEN,2         ; sixtieths till the lamps go green
+        VAR     GREEN,1         ; thirtieths till the lamps go green ($FF: not counting)
+        VAR     PLACE,1         ; our place; the lamps lit, in its high half
 NF_WORDS EQU    $80             ; no race's picture: the link's frame (snet.asm)
 NF_HELLO EQU    $40             ; to be sent: a hello,
 NF_ROOM EQU     $20             ;   the room asked for again,
@@ -130,6 +136,7 @@ NF_PIECE EQU    $10             ;   a piece of the circuit asked for,
 NF_START EQU    $08             ;   the host's start
 NF_TRACK EQU    $04             ; the circuit is held
 NF_HOST EQU     $02             ; we are the host
+NF_GO   EQU     $01             ; the lamps have gone green
 
 GNDA    EQU     $C6             ; the ground's two greens,
 GNDB    EQU     GNDA+2
@@ -144,5 +151,7 @@ RUNW    EQU     THWIN+16        ; a run as it was fetched: slices, bend and 7
 PSLEN   EQU     RUNW+4          ; the lap's slices (two bytes),
 PNTH    EQU     PSLEN+2         ;   its things,
 PNRUN   EQU     PSLEN+3         ;   its runs
+PCAR    EQU     $18DC           ; (and) our car, as it is told to the server
+PHELD   EQU     $18D8           ; (page 0, past the pictures) the circuit's length and sums
 WF_HALF EQU     $80             ; the slice in hand is written once of twice
 WF_RUN  EQU     $40             ; RUNW has the next run

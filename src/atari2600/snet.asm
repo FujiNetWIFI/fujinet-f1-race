@@ -13,12 +13,6 @@
         INCLUDE "tail.inc"
         INCLUDE "proto.inc"
 
-NS_OPEN EQU     1
-NS_STAT EQU     2
-NS_READ EQU     3
-NS_WRITE EQU    4
-NS_DEAD EQU     $FF
-CREDIT  EQU     48
 PIECE   EQU     32              ; bytes of the circuit asked for at once
         ; no road is made while these frames are on: its rows' bytes are ours
 LV      EQU     ROWX
@@ -54,6 +48,12 @@ RAW     EQU     ROWX+34         ; a frame going out (its first fourteen bytes)
         jmp     NENTRY
 DSTART:
 NENTRY: lda     MENT
+        cmp     #ENTEXT
+        bne     NE0
+        jmp     NF3
+NE0:
+        cmp     #ENBACK
+        beq     NBACK
         cmp     #ENCOLD
         bne     NFRAME
         ; the first time: nothing is held
@@ -64,6 +64,7 @@ NE1:    sta     LV,x
         bpl     NE1
         sta     LCRED
         sta     LCSNT
+        sta     NF
         sta     RPOS
         sta     REND
         sta     PHASE
@@ -77,11 +78,29 @@ NE1:    sta     LV,x
         sta     NF
         lda     #1
         sta     TIM64T
-        lda     #0
-        ldy     #12
-        jsr     ROW
         jsr     OPEN
 
+; a race is over: what is held of the circuit is in page 0
+NBACK:  ldx     #33
+        lda     #0
+NB1:    sta     LV,x
+        dex
+        bpl     NB1
+        ldx     #3
+NB2:    lda     PHELD,x
+        sta     TLEN,x
+        dex
+        bpl     NB2
+        stx     MSGS
+        stx     FPREV
+        lda     #5
+        ldx     NSTATE
+        bpl     NB3
+        lda     #2
+NB3:    sta     MSG
+        lda     NF
+        ora     #NF_WORDS+NF_ROOM
+        sta     NF
 ; a frame: from the overscan's end
 NFRAME: bit     TIMINT
         bpl     NFRAME
@@ -113,14 +132,25 @@ NF1:    bit     TIMINT
         sta     WSYNC
         lda     #0
         sta     VBLANK
-        lda     #193
+        lda     #190
         sta     TIM64T
 NF2:    lda     INTIM           ; the picture's time: steps of the link, until
-        cmp     #135            ;   it has to wait or the time is short (the room is 120 ticks)
+        cmp     #132            ;   it has to wait or the time is short (the room is 120 ticks)
         bcc     NF3
         jsr     STEP
         bcs     NF2
-        jsr     WORDS
+        lda     MSG             ; the words, when they are to be others (between
+        cmp     MSGS            ;   the transactions: the cartridge takes a row then)
+        beq     NF3
+        lda     NSTATE
+        beq     NFW
+        bpl     NF3
+NFW:    lda     MSG
+        sta     MSGS
+        lda     #ENTEXT
+        sta     MENT
+        lda     #BKTEXT         ; (stext.asm; back at NF3)
+        jmp     MGOTO
 NF3:    bit     TIMINT
         bpl     NF3
         bit     NF              ; (a race begins?)
@@ -152,48 +182,8 @@ BUTTON: lda     INPT4           ; pushed: the host starts
 BU9:    rts
 
 ; ---------------- the mailbox ----------------
-RW:     sta     FNRSEL,x        ; register X = A
-        sta     FNCMT
-        rts
-BEGIN:  tay                     ; a transaction with N1: command A, X parameters
-        stx     T1
-        lda     #NETDEV
-        ldx     #FR_DEV
-        jsr     RW
-        tya
-pla
-        ldx     #FR_CMD
-        jsr     RW
-        lda     T1
-        ldx     #FR_NPAR
-        jsr     RW
-        lda     #0
-        ldx     #FR_DRST
-        jmp     RW
-PB:     ldx     #1              ; a parameter of a byte
-        stx     FNTX
-        sta     FNTX
-        rts
-PW:     ldx     #2              ; of two: A, 0
-        stx     FNTX
-        sta     FNTX
-        lda     #0
-        sta     FNTX
-        rts
-GO:     sta     NSTATE          ; off it goes: A = NS_*
-        lda     #0
-        sta     LTMO
-        ldx     FNACKS          ; (the cartridge's count, not ours)
-        inx
-        bne     GO1
-        inx
-GO1:    stx     FNSEQ
-        txa
-        ldx     #FR_SEQ
-        jsr     RW
-        clc                     ; (nothing more this frame)
-        rts
-
+BG1     EQU     T1
+        INCLUDE "link.inc"
 OPEN:   lda     #NCOPEN
         ldx     #2
         jsr     BEGIN
@@ -362,15 +352,7 @@ SI7:    lda     TLEN            ; a piece that has not come: again
         ora     #NF_PIECE
         sta     NF
         bne     SI4
-SI8:    lda     #NCSTAT
-        ldx     #2
-        jsr     BEGIN
-        lda     #0
-        jsr     PB
-        lda     #0
-        jsr     PB
-        lda     #NS_STAT
-        jmp     GO
+SI8:    jmp     POSTST
 DID:    and     NF
         sta     NF
         rts
@@ -616,10 +598,13 @@ FSNAP:  jsr     GET
         lsr     a
         lsr     a
         sta     PHASE
+        jsr     GET             ; (the lamps' count, over two)
+        sta     T2
         jsr     GET
+        lsr     a
+        lda     T2
+        ror     a
         sta     GREEN
-        jsr     GET
-        sta     GREEN+1
         ldx     #5              ; the clock, our place, our laps
 FS1:    jsr     GET
         dex
@@ -944,59 +929,25 @@ TD2:    cpy     FNBGEN
         beq     TD2
         dex
         bpl     TD1
+        ldx     #3              ; and what the room calls it, for after a race
+TD3:    lda     TLEN,x
+        sta     FNRSEL+FH_BSL
+        txa
+        clc
+        adc     #PHELD&255
+        sta     FNRSEL+FH_BDL
+        lda     #0
+        sta     FNRSEL+FH_BDH
+        ldy     FNBGEN
+        lda     #FB_POKE
+        sta     FNRSEL+FH_BGO
+TD4:    cpy     FNBGEN
+        beq     TD4
+        dex
+        bpl     TD3
         rts
 SIZEAT: DB      SLEN,SLEN+1,OUTT,OUTR
 
-; ---------------- the words ----------------
-; WORDS -- the second row's, when they are to be others (between the
-; transactions: the cartridge takes a row then)
-WORDS:  lda     MSG
-        cmp     MSGS
-        beq     WO9
-        lda     NSTATE
-        beq     WO1
-        bpl     WO9
-WO1:    lda     MSG
-        sta     MSGS
-        ldy     #13
-; ROW -- row Y of the words = the 36 letters of message A
-ROW:    sty     FNRSEL+FH_TROW
-        tax
-        lda     MSGLO,x
-        sta     T1
-        lda     MSGHI,x
-        sta     T2
-        jsr     PAD8            ; (twenty letters in the middle of the row)
-        ldy     #0
-WO2:    lda     (T1),y
-        sta     FNRSEL+FH_TCHR
-        iny
-        cpy     #20
-        bne     WO2
-        jsr     PAD8
-        lda     FNBTXG
-        sta     T3
-        lda     #$0E
-        sta     FNRSEL+FH_TEND
-WO3:    lda     FNBTXG
-        eor     T3
-        bpl     WO3
-WO9:    rts
-PAD8:   ldx     #8
-        lda     #' '
-PA1:    sta     FNRSEL+FH_TCHR
-        dex
-        bne     PA1
-        rts
-
-MSGLO:  DB      M0&255,M1&255,M2&255,M3&255,M4&255,M5&255
-MSGHI:  DB      M0>>8,M1>>8,M2>>8,M3>>8,M4>>8,M5>>8
-M0:     DB      "  FUJINET F1 RACER  "
-M1:     DB      "     CONNECTING     "
-M2:     DB      " THE SERVER IS GONE "
-M3:     DB      "FETCHING THE CIRCUIT"
-M4:     DB      "FIRE: START THE RACE"
-M5:     DB      "WAITING FOR THE HOST"
 ; the hello: the version, no flags, the room, the name, the platform, what it
 ; can (CAP_BOARDS), one other car a moment, six moments a second
 HTAB:   DB      C_HELLO,PROTO_VERSION,0

@@ -92,6 +92,8 @@ CLR:    sta     0,x
         sta     OSLICE
         lda     #20
         sta     OLAT
+        lda     #112            ; (190 km/h)
+        sta     OSPD
         lda     #GRID&255       ; on the grid, a little short of the line
         sta     CSLICE
         sta     ESLICE
@@ -114,7 +116,7 @@ FRAME:  lda     #2
         sta     WSYNC
         lda     #0
         sta     VSYNC
-        lda     #42             ; the blank: 37 lines
+        lda     #41             ; the blank: 36 lines
         sta     TIM64T
         ; The rows: the road's sums, the nearest first, most of them in the
         ; blank and the rest in the sky's lines; then the kerbs, from the
@@ -431,7 +433,7 @@ SU2:    sta     ROWX,x
         bne     SUMS
         rts
 SPLIT   EQU     7
-SKYT    EQU     74
+SKYT    EQU     73
         INCLUDE "zrows.inc"
         INCLUDE "sums.inc"
         INCLUDE "kerbs.inc"

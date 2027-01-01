@@ -17,9 +17,33 @@ WORK:
 OV5:    bvc     OV6
         jmp     OV7
 OV6:    jsr     STICK
+        lda     PHASE           ; (off the line: no lamps)
+        beq     OVGO
+        lda     NF
+        lsr     a
+        bcs     OVGO
+        lda     GREEN           ; the lamps' count, a thirtieth a step; gone:
+        beq     OVG1            ;   off we go
+        cmp     #$FF
+        beq     OVG2
+        lda     MFRAME
+        lsr     a
+        bcc     OVG2
+        dec     GREEN
+OVG2:   jmp     OV2A
+OVG1:   inc     NF              ; (NF_GO; GREEN is the link's from here: rlink.inc)
+OVGO:
+        IFDEF   RIGAUTO
+        jsr     HANDS
+        ENDIF
         jsr     CARSTEP
+        lda     MFRAME          ; the other car's back; the things beside the road: by turns
+        lsr     a
+        bcc     OVT1
         jsr     TOUCH
-        jsr     HITS
+        jmp     OVT2
+OVT1:   jsr     HITS
+OVT2:
         ; the eye: 160 256ths of a slice behind the car
         lda     ESLICE
         sta     KLIM
@@ -51,9 +75,18 @@ OV2:    lda     ESLICE          ; a slice on: so is the window
         dec     WAHEAD
 OV3:    lda     CLAT+1
         sta     ELAT
-        clc                     ; (the other car goes round at 190 km/h)
+OV2A:   lda     OSPD            ; the other car goes on at its speed: a 64th of it,
+        sta     XL              ;   so 256ths of a slice are a quarter of that
+        lda     #0
+        lsr     XL
+        ror     a
+        lsr     XL
+        ror     a
+        clc
+        adc     OFRLO
+        sta     OFRLO
         lda     OFRAC
-        adc     #28
+        adc     XL
         sta     OFRAC
         bcc     OV7
         ldx     #OSLICE
@@ -138,9 +171,65 @@ SK4:    txa
         sta     INFLG
 SK5:    rts
 
+        IFDEF   RIGAUTO
+; HANDS -- a rig's: to the road's middle, a little to the inside of a bend;
+; the brakes by the bend three slices on; the gears by the speed
+HANDS:  ldx     EPOS
+        lda     WIN+4,x
+        and     #$0F
+        sec
+        sbc     #7
+        bpl     HA1
+        eor     #$FF
+        adc     #1
+HA1:    tay
+        lda     CSPEED+1
+        ldx     #IN_GAS
+        cmp     HAMOST,y
+        bcc     HA2
+        ldx     #IN_BRAKE
+HA2:    stx     INFLG
+        ldx     CGEAR
+        cmp     HAUP,x
+        bcc     HA3
+        lda     #IN_UP
+        bne     HA4
+HA3:    cmp     HADOWN,x
+        bcs     HA5
+        lda     #IN_DOWN
+HA4:    ora     INFLG
+        sta     INFLG
+HA5:    ldy     #0
+        lda     CLAT+1
+        bmi     HA6
+        cmp     #4
+        bcc     HA7
+        ldy     #-32
+        cmp     #14
+        bcs     HA7
+        ldy     #-10
+        bne     HA7
+HA6:    cmp     #-4&255
+        bcs     HA7
+        ldy     #32
+        cmp     #-14&255
+        bcc     HA7
+        ldy     #10
+HA7:    sty     INSTR
+        rts
+HAMOST: DB      47,44,39,33,28,24,21,19
+HAUP:   DB      13,24,36,255
+HADOWN: DB      0,11,22,33
+        ENDIF
+
 ; TOUCH -- into the back of the other car: under its speed, and aside
 TOUCH:  lda     CWRECK
         bne     TU9
+        lda     PHASE           ; (qualifying: no car touches another)
+        beq     TU0
+        cmp     #4              ; (PH_LIGHTS)
+        bcc     TU9
+TU0:
         sec                     ; how far in front it is, 256ths of a slice
         lda     OFRAC
         sbc     CFRAC+1
@@ -165,13 +254,22 @@ TOUCH:  lda     CWRECK
         adc     #0              ; (the carry is clear: less one is near enough)
 TU1:    cmp     #22
         bcs     TU9
-        lda     CSPEED+1
-        cmp     #OTHERV>>8
-        bcc     TU9
-        lda     #(OTHERV-OTHERV/8)&255
-        sta     CSPEED
-        lda     #(OTHERV-OTHERV/8)>>8
+        lda     OSPD            ; its speed's top byte; slower than ours?
+        lsr     a
+        lsr     a
+        sta     XL
+        cmp     CSPEED+1
+        bcs     TU9
+        lsr     a               ; an eighth under it, then
+        lsr     a
+        lsr     a
+        sta     XH
+        sec
+        lda     XL
+        sbc     XH
         sta     CSPEED+1
+        lda     #0
+        sta     CSPEED
         tya
         bmi     TU2
         lda     CLAT+1          ; to the right of it: three units further
@@ -188,7 +286,6 @@ TU2:    lda     CLAT+1
         sbc     #3
         sta     CLAT+1
 TU9:    rts
-OTHERV  EQU     28*256
 
 ; HITS -- the things beside the road on the slice the car has come to: one a
 ; frame (it is four frames on a slice at the least)

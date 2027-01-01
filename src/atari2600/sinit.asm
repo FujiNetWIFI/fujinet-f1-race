@@ -16,6 +16,9 @@ INR:
         cmp     #ENSEEK
         bne     IN0
 ISEEK:  jsr     SEEK
+        IFDEF   LINKED
+        jsr     BLAST
+        ENDIF
         lda     #ENFRAME
         sta     MENT
         lda     #BKBOOT
@@ -96,11 +99,49 @@ IN10:   lda     FNBGEN
         sta     MENT
         lda     #BKBOOT
         jmp     MGOTO
+; BPOLL -- blank frames go on while the cartridge is filled: to be come to
+; every thousand cycles at least. The long timer is a whole picture; its last
+; tick is waited out here, so a frame is 262 lines to the cycle. (A, X kept.)
+BPOLL:  IFDEF   LINKED
+        pha
+        bit     TIMINT
+        bmi     BPO2
+        lda     INTIM
+        beq     BPO1
+        cmp     #$40
+        bcc     BPO9
+        bcs     BPO2
+BPO1:   bit     TIMINT
+        bpl     BPO1
+BPO2:   sta     WSYNC
+        sta     WSYNC
+        sta     WSYNC
+        lda     #2
+        sta     VSYNC
+        sta     WSYNC
+        sta     WSYNC
+        sta     WSYNC
+        lda     #0
+        sta     VSYNC
+        lda     #19             ; (256 lines)
+        sta     T1024T
+BPO9:   pla
+        ENDIF
+        rts
+        IFDEF   LINKED
+BLAST:  bit     TIMINT          ; the last of them: out, and a frame begins
+        bpl     BLAST
+        sta     WSYNC
+        lda     #1              ; (the boot bank's overscan wait)
+        sta     TIM1T
+        rts
+        ENDIF
 ; LABELS -- the race's two rows of words
 LABELS:
         ldx     #0
         lda     #12
-IN11:   sta     FNRSEL+FH_TROW
+IN11:   jsr     BPOLL
+        sta     FNRSEL+FH_TROW
         ldy     #36
 IN12:   lda     WORDS,x
         sta     FNRSEL+FH_TCHR
@@ -119,7 +160,46 @@ IN13:   lda     FNBTXG
         bne     IN11
         rts
 ; the race begins: its two rows of words, the eye, the window from there
-IRACE:  jsr     LABELS
+IRACE:  IFDEF   LINKED
+        lda     #2              ; (the picture of a frame without a race is just
+        sta     VBLANK          ;   over: what is left of it)
+        ldx     #6
+IRW:    sta     WSYNC
+        dex
+        bne     IRW
+        lda     #4
+        sta     T1024T
+        ENDIF
+        jsr     LABELS
+        sec                     ; (what was read and not come to is taken: the
+        lda     REND            ;   server counts it)
+        sbc     RPOS
+        clc
+        adc     LCRED
+        sta     LCRED
+        lda     #0
+        sta     RPOS
+        sta     REND
+        ldx     #CLAPS-CSPEED   ; the car at rest (where it is, is the server's word)
+        lda     CLAT+1
+        pha
+        lda     #0
+IR1:    sta     CSPEED,x
+        dex
+        bpl     IR1
+        sta     CFRAC
+        sta     CLKF
+        sta     CLKS
+        sta     CLKMT
+        sta     OSPD
+        sta     LTMO
+        pla
+        sta     CLAT+1
+        lda     #$7F            ; (no other car yet)
+        sta     OSLICE+1
+        lda     NF
+        and     #~NF_GO&255
+        sta     NF
         sec
         lda     CFRAC+1
         sbc     #160
@@ -211,7 +291,8 @@ SEEK:   lda     #0
         sta     XL
         lda     ESLICE+1
         sta     XH
-SE1:    lda     RIDX            ; run by run
+SE1:    jsr     BPOLL
+        lda     RIDX            ; run by run
         asl     a
         tax
         ldy     FNBGEN
@@ -245,7 +326,8 @@ SE2:    sec
         bcc     SE3
         lda     #0
         sta     RIDX
-SE3:    ldy     FNBGEN
+SE3:    jsr     BPOLL
+        ldy     FNBGEN
         sty     K0
         jsr     WINSTEP
         ldy     K0
@@ -253,7 +335,8 @@ SE3:    ldy     FNBGEN
         lda     WAHEAD
         cmp     #32
         bcc     SE3
-SE4:    lda     #1              ; the things, one by one into the ring's first place
+SE4:    jsr     BPOLL
+        lda     #1              ; the things, one by one into the ring's first place
         sta     WFLG
         sta     HR
         lda     TNEXT
@@ -277,7 +360,8 @@ SE4A:   lda     #4
         sta     WFLG
         lda     #0
         sta     HR
-SE6:    ldy     FNBGEN
+SE6:    jsr     BPOLL
+        ldy     FNBGEN
         sty     K0
         jsr     WINSTEP
         bcc     SE7
@@ -288,7 +372,7 @@ SE7:    rts
         INCLUDE "win.inc"
         INCLUDE "circuit.inc"
 WORDS:  DB      "   LAP 0            TIME 0'00\"0     "
-        DB      "   000 KM/H         GEAR 1          "
+        DB      "   000 KM/H         GEAR 1    P1    "
 PAGES:
         INCLUDE "planes.inc"
         END
