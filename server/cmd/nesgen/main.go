@@ -233,6 +233,28 @@ func main() {
 	}
 	check(os.WriteFile(filepath.Join(*out, "top.chr"), topChr, 0o644))
 
+	// ---- the screens of words: the letters four ways, a tile's top two bits ----
+	// 0: ink 1 on nothing; 1: ink 1 on a bar of ink 2; 2: ink 1 on a bar
+	// of ink 3; 3: nothing on a bar of ink 1 (src/nes/scr.c).
+	textChr := make([]byte, 4*64*16)
+	for form := 0; form < 4; form++ {
+		for ch := 0; ch < 64; ch++ {
+			var t tile
+			for y := 0; y < 8; y++ {
+				for x := 0; x < 8; x++ {
+					on := font.F8[ch*8+y]>>(7-x)&1 != 0
+					ink := [4][2]uint8{{0, 1}, {2, 1}, {3, 1}, {1, 0}}[form]
+					t[y*8+x] = ink[0]
+					if on {
+						t[y*8+x] = ink[1]
+					}
+				}
+			}
+			copy(textChr[(form*64+ch)*16:], t.chr())
+		}
+	}
+	check(os.WriteFile(filepath.Join(*out, "text.chr"), textChr, 0o644))
+
 	// ---- the two name tables ---------------------------------------------------
 	nta, ntb := make([]byte, 1024), make([]byte, 1024)
 	for tr := 0; tr < 30; tr++ {

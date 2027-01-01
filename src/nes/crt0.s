@@ -40,17 +40,26 @@
 ; them; and two of the sprites' table. A frame is on the screen two
 ; blanks after the controller was read for it.
 ;
+; The screens of words (DM_TEXT) are name table B, which the race has as
+; ground: disp_text clears it and puts the letters' four forms in as the
+; background's tiles; disp_race puts back what the race wants. Their 24
+; rows of 32 are kept in txt, and the blank writes the rows that have
+; changed (scr.c).
+;
 ; MMC3's select register is shared: whoever writes it notes it in
 ; mmc3_sel first, and the interrupts put it back.
 ;
         .export         __STARTUP__ : absolute = 1
         .export         _exit
         .exportzp       _mmc3_sel, _r6_bank, _nes_region, _disp_mode, _shown, _sky_shift, _pal_new, _oam_made
-        .exportzp       _set_made, _go, _pad, _hud_new, _tick_all
+        .exportzp       _set_made, _set_place, _go, _pad_now, _hud_new, _tick_all
         .exportzp       wsl, wsm, wsh, wdxl, wdxm, wdxh, sumy, golatch, zend
-        .export         _disp_go, _disp_busy, _disp_pub, _disp_reset, _race_ticks, _hud
+        .export         _disp_go, _disp_first, _disp_busy, _disp_pub, _disp_reset, _race_ticks, _hud
         .export         _nes_frames, _prg_r6, _disp_wait, _pal, loop_out
+        .export         irq_in := irq           ; (the rigs': where the interrupts' own writes to the PPU are)
         .export         t_nt, t_ys, t_xs, t_lo, t_bank, t_ylo, t_ddx, t_ddxs
+        .export         _disp_text, _disp_race, _txt_flush, _txt, _txt_dirty, _txt_attr, _txt_adirty
+        .import         __ART3_LOAD__
         .import         loop, _shift_new
         .importzp       _f_sl, _f_sm, _f_sh, _f_dxl, _f_dxm
         .import         initlib, donelib, callmain, zerobss, copydata
@@ -81,7 +90,9 @@ _r6_bank:    .res 1             ; and R6's bank
 _nes_region: .res 1             ; 0 NTSC, 1 PAL, 2 a Dendy (50 Hz, NTSC's lines)
 _disp_mode:  .res 1             ; DM_*
 _shown:      .res 1             ; the set of the rows' tables on the screen: 0, ROWS_SET or twice that
-_set_made:   .res 1             ; ...and the one being made
+_set_made:   .res 1             ; ...and the one being made,
+set_sum:     .res 1             ; the one the loop does the sums for, or has done ($FF: none),
+_set_place:  .res 1             ; the one whose sums are done: its sprites are next ($FF: none)
 pub:         .res 1             ; ...and one handed over, for the blank to show ($FF: none),
 pub_oam:     .res 1             ; with its sprites' table
 _go:         .res 1             ; the program's part of the set being made is done: the loop's sums are wanted
@@ -91,8 +102,8 @@ _sky_shift:  .res 1             ; how far the sky has slid
 _pal_new:    .res 1             ; the palettes have changed: written in the next blank
 _oam_made:   .res 1             ; the sprites' table being made (its page)
 oam_shown:   .res 1
-_pad:        .res 1             ; the controller: PAD_*
-_hud_new:    .res 1             ; the words have changed: 1 the clock's digits, 2 and over all of them
+_pad_now:        .res 1             ; the controller: PAD_*
+_hud_new:    .res 1             ; the words have changed: HUD_* (nes.inc)
 _tick_all:   .res 1             ; sixtieths of a second, counted by the blank
 tick_seen:   .res 1
 pal5:        .res 1             ; (50 Hz: frames to the fifth, which is two sixtieths)
@@ -101,6 +112,8 @@ zend:        .res 1             ; the loop's last row
 nes_count:   .res 2
 src:         .res 2
 cnt:         .res 2
+nsrc:        .res 2             ; (the blank's own)
+ncnt:        .res 1
 ; the loop's sums (rowsum.inc)
 wsl:         .res 1             ; a row's slide: 256ths of a pixel,
 wsm:         .res 1             ; pixels,
@@ -114,6 +127,11 @@ _nes_frames: .res 2             ; every vertical blank
 _pal:        .res 32            ; the palettes: the background's four, the sprites' four
 _hud:        .res 64            ; the words: two rows of tiles (name table A's rows 1 and 2)
 shifts:      .res 3             ; each set's slide of the sky
+; the screens of words
+_txt:        .res 24 * 32       ; a cell: its letter less 32, and its form in the top two bits
+_txt_dirty:  .res 24            ; a row has changed: the blank writes it
+_txt_attr:   .res 8             ; the attribute table's rows: a byte each (all eight of a row are the same)
+_txt_adirty: .res 8
 
 .segment "OAM"
 _oam:        .res 512           ; (two tables: OAM_A and the page after it)
@@ -266,15 +284,54 @@ _prg_r6:
 
 ; void disp_go(void): the program's part of the set being made is done
 ; (the tables t_bank, t_ys, t_ylo, t_ddx, t_ddxs; f_s and f_dx): the loop
-; that begins after this does its sums, and then disp_busy says no.
+; that begins after this does its sums, and then disp_busy says no. The
+; set given to the loop before it has its sums: its sprites are next
+; (set_place). The next set is the one to make.
 _disp_go:
+        jsr     given
+        lda     set_sum
+        sta     _set_place
+        stx     set_sum
         lda     #1
         sta     _go
+.ifdef RIG_AUTO
+        lda     #$80            ; (a rig's mark: when in the frame this was. The register has this already.)
+        sta     MMC3_RAM
+.endif
+        rts
+
+; void disp_first(void): with the display off, a race's first frame: the
+; set being made has its sums too (road_sums): its sprites are next.
+_disp_first:
+        jsr     given
+        stx     _set_place
+        lda     #$FF
+        sta     set_sum
+        rts
+
+; the set being made is given up (X), its slide of the sky with it; the
+; next is the one to make
+given:  lda     _set_made
+        asl     a
+        rol     a
+        rol     a
+        and     #3
+        tax
+        lda     _shift_new
+        sta     shifts,x
+        ldx     _set_made
+        txa
+        clc
+        adc     #ROWS_SET
+        cmp     #3 * ROWS_SET
+        bcc     @set
+        lda     #0
+@set:   sta     _set_made
         rts
 
 ; uint8_t disp_busy(void): the loop has not done the sums yet, or the set
 ; handed over before is not on the screen yet (its sprites' table is the
-; one to write next).
+; one to write next, and its rows' the next set to make).
 _disp_busy:
         ldx     #0
         lda     _go
@@ -283,30 +340,22 @@ _disp_busy:
         eor     #$FF
 @yes:   rts
 
-; void disp_pub(void): the set being made is whole, its sprites too: it is
-; on the screen from the next blank. The next set is the one to make, and
-; the other table of sprites.
+; void disp_pub(void): the sprites of set_place are made: it is on the
+; screen from the next blank. The other table of sprites is the one to
+; write next.
 _disp_pub:
-        lda     _set_made
-        asl     a
-        rol     a
-        rol     a
-        and     #3
-        tax
-        lda     _shift_new      ; its slide of the sky goes with it
-        sta     shifts,x
         lda     _oam_made
         sta     pub_oam
         eor     #1
         sta     _oam_made
-        lda     _set_made
+        lda     _set_place
         sta     pub
-        clc
-        adc     #ROWS_SET
-        cmp     #3 * ROWS_SET
-        bcc     @set
-        lda     #0
-@set:   sta     _set_made
+        lda     #$FF
+        sta     _set_place
+.ifdef RIG_AUTO
+        lda     #0              ; (a rig's mark)
+        sta     MMC3_MIRROR
+.endif
         rts
         .assert >OAM_A = 2, error, "the sprites' two tables: pages 2 and 3"
 
@@ -318,6 +367,9 @@ _disp_reset:
         sta     _go
         sta     golatch
         sta     _set_made
+        lda     #$FF
+        sta     set_sum
+        sta     _set_place
         lda     #2 * ROWS_SET
         sta     _shown
         lda     #>OAM_A + 1
@@ -407,12 +459,221 @@ pictures:
         ldx     #CHR_SPR        ; (the sprites follow the top's tiles in the bank)
         lda     #4
         jsr     chr
+        lda     #PRG_ART3       ; the screens' letters
+        jsr     _prg_r6
+        lda     #<__ART3_LOAD__
+        sta     src
+        lda     #>__ART3_LOAD__
+        sta     src+1
+        ldx     #CHR_TEXT
+        lda     #4
+        jsr     chr
         lda     #SEL_R2         ; (R2: the road's tiles again)
         sta     MMC3_SEL
         lda     #CHR_ROAD
         sta     MMC3_DATA
         lda     _mmc3_sel
         sta     MMC3_SEL
+        rts
+
+; ---- the screens of words ---------------------------------------------------
+; R2 to R5: CHR's bank A and the three after it
+tiles:  ldx     #2
+@t:     pha
+        txa
+        ora     #SEL_CHR
+        sta     _mmc3_sel
+        sta     MMC3_SEL
+        pla
+        sta     MMC3_DATA
+        clc
+        adc     #1
+        inx
+        cpx     #6
+        bne     @t
+        lda     #SEL_CHR | 6
+        sta     _mmc3_sel
+        sta     MMC3_SEL
+        rts
+
+; void disp_text(void): with the display off (DM_OFF, and a blank gone by):
+; the letters are the background's tiles, name table B is empty, the
+; palettes are pal's.
+_disp_text:
+        lda     #CHR_TEXT
+        jsr     tiles
+        bit     PPUSTATUS
+        lda     #$24
+        sta     PPUADDR
+        lda     #0
+        sta     PPUADDR
+        tay
+        ldx     #4
+@z:     sta     PPUDATA
+        iny
+        bne     @z
+        dex
+        bne     @z
+        lda     #$3F
+        sta     PPUADDR
+        stx     PPUADDR
+@p:     lda     _pal,x
+        sta     PPUDATA
+        inx
+        cpx     #32
+        bne     @p
+        lda     #0              ; (off the palettes: the screen, while it is off, is the colour the address is at)
+        sta     PPUADDR
+        sta     PPUADDR
+        sta     _pal_new
+        rts
+
+; void disp_race(void): with the display off: the background's tiles and
+; name table B as the race has them (the cartridge's copies).
+_disp_race:
+        lda     #CHR_TOP - 1    ; (R2 is the road's: the loop picks its bank a line)
+        jsr     tiles
+        lda     #SEL_R2
+        sta     _mmc3_sel
+        sta     MMC3_SEL
+        lda     #CHR_ROAD
+        sta     MMC3_DATA
+        lda     _r6_bank
+        pha
+        lda     #PRG_ART1
+        jsr     _prg_r6
+        lda     #<(__ART1_LOAD__ + $1C00)
+        sta     src
+        lda     #>(__ART1_LOAD__ + $1C00)
+        sta     src+1
+        bit     PPUSTATUS
+        lda     #$24
+        sta     PPUADDR
+        lda     #0
+        sta     PPUADDR
+        jsr     k1
+        lda     #0
+        sta     PPUADDR
+        sta     PPUADDR
+        pla
+        jmp     _prg_r6
+
+; void txt_flush(void): with the display off: all of the words' screen
+_txt_flush:
+        bit     PPUSTATUS
+        lda     #>($2400 + TEXT_ROW * 32)
+        sta     PPUADDR
+        lda     #<($2400 + TEXT_ROW * 32)
+        sta     PPUADDR
+        lda     #<_txt
+        sta     src
+        lda     #>_txt
+        sta     src+1
+        ldx     #3
+        ldy     #0
+@c:     lda     (src),y
+        sta     PPUDATA
+        iny
+        bne     @c
+        inc     src+1
+        dex
+        bne     @c
+        ldx     #23
+        lda     #0
+@d:     sta     _txt_dirty,x
+        dex
+        bpl     @d
+        lda     #$27
+        sta     PPUADDR
+        lda     #$C0
+        sta     PPUADDR
+        ldx     #0
+@a:     lda     #0
+        sta     _txt_adirty,x
+        lda     _txt_attr,x
+        ldy     #8
+@w:     sta     PPUDATA
+        dey
+        bne     @w
+        inx
+        cpx     #8
+        bne     @a
+        lda     #0
+        sta     PPUADDR
+        sta     PPUADDR
+        rts
+
+; a row of the words: where it is in name table B, and in txt
+trow_lo: .repeat 24, r
+        .byte   <($2400 + (r + TEXT_ROW) * 32)
+        .endrepeat
+trow_hi: .repeat 24, r
+        .byte   >($2400 + (r + TEXT_ROW) * 32)
+        .endrepeat
+tbuf_lo: .repeat 24, r
+        .byte   <(_txt + r * 32)
+        .endrepeat
+tbuf_hi: .repeat 24, r
+        .byte   >(_txt + r * 32)
+        .endrepeat
+
+; The blank's part of them: three rows that have changed, at the most,
+; and the attributes' rows.
+words:  bit     PPUSTATUS
+        lda     #3
+        sta     ncnt
+        ldx     #0
+@scan:  lda     _txt_dirty,x
+        bne     @row
+@next:  inx
+        cpx     #24
+        bne     @scan
+        jmp     @attrs
+@row:   lda     #0              ; (first: a change from here on marks it again)
+        sta     _txt_dirty,x
+        lda     trow_hi,x
+        sta     PPUADDR
+        lda     trow_lo,x
+        sta     PPUADDR
+        lda     tbuf_lo,x
+        sta     nsrc
+        lda     tbuf_hi,x
+        sta     nsrc+1
+        ldy     #0
+        .repeat 32
+        lda     (nsrc),y
+        sta     PPUDATA
+        iny
+        .endrepeat
+        dec     ncnt
+        beq     @attrs
+        jmp     @next
+@attrs: ldx     #7
+@a:     lda     _txt_adirty,x
+        beq     @an
+        lda     #0
+        sta     _txt_adirty,x
+        lda     #$27
+        sta     PPUADDR
+        txa
+        asl     a
+        asl     a
+        asl     a
+        ora     #$C0
+        sta     PPUADDR
+        lda     _txt_attr,x
+        .repeat 8
+        sta     PPUDATA
+        .endrepeat
+@an:    dex
+        bpl     @a
+        lda     #CTRL_TEXT
+        sta     PPUCTRL
+        lda     #0
+        sta     PPUSCROLL
+        sta     PPUSCROLL
+        lda     #MASK_TEXT
+        sta     PPUMASK
         rts
 
 ; ---------------------------------------------------------------------------
@@ -435,21 +696,24 @@ nmi:    pha
         inc     _tick_all
 @t:     lda     #1              ; the controller: A, B, SELECT, START, up, down, left, right
         sta     $4016
-        sta     _pad
+        sta     _pad_now
         lsr     a
         sta     $4016
 @p:     lda     $4016
         lsr     a
-        rol     _pad
+        rol     _pad_now
         bcc     @p
         lda     _disp_mode
         cmp     #DM_RACE
         beq     @race
         cmp     #DM_OFF         ; the display off: nothing is drawn
-        bne     @other
+        bne     @text
         sta     PPUMASK
         sta     MMC3_IRQOFF
-@other: jmp     @x
+        jmp     @x
+@text:  sta     MMC3_IRQOFF     ; the screens of words
+        jsr     words
+        jmp     @x
 @race:  bit     PPUSTATUS
         lda     pub             ; a set handed over: its rows, its sky, its sprites
         cmp     #$FF            ; (a set is 0, 64 or 128: not the sign)
@@ -486,9 +750,21 @@ nmi:    pha
         beq     @worded         ; (the words wait a frame: the blank is short)
 @same:  lda     _hud_new
         beq     @worded
-        cmp     #2
-        bcs     @all
-        lda     #$20            ; the clock's seven
+        bpl     @some
+        lda     #$20            ; all of them
+        sta     PPUADDR
+        sta     PPUADDR
+        ldx     #0
+@w:     lda     _hud,x
+        sta     PPUDATA
+        inx
+        cpx     #64
+        bne     @w
+        beq     @wdone          ; (always)
+@some:  lsr     a               ; the clock's seven
+        bcc     @nclk
+        tay
+        lda     #$20
         sta     PPUADDR
         lda     #$20 + 17
         sta     PPUADDR
@@ -498,16 +774,29 @@ nmi:    pha
         inx
         cpx     #24
         bne     @clk
-        beq     @wdone          ; (always)
-@all:   lda     #$20
+        tya
+@nclk:  lsr     a               ; the speed's three
+        bcc     @nspd
+        tay
+        lda     #$20
         sta     PPUADDR
+        lda     #$20 + 33
         sta     PPUADDR
-        ldx     #0
-@w:     lda     _hud,x
+        lda     _hud + 33
         sta     PPUDATA
-        inx
-        cpx     #64
-        bne     @w
+        lda     _hud + 34
+        sta     PPUDATA
+        lda     _hud + 35
+        sta     PPUDATA
+        tya
+@nspd:  lsr     a               ; the gear
+        bcc     @wdone
+        lda     #$20
+        sta     PPUADDR
+        lda     #$20 + 62
+        sta     PPUADDR
+        lda     _hud + 62
+        sta     PPUDATA
 @wdone: lda     #0
         sta     _hud_new
 @worded:
@@ -582,7 +871,7 @@ irq:    pha                     ; 3
         ldx     _go
         stx     golatch
         beq     @none
-        lda     _set_made
+        lda     set_sum
 @none:  clc
         adc     #VIEW_N - 1     ; (the nearest row is the set's last)
         sta     sumy

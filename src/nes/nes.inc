@@ -27,7 +27,7 @@ SEL_CHR   = $80
 SEL_R2    = SEL_CHR | 2
 
 CTRL_RACE = $A8                 ; NMI, sprites 8 by 16 from $1000, the background from $0000
-CTRL_TEXT = $88
+CTRL_TEXT = $89                 ; ...and name table B: the screens of words
 MASK_ALL  = $1E                 ; background and sprites, no clipping
 MASK_TEXT = $0A                 ; the background alone
 
@@ -35,9 +35,20 @@ MASK_TEXT = $0A                 ; the background alone
 CHR_ROAD  = 0                   ; the road's tiles, six times (gen/nes/road.chr)
 CHR_TOP   = 6                   ; tiles 64 to 255: the letters, the sky (top.chr)
 CHR_SPR   = 12                  ; the sprites' 4K
+CHR_TEXT  = 16                  ; the screens of words: the letters' four forms (text.chr)
 
-PRG_RACE  = 3                   ; the banks at $8000 while the race is on: the sprites' code and tables,
-PRG_ROWS  = 4                   ; and the rows' code
+PRG_ART1  = 1                   ; the banks at $8000: the pictures (start-up's),
+PRG_ART2  = 2
+PRG_RACE  = 3                   ; the sprites' code and tables,
+PRG_ROWS  = 4                   ; the rows' code,
+PRG_ART3  = 5                   ; the letters; then the program's own (tools/nes/far.txt)
+
+TEXT_ROW  = 3                   ; the words' first row in the name table (24 rows of its 30)
+
+HUD_CLOCK = $01                 ; hud_new: the words that have changed (the blank writes them)
+HUD_SPEED = $02
+HUD_GEAR  = $04
+HUD_ALL   = $80
 
 DM_OFF    = 0
 DM_TEXT   = 1

@@ -1,0 +1,53 @@
+# far.txt -- what is called from outside its bank at $8000 (tools/atari7800/
+# mkfar.py, which the NES build uses too): each gets a wrapper in the fixed
+# bank that puts its bank in, goes to it, and puts the caller's back
+# (src/nes/bank.s). Its own is named ovl_<name> when it is built (C: -D;
+# assembly: by hand). tools/nes/farcheck.py fails a build that calls across
+# without one.
+#
+# After the name: `net`: not in the test build (TEST=1: no server).
+#
+# A far function must not be given a pointer into its caller's bank (it
+# reads with its own bank in): only into RAM, or the fixed bank, or bank 0
+# (at $A000, never switched: a frame's work and the timed loop).
+#
+# bank 3: the sprites
+3 spr_reset
+3 spr_frame
+3 spr_look
+# bank 4: the rows
+4 road_rows
+# bank 6 (X): the race's C, the socket and the appkeys' calls
+6 race_init
+6 race_enter
+6 race_leave
+6 track_begin
+6 track_feed
+6 track_end
+6 drive_enter net
+6 drive_event net
+6 drive_leave net
+6 nst_open net
+6 nst_close net
+6 nst_pause net
+6 nst_resume net
+6 box_key_open net
+6 box_key_read net
+6 box_key_write net
+# bank 7 (L): the lobby's and the rooms' screens, the appkeys
+7 tick net
+7 message net
+7 title net
+7 name_entry net
+7 room_list net
+7 ask_play net
+7 wait_enter net
+7 wait_room net
+7 wait_frame net
+7 board_enter net
+7 board_table net
+7 board_frame net
+7 appkey_load net
+7 appkey_save_name net
+7 appkey_save_room net
+7 appkey_clear_room net

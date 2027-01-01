@@ -14,6 +14,9 @@
 #else
 #define SCR_COLS 40
 #endif
+#if SCR_COLS < 40
+#define SCR_NARROW              /* the screens have shorter words and closer columns (menus.c, room.c) */
+#endif
 #ifdef __OSIC1P__               /* (its 48x12 screen shows the 24 rows folded: rows 12 on at the right) */
 #define LINE_BUF 64
 #if OSI_LAYOUT == 48

@@ -31,8 +31,13 @@
 #define TXT_ESC    "ESC"
 #define TXT_RETURN "RETURN"
 #endif
+#if defined(__NES__)
+#define TXT_FIRE   "A"
+#define TXT_STICK  "PAD"
+#else
 #define TXT_FIRE   "FIRE"
 #define TXT_STICK  "STICK"
+#endif
 
 extern uint8_t inp_dir;         /* the stick now */
 extern uint8_t inp_btn;         /* the button now */

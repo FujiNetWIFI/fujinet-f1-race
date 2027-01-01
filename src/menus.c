@@ -21,7 +21,11 @@ void title(void)
     scr_begin();
     for (r = 3; r < 8; ++r)
         scr_row(r, PAL_TITLE);
+#ifdef SCR_NARROW
+    centre(4, "F U J I N E T  F 1  R A C E R");
+#else
     centre(4, "F U J I N E T   F 1   R A C E R");
+#endif
     centre(6, "EIGHT DRIVERS, ANY MACHINE");
     centre(10, "A QUALIFYING LAP FOR THE GRID,");
     centre(11, "THEN THE RACE.");
@@ -33,11 +37,19 @@ void title(void)
     centre(13, "STICK: STEER.  BUTTON 1: BRAKE.");
     centre(14, "UP: A LOWER GEAR.  DOWN: A HIGHER.");
     centre(15, "SELECT: THE GAS BY HAND (BUTTON 2).");
+#elif defined(__NES__)
+    centre(13, "PAD: STEER.  A: BRAKE.");
+    centre(14, "UP/DOWN: LOWER/HIGHER GEAR.");
+    centre(15, "START: THE GAS BY HAND (B).");
 #else
     centre(14, "STICK: STEER.  FIRE: BRAKE.");
     centre(15, "FORWARD: A LOWER GEAR.  BACK: A HIGHER.");
 #endif
+#ifdef SCR_NARROW
+    centre(17, "DRAW YOUR OWN CIRCUITS TOO.");
+#else
     centre(17, "CIRCUITS BY EVERYONE: DRAW YOUR OWN.");
+#endif
     scr_row(20, PAL_HILITE);
     centre(20, "PRESS " TXT_FIRE);
     scr_show();
@@ -111,7 +123,22 @@ void name_entry(void)
     snd_cue(UI_GO);
 }
 
+/* the list's columns: the room, its circuit, how many are in, what it is doing */
+#ifdef SCR_NARROW
+static const char *const phase_name[] = { "WAIT", "QUAL", "QUAL", "QUAL", "GRID", "RACE", "RACE", "DONE" };
+#define L_COL   1
+#define L_TRACK 9
+#define L_IN    22
+#define L_PHASE 25
+#define L_HEAD  "ROOM     CIRCUIT      IN"
+#else
 static const char *const phase_name[] = { "WAITING", "QUALIFYING", "QUALIFYING", "QUALIFYING", "ON THE GRID", "RACING", "RACING", "FINISHED" };
+#define L_COL   2
+#define L_TRACK 10
+#define L_IN    24
+#define L_PHASE 28
+#define L_HEAD  "ROOM      CIRCUIT       IN  "
+#endif
 
 /* The rooms: the stick picks, FIRE goes in. 0: no rooms, or ESC. */
 uint8_t room_list(void)
@@ -128,22 +155,22 @@ uint8_t room_list(void)
     scr_row(1, PAL_TITLE);
     centre(1, "PICK A ROOM");
     scr_row(4, PAL_HEAD);
-    scr_text(4, 2, "ROOM      CIRCUIT       IN  ");
+    scr_text(4, L_COL, L_HEAD);
     centre(22, TXT_STICK ", THEN " TXT_FIRE "     " TXT_ESC ": BACK");
     scr_show();
     for (;;) {
         for (i = 0; i < n; ++i) {
             scr_row(6 + i, i == cur ? PAL_HILITE : PAL_TEXT);
             scr_clear_row(6 + i);
-            memset(line, ' ', 26);
+            memset(line, ' ', L_IN + 2);
             for (k = 0; k < ROOM_LEN && rooms[i][k]; ++k)
                 line[k] = rooms[i][k];
             for (k = 0; k < TRACK_NAME && rooms[i][ROOM_LEN + k]; ++k)
-                line[10 + k] = rooms[i][ROOM_LEN + k];
-            p = numstr(line + 24, rooms[i][ROOM_LEN + TRACK_NAME]);
-            p = pad(p, line + 28);
+                line[L_TRACK + k] = rooms[i][ROOM_LEN + k];
+            p = numstr(line + L_IN, rooms[i][ROOM_LEN + TRACK_NAME]);
+            p = pad(p, line + L_PHASE);
             add(p, phase_name[rooms[i][ROOM_LEN + TRACK_NAME + 1] & 7]);
-            scr_text(6 + i, 2, line);
+            scr_text(6 + i, L_COL, line);
         }
         do {
             tick();

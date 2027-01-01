@@ -25,10 +25,12 @@ static uint8_t tnext;           /* the first thing at or after it */
 
 static uint8_t racers(void)
 {
-    uint8_t s, n = 0;
-    for (s = 0; s < SEATS; ++s)
-        if (SEAT_FLAGS(s) & SEAT_RACING)
+    uint8_t at = R_SEATS, n = 0;        /* (a seat after a seat: no multiplying) */
+    do {
+        if (room[at] & SEAT_RACING)
             ++n;
+        at += R_SEAT;
+    } while (at != R_SEATS + SEATS * R_SEAT);
     return n;
 }
 

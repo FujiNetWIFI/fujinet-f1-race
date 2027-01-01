@@ -82,13 +82,21 @@ static void set_row(uint8_t n)
     p = pad(add(line, set_name[n]), line + 14);
     switch (n) {
     case SET_TRACK:
+#ifdef SCR_NARROW
+        p = add(p, trk_ok ? track_name : trk_bad ? "TOO LONG" : "...");
+#else
         p = add(p, trk_ok ? track_name : trk_bad ? "TOO LONG A LAP" : "...");
+#endif
         break;
     case SET_SKILL:
         p = add(p, skill_name[v < 3 ? v : 0]);
         break;
     case SET_QUALIFY:
+#ifdef SCR_NARROW
+        p = add(p, v ? "A LAP" : "NONE");
+#else
         p = add(p, v ? "A LAP FOR THE GRID" : "NONE");
+#endif
         break;
     default:
         p = numstr(p, v);
@@ -106,9 +114,15 @@ static void set_rows(void)
     scr_clear_row(ROW_HELP);
     if (h) {
         centre(ROW_START, "START");
+#ifdef SCR_NARROW
+        centre(ROW_HELP, TXT_STICK ": CHANGE  " TXT_ESC ": LEAVE");
+    } else {
+        centre(ROW_HELP, my_seat == NONE ? "WATCHING.  " TXT_ESC ": LEAVE" : "HOST STARTS.  " TXT_ESC ": LEAVE");
+#else
         centre(ROW_HELP, TXT_STICK ": PICK, CHANGE     " TXT_ESC ": LEAVE");
     } else {
         centre(ROW_HELP, my_seat == NONE ? "WATCHING.   " TXT_ESC ": LEAVE" : "THE HOST STARTS THE RACE.   " TXT_ESC ": LEAVE");
+#endif
     }
 }
 
@@ -126,8 +140,13 @@ void wait_enter(void)
     char line[LINE_BUF];
     scr_begin();
     scr_row(0, PAL_TITLE);
+#ifdef SCR_NARROW
+    add(add(line, "FUJINET F1 RACER ROOM "), srv_table);
+    scr_text(0, 1, line);
+#else
     add(add(line, "FUJINET F1 RACER      ROOM "), srv_table);
     scr_text(0, 2, line);
+#endif
     scr_row(ROW_SEATS - 1, PAL_HEAD);
     scr_text(ROW_SEATS - 1, 2, "ON THE GRID");
     scr_row(ROW_SET - 1, PAL_HEAD);
@@ -185,7 +204,11 @@ void wait_frame(void)
         if (ev_btn || ev_key == KEY_RETURN) {
             if (!trk_ok) {
                 snd_cue(UI_NO);
+#ifdef SCR_NARROW
+                say(trk_bad ? "THAT CIRCUIT IS TOO LONG HERE" : "THE CIRCUIT IS STILL COMING");
+#else
                 say(trk_bad ? "THIS MACHINE CANNOT HOLD THAT CIRCUIT" : "THE CIRCUIT IS STILL COMING");
+#endif
             } else {
                 want_set = NONE;
                 net_act(ACT_START, 0, 0);
@@ -227,6 +250,23 @@ static const char *const nth[] = { "1ST", "2ND", "3RD", "4TH", "5TH", "6TH", "7T
 
 static uint8_t race;
 
+/* the board's columns: the best lap, the race, YOU */
+#ifdef SCR_NARROW
+#define B_COL  1
+#define B_BEST 13
+#define B_RACE 21
+#define B_YOU  29
+#define B_HEAD_RACE "    DRIVER   BEST    RACE"
+#define B_HEAD_LAP  "    DRIVER   THE LAP"
+#else
+#define B_COL  2
+#define B_BEST 15
+#define B_RACE 25
+#define B_YOU  34
+#define B_HEAD_RACE "     DRIVER       BEST LAP  THE RACE"
+#define B_HEAD_LAP  "     DRIVER       THE LAP"
+#endif
+
 static void board_rows(void)
 {
     uint8_t i, k, s, n = table[2];
@@ -242,12 +282,14 @@ static void board_rows(void)
         scr_row(5 + 2 * i, PAL_SEAT + s);
         p = add(line, nth[i]);
         *p++ = ' ';
+#ifndef SCR_NARROW
         *p++ = ' ';
+#endif
         for (k = 0; k < NAME_LEN && SEAT_NAME(s)[k]; ++k)
             *p++ = SEAT_NAME(s)[k];
-        p = pad(p, line + 15);
+        p = pad(p, line + B_BEST);
         p = addtime(p, r + 2);                  /* the best lap */
-        p = pad(p, line + 25);
+        p = pad(p, line + B_RACE);
         if (race) {
             if (r[0] & 0x80)
                 p = addtime(p, r + 5);
@@ -255,10 +297,14 @@ static void board_rows(void)
                 p = addnum(p, "LAP ", r[1] + 1);
         }
         if (s == my_seat) {
-            p = pad(p, line + 34);
+            p = pad(p, line + B_YOU);
+#ifdef SCR_NARROW
+            p = add(p, "<");    /* (no room for the word) */
+#else
             p = add(p, "YOU");
+#endif
         }
-        scr_text(5 + 2 * i, 2, line);
+        scr_text(5 + 2 * i, B_COL, line);
     }
 }
 
@@ -269,7 +315,7 @@ void board_enter(uint8_t r)
     scr_row(1, PAL_TITLE);
     centre(1, race ? "THE RESULT" : "QUALIFYING");
     scr_row(3, PAL_HEAD);
-    scr_text(3, 2, race ? "     DRIVER       BEST LAP  THE RACE" : "     DRIVER       THE LAP");
+    scr_text(3, B_COL, race ? B_HEAD_RACE : B_HEAD_LAP);
     board_rows();
     centre(22, race ? "BACK TO THE ROOM IN A MOMENT" : "TO THE GRID IN A MOMENT");
     scr_show();

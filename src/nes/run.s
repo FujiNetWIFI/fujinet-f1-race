@@ -20,8 +20,8 @@
         .export _race_ctl, _race_steps, _race_touched, _race_hold, _race_drawn, _race_mine
         .export _green, _clk_min, _clk_sec, _clk_60, _clk_on, _car_steps, _run_len, _run_heard, _run_every
         .export _auto_gas, _run_spare
-        .import _race_ticks, _disp_go, _disp_busy, _disp_pub, _road_pre, _road_rows, _spr_frame, _prg_r6, _hud, snd_pitch
-        .importzp _pad, _hud_new
+        .import _race_ticks, _disp_go, _disp_busy, _road_pre, _road_rows, _spr_frame, _hud, snd_pitch
+        .importzp _pad_now, _hud_new
         .import _others_step
         .import _o_n, _o_seat, _o_flags, _o_slice_lo, _o_slice_hi, _o_frac_lo, _o_frac_hi
         .import _o_speed_lo, _o_speed_hi, _o_lat, _o_wheel
@@ -58,7 +58,9 @@ DO_UP     = 4
 DO_DOWN   = 8
 STEER_MAX = 32
 SAY_EVERY = 6           ; steps between our words to the server
-LINK_BYTES = 16         ; bytes from the server taken apart a frame (a moment of four cars is 44: it is spread)
+LINK_BYTES = 32         ; bytes from the server taken apart a frame: a moment of four cars is 44, so two frames.
+                        ; (It is after the frame is made, and until a read's bytes are all taken apart
+                        ; the mailbox launches nothing, our own frames' write with the rest.)
 MAX_CARS  = 4           ; (plat.h has the same)
 G_PHASE   = 2           ; a moment's bytes (proto.h)
 G_GREEN   = 3
@@ -203,72 +205,28 @@ _race_run:
         rts
 
 ; ---- a frame -----------------------------------------------------------------
+; A frame's work is in this order for the timed loop's sake: it does the
+; sums of the set it is given only if it is given before the road's first
+; line, and the blank shows a set only if it is handed over before then
+; too. So the car's steps and the rows' slices come first, then the
+; sprites of the set before; and what can be late without a frame shown
+; twice comes after: what is in sight, the link, the words.
 frame:
-; what has come from the server
-link:
+        ; The loop's sums of the set given to it last, and the set handed
+        ; over before that on the screen: both waited for, and the link has
+        ; its turn meanwhile.
+wait:   jsr     _disp_busy
+        beq     keys
+        inc     _run_spare      ; (the rigs': turns of this wait are a frame's time to spare)
+        bne     @idle
+        inc     _run_spare+1
+@idle:
 .ifndef TEST_NO_NET
-        lda     #0
-        sta     took
-@more:  lda     fpend           ; a frame C has not had yet is still in the buffer
-        bne     keys
-        lda     #LINK_BYTES
-        sec
-        sbc     took
-        bcc     quiet
-        beq     quiet
-        sta     _ns_budget
-        lda     _ns_taken
-        pha
-        jsr     _ns_frame
-        tay
-        pla                     ; (count what this call took against the frame's ration)
-        eor     #$FF
-        sec
-        adc     _ns_taken
-        clc
-        adc     took
-        sta     took
-        tya
-        cmp     #0
-        beq     quiet
-        cmp     #255
-        bne     @got
-        inc     _net_bad
-        jmp     @more
-@got:   sta     _run_len
-        lda     #1
-        sta     _run_heard
-        lda     _ns_fbuf
-        cmp     #'g'
-        beq     @mom
-        lda     #RUN_FRAME      ; (C's: no more is taken until it has had it)
-        sta     fpend
-        bne     keys            ; (always)
-@mom:   jsr     moment
-        bcc     @more
-        lda     #RUN_PHASE
-        sta     fpend
-        bne     keys            ; (always)
-        ; what we have taken, every 48 bytes
-quiet:  sec
-        lda     _ns_taken
-        sbc     _net_credited
-        cmp     #48
-        bcc     keys
-        lda     #'C'
-        sta     _ns_tbuf
-        lda     _ns_taken
-        sta     _ns_tbuf+1
-        pha
-        lda     #2
-        jsr     _ns_send
-        tax
-        pla
-        cpx     #0
-        beq     keys            ; (no room: next frame)
-        sta     _net_credited
+        jsr     _ns_idle
 .endif
-keys:   lda     _pad            ; SELECT leaves, START hands the throttle over
+        jmp     wait
+
+keys:   lda     _pad_now            ; SELECT leaves, START hands the throttle over
         and     #PAD_SELECT | PAD_START
         tax
         eor     sw
@@ -345,47 +303,92 @@ drive:  jsr     stick
 @own:   jsr     upkeep
 
 ; The picture, into the set that is being made: the rows' slices, and the
-; slide at the eye. The timed loop does the sums from there (if this is
-; said before it begins: a frame's work is all before the road's first
-; line).
+; slide at the eye; the timed loop does the sums from there. Then the
+; sprites of the set it did them for last, which is the next frame's; and
+; what is in sight now (sprites.s).
         jsr     _road_pre
-        lda     #PRG_ROWS
-        jsr     _prg_r6
-        jsr     _road_rows
+        jsr     _road_rows      ; (in a bank of its own: tools/nes/far.txt)
         jsr     _disp_go
-        jsr     words
-        ; The loop's sums, and the set handed over before this one on the
-        ; screen: both waited for, and the link has its turn meanwhile.
-@d:     jsr     _disp_busy
-        beq     @summed
-        inc     _run_spare      ; (the rigs': turns of this wait are a frame's time to spare)
-        bne     @idle
-        inc     _run_spare+1
-@idle:
-.ifndef TEST_NO_NET
-        jsr     _ns_idle
-.endif
-        jmp     @d
-        ; Now where the road is on each row is known: the sprites, and the
-        ; set is the next frame's.
-@summed:
-        lda     #PRG_RACE
-        jsr     _prg_r6
-        jsr     _spr_frame
-        jsr     _disp_pub
+        jsr     _spr_frame      ; (in a bank of its own)
         inc     _race_drawn
-        bne     @made
+        bne     link
         inc     _race_drawn+1
-@made:
+
+; what has come from the server
+link:
+.ifndef TEST_NO_NET
+        lda     #0
+        sta     took
+@more:  lda     fpend           ; a frame C has not had yet is still in the buffer
+        bne     linked
+        lda     #LINK_BYTES
+        sec
+        sbc     took
+        bcc     quiet
+        beq     quiet
+        sta     _ns_budget
+        lda     _ns_taken
+        pha
+        jsr     _ns_frame
+        tay
+        pla                     ; (count what this call took against the frame's ration)
+        eor     #$FF
+        sec
+        adc     _ns_taken
+        clc
+        adc     took
+        sta     took
+        tya
+        cmp     #0
+        beq     quiet
+        cmp     #255
+        bne     @got
+        inc     _net_bad
+        jmp     @more
+@got:   sta     _run_len
+        lda     #1
+        sta     _run_heard
+        lda     _ns_fbuf
+        cmp     #'g'
+        beq     @mom
+        lda     #RUN_FRAME      ; (C's: no more is taken until it has had it)
+        sta     fpend
+        bne     linked            ; (always)
+@mom:   jsr     moment
+        bcc     @more
+        lda     #RUN_PHASE
+        sta     fpend
+        bne     linked            ; (always)
+        ; what we have taken, every 48 bytes
+quiet:  sec
+        lda     _ns_taken
+        sbc     _net_credited
+        cmp     #48
+        bcc     linked
+        lda     #'C'
+        sta     _ns_tbuf
+        lda     _ns_taken
+        sta     _ns_tbuf+1
+        pha
+        lda     #2
+        jsr     _ns_send
+        tax
+        pla
+        cpx     #0
+        beq     linked            ; (no room: next frame)
+        sta     _net_credited
+.endif
+linked:
 .ifndef TEST_NO_NET
         lda     say_due
         beq     @said
         jsr     say
 @said:
 .endif
+        jsr     words
         jmp     _race_run
 
-stick:  lda     _pad
+stick:  lda     _pad_now
         and     #PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT
         tax                     ; 8 up, 4 down, 2 left, 1 right
         ldy     #0
@@ -401,10 +404,10 @@ stick:  lda     _pad
         ldy     #0
         lda     _auto_gas
         bne     @on
-        bit     _pad
+        bit     _pad_now
         bvc     @off            ; (PAD_B)
 @on:    ldy     #DO_GAS
-@off:   bit     _pad
+@off:   bit     _pad_now
         bpl     @gas            ; (PAD_A)
         ldy     #DO_BRAKE
 @gas:   sty     tmp1
@@ -550,8 +553,8 @@ words:  lda     _clk_on
 @m:     ora     #DIGIT
         sta     _hud + 17
         lda     _hud_new        ; (the clock's digits: the blank writes them)
-        bne     @speed
-        inc     _hud_new
+        ora     #HUD_CLOCK
+        sta     _hud_new
 @speed: inc     hudn
         lda     hudn
         and     #3
@@ -631,10 +634,9 @@ words:  lda     _clk_on
         bne     @t1
 @o:     ora     #DIGIT
         sta     _hud + 35
-        pha
-        lda     #2              ; (the speed's: all the words are written again)
+        lda     _hud_new
+        ora     #HUD_SPEED
         sta     _hud_new
-        pla
         txa
         beq     @lead
         ora     #DIGIT
@@ -658,7 +660,8 @@ words:  lda     _clk_on
         clc
         adc     #DIGIT + 1
         sta     _hud + 62
-        lda     #2
+        lda     _hud_new
+        ora     #HUD_GEAR
         sta     _hud_new
 @x:     rts
 

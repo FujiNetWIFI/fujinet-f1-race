@@ -23,13 +23,14 @@
 ; done its sums by now). A row that is all ground has no slide: nothing
 ; that stands on it is shown.
 ;
-        .export _spr_frame, _spr_reset
+        .export _ovl_spr_frame, _ovl_spr_look, _ovl_spr_reset       ; (reached through tools/nes/far.txt's wrappers)
+        .import _disp_pub
         .export _spr_n := nspr          ; (the rigs': how many sprites a frame has)
         .import pw, prow, pnrow, rfirst, rn, cdx, ctile, wrow, soff, rowof, sq_lo, sq_hi
         .import tz_lo, tz_hi, thw, t_nt, t_xs, _tlivery
         .import _o_n, _o_seat, _o_slice_lo, _o_slice_hi, _o_frac_hi, _o_lat
         .import _things, _thing_n, _road_slices, _pal
-        .importzp eyeslice, eyefrac, _oam_made, _set_made, _pal_new, _car_wheel
+        .importzp eyeslice, eyefrac, _oam_made, _set_place, _pal_new, _car_wheel
         .importzp ptr1, ptr2, tmp1, tmp2, tmp3, tmp4
 
         .include "nes.inc"
@@ -61,7 +62,7 @@ oat:    .res 1          ; a sprite's attributes
 cn:     .res 1          ; cells of the picture that are on the screen
 on:     .res 1          ; where the next sprite goes in the table (four bytes each)
 
-        .bss
+        .segment "BSS2"         ; (the console's own RAM: f1-nes.cfg)
 nspr:   .res 1
 bands:  .res BANDS      ; sprites in each band of eight lines
 last:   .res 2          ; where each of the two tables' sprites ended when it was last made
@@ -71,6 +72,7 @@ own_on: .res 3                  ; how many bytes of them,
 own_b:  .res 3 * OWN_BN         ; and how many each of its bands has
 own_in: .res 2                  ; the pose each of the two tables has ($FF: none)
 fast:   .res 1                  ; a picture with no cell off the screen
+pose:   .res 1                  ; the player's car, as it was when what is in sight was last looked for
 ; what is in sight: the nearest first
 s_row:  .res S_CARS + S_THINGS
 s_pid:  .res S_CARS + S_THINGS
@@ -117,7 +119,7 @@ so_hi:  .byte   >soff, >(soff + VIEW_N), >(soff + 2 * VIEW_N), >(soff + 3 * VIEW
 
 ; void spr_reset(void): nothing is in sight, and the things are to be found
 ; again
-_spr_reset:
+_ovl_spr_reset:
         lda     #$FF
         sta     tvs
         sta     tvs+1
@@ -193,17 +195,25 @@ ownat:  .byte   0, 0, FLIP
 toff:   .byte   0, OWN_MOST, 2 * OWN_MOST
 boff:   .byte   0, OWN_BN, 2 * OWN_BN
 
-; void spr_frame(void): the sprites of the set being made, into the table
-; that is not on the screen (when the loop has done the set's sums: the
-; rows' slides say where the road is)
-_spr_frame:
-        lda     #0
-        .repeat BANDS, i
-        sta     bands + i
-        .endrepeat
-        ; The player's car: straight, or steered (left: turned over). Its
-        ; sprites are the table's first, and are there already unless the
-        ; pose has changed since this table was made.
+; void spr_frame(void): a frame's part of the sprites, in two. First, if
+; the loop has done the sums of a set (disp_go said which: set_place), that
+; set's sprites, into the table that is not on the screen: what was found
+; in sight for it, where the set's slides say the road is; and the set is
+; handed to the blank. Then what is in sight now is looked for: it is for
+; the set the program has just made.
+_ovl_spr_frame:
+        lda     _set_place
+        cmp     #$FF
+        beq     _ovl_spr_look
+        jsr     place_all
+        jsr     _disp_pub
+        ; (on into the look)
+
+; void spr_look(void): what is in sight now, on alternate frames the cars
+; and the things (it is long, and may be a frame old without harm); and
+; how the player's car is steered.
+_ovl_spr_look:
+        ; the player's car: straight, or steered (left: turned over)
         ldx     #0
         lda     _car_wheel
         bmi     @neg
@@ -214,7 +224,44 @@ _spr_frame:
 @neg:   cmp     #<(-8)
         bcs     @own
         ldx     #2
-@own:   lda     _oam_made
+@own:   stx     pose
+        ; the others' liveries: two to a palette
+        ldx     _o_n
+        beq     @look
+        cpx     #NES_CARS + 1
+        bcc     @liv
+        ldx     #NES_CARS
+@liv:   dex
+        ldy     _o_seat,x
+        lda     _tlivery,y
+        ldy     tcarp,x
+        cmp     _pal,y
+        beq     @same
+        sta     _pal,y
+        inc     _pal_new
+@same:  txa
+        bne     @liv
+@look:  lda     turn
+        eor     #1
+        sta     turn
+        bmi     @both           ; (nothing has been looked for yet)
+        bne     @th
+        jmp     cars
+@both:  and     #1
+        sta     turn
+        jsr     cars
+@th:    jmp     things
+
+; The sprites of set set_place, from what was found in sight.
+place_all:
+        lda     #0
+        .repeat BANDS, i
+        sta     bands + i
+        .endrepeat
+        ; The player's car: its sprites are the table's first, and are there
+        ; already unless the pose has changed since this table was made.
+        ldx     pose
+        lda     _oam_made
         and     #1
         tay
         txa
@@ -247,35 +294,7 @@ _spr_frame:
         lda     own_b + i,y
         sta     bands + OWN_B0 + i
         .endrepeat
-        ; the others' liveries: two to a palette
-        ldx     _o_n
-        beq     @look
-        cpx     #NES_CARS + 1
-        bcc     @liv
-        ldx     #NES_CARS
-@liv:   dex
-        ldy     _o_seat,x
-        lda     _tlivery,y
-        ldy     tcarp,x
-        cmp     _pal,y
-        beq     @same
-        sta     _pal,y
-        inc     _pal_new
-@same:  txa
-        bne     @liv
-        ; What is in sight is looked for on alternate frames.
-@look:  lda     turn
-        eor     #1
-        sta     turn
-        bmi     @both           ; (nothing has been looked for yet)
-        bne     @th
-        jsr     cars
-        jmp     @put
-@both:  and     #1
-        sta     turn
-        jsr     cars
-@th:    jsr     things
-@put:   ldx     #0
+        ldx     #0
 @pc:    cpx     s_cars
         bcs     @pt
         jsr     shown
@@ -326,7 +345,7 @@ shown:  stx     count
         lda     #VIEW_N - 1
         sbc     s_row,x
         clc
-        adc     _set_made
+        adc     _set_place
         tay
         lda     t_nt,y          ; the slide's high byte: 0, or the table beside's -1
         bmi     @none           ; (neither: the row is all ground)

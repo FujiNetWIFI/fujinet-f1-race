@@ -13,11 +13,11 @@
 #define VIEW_AHEAD  64          /* slices past the eye's that the picture may show (gen/nes/tables.inc) */
 
 /* crt0.s */
-extern uint8_t disp_mode, pal_new, hud_new, pad, nes_region;
+extern uint8_t disp_mode, pal_new, hud_new, pad_now, nes_region;
 #pragma zpsym("disp_mode")
 #pragma zpsym("pal_new")
 #pragma zpsym("hud_new")
-#pragma zpsym("pad")
+#pragma zpsym("pad_now")
 #pragma zpsym("nes_region")
 extern uint8_t pal[32];
 extern uint8_t hud[64];         /* the words over the race: two rows of tiles */
@@ -25,9 +25,17 @@ extern volatile uint16_t nes_frames;
 extern volatile uint8_t tick_all;       /* sixtieths of a second */
 #pragma zpsym("tick_all")
 void disp_wait(void);
-void disp_pub(void);
+void disp_first(void);
+#define HUD_ALL 0x80            /* hud_new: every word is written again */
 void disp_reset(void);
+void disp_race(void);           /* the display off: the tiles and name table B as the race has them, */
+void disp_text(void);           /* ...and as the screens of words do */
 void __fastcall__ prg_r6(uint8_t bank);
+
+/* the screens of words (scr.c; the blank writes what has changed) */
+#define TEXT_ROW 3
+extern uint8_t txt[24 * 32], txt_dirty[24], txt_attr[8], txt_adirty[8];
+void txt_flush(void);
 
 #define PAD_A      0x80
 #define PAD_B      0x40

@@ -57,6 +57,14 @@
  *                             each: PRG offset, exclusive and inclusive
  *                             cycles, calls (tools/nessim/prof.py names them)
  *
+ * $NESRUN_SPLIT=LO-HI[,LO-HI] (hex): code whose writes to $2005 and $2006 while
+ * the PPU draws are a split's own, and not counted (tools/nessim/split.sh
+ * finds the game's from its map).
+ *
+ * $NESRUN_MARK=1: a line for every write to $A000 ("pub") and $A001 ("go"),
+ * with where in the frame it came: F1's rig build (RIG_AUTO) writes them,
+ * to no effect, as a set is handed to the blank and given to the timed loop.
+ *
  * The PPU guard (on unless $NESRUN_GUARD=0) reads the emulator's own record
  * of the register writes each frame (its debugger's event list) and counts
  * every write the PPU can't take while it draws: $2003-$2007 and $4014
@@ -146,6 +154,18 @@ static void guard_hit(const DebugEventInfo &e, const char *what)
 }
 
 /* (the emulation thread, at the pre-render line: the last frame's events) */
+/* $NESRUN_SPLIT: LO-HI[,LO-HI...] (hex): the code whose writes to $2005 and
+ * $2006 are a split's, and so are not the guard's to count */
+static std::vector<std::pair<unsigned, unsigned>> split_at;
+static int mark_on;                     /* $NESRUN_MARK: the marks' lines are printed */
+static bool split_pc(unsigned pc)
+{
+	for(auto &s : split_at)
+		if(pc >= s.first && pc <= s.second)
+			return true;
+	return false;
+}
+
 static void guard_frame(void)
 {
 	if(ev_req == 1)
@@ -187,10 +207,18 @@ static void guard_frame(void)
 					guard_hit(e, "rendering on mid-frame");
 				guard_mask = v;
 			} else if(r >= 3 && (guard_mask & 0x18) && drawing) {
-				guard_hit(e, "while rendering");
+				/* (the scroll and the address from the program's own split are
+				   meant to come while it draws: $NESRUN_SPLIT) */
+				if(!((r == 5 || r == 6) && split_pc(e.ProgramCounter)))
+					guard_hit(e, "while rendering");
 			}
 		} else if(a == 0x4014 && (guard_mask & 0x18) && drawing) {
 			guard_hit(e, "OAM DMA while rendering");
+		} else if(mark_on && (a == 0xA000 || a == 0xA001)) {
+			/* (a rig's build writes these, to no effect, as it gives a set to
+			   the loop and hands one to the blank: when in the frame) */
+			fprintf(out, "mark: frame %llu line %d dot %u %s\n", (unsigned long long)frames,
+			        e.Scanline, e.Cycle, a & 1 ? "go" : "pub");
 		} else if(a >= 0x8000 && a < 0xA000) {
 			if(!(a & 1))
 				guard_sel = v;
@@ -623,6 +651,17 @@ int main(int argc, char **argv)
 		emu->GetSettings()->SetEmulationConfig(ec);
 	}
 	guard_on = !getenv("NESRUN_GUARD") || atoi(getenv("NESRUN_GUARD"));
+	mark_on = getenv("NESRUN_MARK") && atoi(getenv("NESRUN_MARK"));
+	if(const char *sp = getenv("NESRUN_SPLIT")) {
+		unsigned lo, hi;
+		int used;
+		while(sscanf(sp, "%x-%x%n", &lo, &hi, &used) == 2) {
+			split_at.push_back({lo, hi});
+			sp += used;
+			if(*sp == ',')
+				sp++;
+		}
+	}
 	if(getenv("NESRUN_R6LOG") && *getenv("NESRUN_R6LOG"))
 		r6log = atol(getenv("NESRUN_R6LOG"));
 	if(getenv("NESRUN_R6FROM") && *getenv("NESRUN_R6FROM"))

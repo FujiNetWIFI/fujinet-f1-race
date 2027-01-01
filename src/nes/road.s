@@ -22,7 +22,7 @@
 ; eye's is at ring0, and the ring is filled as far in front of it as a row
 ; can be; as the eye goes on a slice, one more is filled.
 ;
-        .export _road_pre, _road_rows, _road_sums, _road_reset, _road_slices, _shift_new
+        .export _road_pre, _ovl_road_rows, _road_sums, _road_reset, _road_slices, _shift_new
         .exportzp eyeslice, eyefrac, _f_sl, _f_sm, _f_sh, _f_dxl, _f_dxm
         .import t_nt, t_ys, t_xs, t_lo, t_bank, t_ylo, t_ddx, t_ddxs, tddx
         .importzp _car_slice, _car_frac, _car_lat, _set_made
@@ -444,7 +444,7 @@ done:
 
 ; void road_rows(void): the 56 rows' slices, into the set of tables being
 ; made (after road_pre: the eye, the ring)
-_road_rows:
+_ovl_road_rows:               ; (reached through tools/nes/far.txt's wrapper)
         ldx     _set_made
         .include "rowcode.inc"
         rts
