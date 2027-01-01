@@ -47,49 +47,6 @@ func init() {
 		},
 	})
 
-	// The NES.
-	nes := append([]uint32(nil), pal.NES[:]...)
-	for _, n := range []int{0x0D, 0x0E, 0x1D, 0x1E, 0x2E, 0x3E, 0x1F, 0x2F, 0x3F} {
-		nes[n] = nes[0x0F] // the blacks: one will do
-	}
-	nv := road.NewView(256, 112, 115, 1.15, true)
-	add(&Machine{
-		Name: "nes", Title: "Nintendo Entertainment System", W: 256, H: 224, Aspect: 8.0 / 7, FPS: 60,
-		Note: "A straight road in the name table, two rows of it for each line of the far road; a timed loop under the words picks the row and the slide for every line. " +
-			"The road's grey is the one colour all four palettes share, so it has one shade; the ground and the kerbs have two. " +
-			"Cars are sprites, eight to a line, in a livery and black (the player's own has white too).",
-		Draw: func(st *State) *image.RGBA {
-			th := ThemeOf(st.Track.Theme)
-			if th.Name == "day" { // the nearest of its blues are violets
-				day := *th
-				day.RGB[CSky1], day.RGB[CSky3], day.RGB[CFar2] = 0x64B0FF, 0xC0DFFF, 0x007C8D
-				th = &day
-			}
-			c := NewCanvas(256, 224)
-			sc := Build(nv, st, 223, 0)
-			sc.Backdrop(c, BackOpts{Top: 24, Bands: 1, Hills: 22, Layers: 1, Clouds: true, Flat: 88, Step: 1})
-			for n, cl := range c.Pix { // the sky's two palettes meet on a line of blocks
-				if cl == CSky1 {
-					c.Pix[n] = CSky3
-					if n/256 < 64 {
-						c.Pix[n] = CSky1
-					}
-				} else if cl == CFar {
-					c.Pix[n] = CFar2
-				}
-			}
-			sc.Road(c, RoadOpts{Bands: 2, Kerb: 0.11, Dash: 0.04, Chequer: true})
-			draws := sc.Draws(SpriteOpts{Aspect: 8.0 / 7, Things: true, Keep: 2, KeepMe: 3, KeepT: 2})
-			lineLimit(draws, 224, 8, func(d *Draw) int { return (d.Sp.W + 7) / 8 })
-			for _, d := range draws {
-				c.Put(d.Sp, d.X, d.Y)
-			}
-			c.Rect(0, 0, 256, 24, CSky1)
-			hudWide(c, st, Font8, 4, false, 9)
-			return c.Image(tint(th, near(nes)))
-		},
-	})
-
 	// The Apple IIgs.
 	gv := road.NewView(320, 100, 144, 1.15, true)
 	add(&Machine{
