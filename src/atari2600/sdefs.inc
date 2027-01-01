@@ -19,6 +19,8 @@ ENCOLD  EQU     0
 ENFRAME EQU     1               ; the boot bank: the road is drawn, the overscan
 ENSEEK  EQU     4               ; the init bank: the window filled from the eye's slice on
 ENBUSY  EQU     5               ; the words' bank: the cartridge's blit is spoken for
+ENPTRS  EQU     6               ; the projection's bank: the kernel's pointers
+ENSKY3  EQU     7               ; the boot bank: and back from them
 ENOVER  EQU     3               ; the boot bank: the picture is done, the overscan
 ENSKY   EQU     2               ; the boot bank: the sky's lines go on
 
@@ -34,42 +36,48 @@ ZPC     SET     ZPC+size
         VAR     SHAPE,1         ; the spike's road: which of its shapes
         VAR     ROWX,24         ; a row's left edge, in steps, and RBIAS
         VAR     ROWH,24         ; its kerbs' motion a line (the high nibble)
-        VAR     M0X,1           ; where the kerbs are set down, clocks
-        VAR     M1X,1
-        VAR     K0,1            ; (the blank's: a kerb's place as the rows are gone down)
-        VAR     K1,1
-        VAR     KEND,1
-CBEND   EQU     KEND            ; (car.inc's, in the overscan)
+        ; Cells that live in a part of the frame, and share their places.
+        ; SHARE: the overscan's scratch; then the sums'; then, once the
+        ; kerbs are made (the last of the sky), the kernel's four pointers
+        ; into the cartridge's pages, by Y: player 0's bytes and colours,
+        ; player 1's.
+        VAR     SHARE,8
+XL      EQU     SHARE           ; the sums: a row's middle, 256ths of a step,
+XH      EQU     SHARE+1
+DL      EQU     SHARE+2         ;   and its lean
+DH      EQU     SHARE+3
+PTR     EQU     SHARE+4
+KEND    EQU     SHARE+6
+CBEND   EQU     SHARE+6         ; (car.inc's)
+PR0     EQU     SHARE+7         ; the row a thing stands on, still to be come to by the sums
+K0      EQU     SHARE+7         ; (then) the left kerb's place as the rows are gone down
+P0P     EQU     SHARE
+C0P     EQU     SHARE+2
+P1P     EQU     SHARE+4
+C1P     EQU     SHARE+6
+        ; SHARE2: the sums' again; then the kerbs'; then the kernel's
+        VAR     SHARE2,3
+KLIM    EQU     SHARE2
+MID0    EQU     SHARE2+1        ; the road's middle on that row
+K1      EQU     SHARE2          ; the right kerb's place
+M0X     EQU     SHARE2+1        ; where the kerbs are set down, clocks
+M1X     EQU     SHARE2+2
+GTMP1   EQU     SHARE2          ; player 1's byte, and the two colours to come
+CTMP0   EQU     SHARE2+1
+CTMP1   EQU     SHARE2+2
         VAR     BAND,3          ; the rows' bands, a bit each, the farthest first (the kernel shifts them out)
-        ; what stands on the road above the player's car: player 0's bytes
-        ; and colours, player 1's (pointers into the cartridge's planes, by
-        ; Y: twice the row; no page's end may be crossed)
-        VAR     P0P,2
-        VAR     C0P,2
-        VAR     P1P,2
-        VAR     C1P,2
+        ; what stands on the road above the player's car
         VAR     OX0,1           ; where the two are, clocks
         VAR     OX1,1
-        VAR     PTR,2
         VAR     EFRAC,1         ; the eye: 256ths of its slice,
         VAR     ESLICE,2        ;   its slice
         VAR     ELAT,1          ;   across the road
-        VAR     XL,1            ; the sums: a row's middle, 256ths of a step,
-        VAR     XH,1
-        VAR     DL,1            ;   and its lean
-        VAR     DH,1
         VAR     OSLICE,2        ; another car: its slice,
         VAR     OFRAC,1         ;   256ths of it,
         VAR     OLAT,1          ;   across,
         VAR     OSEAT,1         ;   which of the seven other colours
         VAR     OROW0,1          ; the rows the two stand on (0: not to be seen)
         VAR     OROW1,1
-        VAR     PR0,1           ; ...still to be come to by the sums
-        VAR     MID0,2          ; the road's middle on them
-        VAR     KLIM,1
-GTMP1   EQU     KLIM            ; (the kernel's: player 1's byte, the two colours to come:
-CTMP0   EQU     MID0            ;   once what stands on the road is placed)
-CTMP1   EQU     MID0+1
         ; the circuit's window (win.inc)
         VAR     EPOS,1          ; the eye's slice's place in it, 0 to 31
         VAR     WAHEAD,1        ; how many slices it has from there

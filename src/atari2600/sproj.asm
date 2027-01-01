@@ -9,25 +9,92 @@
         ORG     $1000
         jmp     PJ
 DSTART:
-PJ:     lda     MFRAME          ; one of the two a frame; the other as it was
+PJ:     lda     MENT
+        cmp     #ENPTRS
+        beq     PTRS
+        lda     MFRAME          ; one of the two a frame; the other is as it was
         lsr     a
         bcs     PJA
         jsr     PROJ0
-        ldx     OROW1
-        ldy     TSIZE,x
-        lda     TNUS,y
-        sta     NUSIZ1
         jmp     PJB
 PJA:    jsr     PROJ1
+PJB:    lda     #ENSKY
+PJC:    sta     MENT
+        lda     #BKBOOT
+        jmp     MGOTO
+
+; PTRS -- the kernel's pointers, and how wide the two are drawn: their bytes
+; by the row each stands on (where OX0, OX1 are 0, none)
+PTRS:   lda     #$19
+        sta     C0P+1
+        lda     #$1A
+        sta     P1P+1
+        sta     C1P+1
+        ldx     #NOCAR
+        ldy     #NOLIV
+        lda     OX0
+        beq     PT2
         ldx     OROW0
         ldy     CSIZE,x
         lda     CNUS,y
         sta     NUSIZ0
-PJB:
-        lda     #ENSKY
-        sta     MENT
-        lda     #BKBOOT
-        jmp     MGOTO
+        txa
+        asl     a
+        sta     MTMP
+        sec
+        lda     CARB,y
+        sbc     MTMP
+        tax
+        ldy     OSEAT
+        lda     LIVB,y
+        sec
+        sbc     MTMP
+        tay
+PT2:    stx     P0P
+        sty     C0P
+        lda     #$18
+        sta     P0P+1
+        lda     OX1
+        bne     PT3
+        lda     #NOTHG
+        sta     P1P
+        lda     TCOL
+        sec
+        sbc     #30
+        sta     C1P
+        jmp     PT9
+PT3:    jsr     THX
+        ldy     OROW1
+        lda     TSIZE,y
+        tay
+        lda     TNUS,y
+        sta     NUSIZ1
+        lda     OROW1
+        asl     a
+        sta     MTMP
+        sty     P1P
+        lda     THWIN+2,x
+        and     #15
+        clc
+        adc     P1P
+        tay
+        sec
+        lda     TPIC,y
+        sbc     MTMP
+        sta     P1P
+        lda     THWIN+2,x
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        tay
+        sec
+        lda     TCOL,y
+        sbc     MTMP
+        sta     C1P
+PT9:    lda     #ENSKY3
+        jmp     PJC
+
 ; ACROSS -- the clock (XL, DH over it) of a thing ELAT-like A across on row
 ; X, the road's middle there XL, XH: middle + across * half the road / 64
 ACROSS: sta     DL              ; (its sign)
@@ -102,27 +169,15 @@ PROJ0:  ldx     OROW0
         bcs     NONE0
         sta     OX0
         lda     CNUS,y
-        sta     NUSIZ0
         cmp     #$20
         beq     PJ1
         dec     OX0             ; (a doubled player is drawn a clock right)
-PJ1:    lda     OROW0
-        asl     a
-        sta     DL
-        sec
-        lda     CARB,y
-        sbc     DL
-        sta     P0P
-        ldy     OSEAT
-        lda     LIVB,y
-        sec
-        sbc     DL
-        sta     C0P
-        rts
-NONE0:  lda     #NOCAR
-        sta     P0P
-        lda     #NOLIV
-        sta     C0P
+        bne     PJ1
+        lda     #160            ; (clock 0, and not none)
+        sta     OX0
+PJ1:    rts
+NONE0:  lda     #0
+        sta     OX0
         rts
 ; THX -- X = the place of the thing that is shown
 THX:    clc
@@ -160,42 +215,15 @@ PROJ1:  ldx     OROW1
         bcs     NONE1
         sta     OX1
         lda     TNUS,y
-        sta     NUSIZ1
         cmp     #$20
         beq     PJ2
         dec     OX1
-PJ2:    lda     OROW1
-        asl     a
-        sta     DL
-        tya
-        sta     DH
-        jsr     THX
-        lda     THWIN+2,x
-        and     #15
-        clc
-        adc     DH
-        tay
-        sec
-        lda     TPIC,y
-        sbc     DL
-        sta     P1P
-        lda     THWIN+2,x
-        lsr     a
-        lsr     a
-        lsr     a
-        lsr     a
-        tay
-        sec
-        lda     TCOL,y
-        sbc     DL
-        sta     C1P
-        rts
-NONE1:  lda     #NOTHG
-        sta     P1P
-        lda     TCOL
-        sec
-        sbc     #30
-        sta     C1P
+        bne     PJ2
+        lda     #160
+        sta     OX1
+PJ2:    rts
+NONE1:  lda     #0
+        sta     OX1
         rts
 THALF:  DB      2,4,8
 TNUS:   DB      $20,$20,$25

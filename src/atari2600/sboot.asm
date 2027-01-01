@@ -66,7 +66,10 @@ START:  lda     MENT
         cmp     #ENSKY
         bne     ST0
         jmp     SKY2
-ST0:    cmp     #ENOVER
+ST0:    cmp     #ENSKY3
+        bne     ST00
+        jmp     SKYW
+ST00:   cmp     #ENOVER
         bne     ST01
         jmp     OVER
 ST01:   cmp     #ENFRAME
@@ -85,13 +88,6 @@ CLR:    sta     0,x
         sta     COLUP1
         lda     #1
         sta     VDELP0
-        lda     #$18            ; the pages of the four pointers
-        sta     P0P+1
-        lda     #$19
-        sta     C0P+1
-        lda     #$1A
-        sta     P1P+1
-        sta     C1P+1
         lda     #12
         sta     OSLICE
         lda     #20
@@ -159,6 +155,8 @@ VB1L:   bit     TIMINT
         lda     #$FF
         sta     KEND
         jsr     SUMS
+        lda     #ENSKY          ; (anything but ENPTRS)
+        sta     MENT
         lda     #BKPROJ         ; what stands on the road (sproj.asm), and back at SKY2
         jmp     MGOTO
 SKY2:
@@ -180,6 +178,10 @@ KERBS:  jsr     HMS
         lda     M1X
         ldx     #3
         jsr     POS
+        lda     #ENPTRS         ; the kernel's pointers, and back at SKYW
+        sta     MENT
+        lda     #BKPROJ
+        jmp     MGOTO
 SKYW:   nop                     ; (tools/a26/margins.sh looks at the timer here)
 SKYWL:  bit     TIMINT
         bpl     SKYWL
