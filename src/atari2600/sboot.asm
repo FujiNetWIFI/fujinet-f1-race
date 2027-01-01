@@ -97,6 +97,10 @@ CLR:    sta     0,x
         lda     #$0E            ; the kerbs: white
         sta     COLUP0
         sta     COLUP1
+        lda     #$AA            ; a band a row, until a rig says otherwise
+        sta     BSRC
+        sta     BSRC+1
+        sta     BSRC+2
 
 FRAME:  lda     #2
         sta     WSYNC
@@ -108,6 +112,11 @@ FRAME:  lda     #2
         sta     VSYNC
         lda     #43             ; the blank: 37 lines
         sta     TIM64T
+        ldx     #2
+BCOPY:  lda     BSRC,x
+        sta     BAND,x
+        dex
+        bpl     BCOPY
         ldx     #ROWS
         stx     KEND
         ldx     #ROWS/2

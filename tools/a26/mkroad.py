@@ -70,12 +70,13 @@ def pad(cycles):
     return out
 
 
-def line(w, blank, tail, entered=False, out=()):
+def line(w, blank, tail, entered=False, out=(), hold=()):
     """A line from its cycle 0. blank: the ten cycles after HMOVE; tail:
     the twenty-one at its end, and out its last instruction (a jump).
     entered: the line's first thirteen cycles were the bank before's
     (HMOVE, and the switch)."""
-    out = list(out)
+    # hold: its last instructions, whose A the next line's blank stores
+    out = list(hold) + list(out)
     code = []
     if not entered:
         code = [ins("sta     HMOVE", 3, "HMOVE")]
@@ -126,15 +127,21 @@ def row(k, w):
     """Row k: entered on cycle 0 of its first line with X its ROWX, its
     kerbs' motions set. A bank's first row (but the first of all) is
     entered on cycle 13 of that line: the bank before did its HMOVE and
-    the switch, and its colours wait a line."""
+    the switch.
+
+    The ground's band: a bit a row, the top one of BAND (three bytes, the
+    farthest row's bit first), shifted out in the row's first line: the
+    carry added to the darker green's value with its low bit set (which the
+    TIA ignores) makes it that green or the next. It is kept in A into the
+    second line's blank: so a band begins a line under its row's top, on
+    every row alike. The road is one grey."""
     first = k % PER_BANK == 0 and k > 0
     last = k % PER_BANK == PER_BANK - 1 and k + 1 < ROWS
-    ground = "GNDA" if k & 1 else "GNDB"     # (the spike's bands: a row each)
-    tar = "TARA" if k & 1 else "TARB"
-    colours = [ins("lda     #%s" % ground, 2), ins("sta     COLUBK", 3, "BK"),
-               ins("lda     #%s" % tar, 2), ins("sta     COLUPF", 3, "INK")]
-    code = line(w[k], [] if first else colours, [], entered=first)
-    code += line(w[k], colours if first else [], [])
+    top = [ins("lda     #GNDB", 2), ins("sta     COLUBK", 3, "BK", "the horizon's line"),
+           ins("lda     #TAR", 2), ins("sta     COLUPF", 3, "INK")]
+    band = [ins("asl     BAND+%d" % (k // 8), 5, None, "its band"), ins("lda     #GNDA+1", 2), ins("adc     #0", 2)]
+    code = line(w[k], top if k == 0 else [], [], entered=first, hold=band)
+    code += line(w[k], [ins("sta     COLUBK", 3, "BK")], [])
     code += line(w[k], [], [])
     if k + 1 < ROWS:
         tail = [ins("ldx     ROWX+%d" % (k + 1), 3, None, "the next row"),

@@ -6,14 +6,13 @@ package look
 // rows are is the road's sums (to come).
 
 const (
-	VcsRows    = 24 // rows of road, the farthest first
-	VcsLines   = 4  // scanlines a row
-	VcsW       = 160
-	VcsPerBank = 6 // rows in a bank of the kernel: a bank's first row has its colours a line late
+	VcsRows  = 24 // rows of road, the farthest first
+	VcsLines = 4  // scanlines a row
+	VcsW     = 160
 
 	// the spike's colours (TIA register values)
 	VcsGroundA, VcsGroundB = 0xC6, 0xC8
-	VcsTarA, VcsTarB       = 0x04, 0x06
+	VcsTar                 = 0x06
 	VcsKerb                = 0x0E
 	VcsBar                 = 0x00 // HMOVE on every line: the left eight clocks are black
 )
@@ -36,10 +35,12 @@ func VcsWidths() (w [VcsRows]int) {
 // most eight clocks right and seven left a line (what is left over the
 // next row makes up). One whose place is off the screen is kept under the
 // eight clocks HMOVE blacks out at the left.
-func VcsRoad(left [VcsRows]int) [][]uint8 {
+//
+// light says which rows' ground is the lighter green.
+func VcsRoad(left [VcsRows]int, light [VcsRows]bool) [][]uint8 {
 	w := VcsWidths()
 	var out [][]uint8
-	ground, tar := uint8(VcsGroundB), uint8(VcsTarB)
+	ground := uint8(VcsGroundB)
 	var kerb0, kerb1 int
 	for k := 0; k < VcsRows; k++ {
 		want0, want1 := vcsKerb(left[k]-1), vcsKerb(left[k]+w[k])
@@ -50,10 +51,10 @@ func VcsRoad(left [VcsRows]int) [][]uint8 {
 			step0, step1 = min(8, max(-7, want0-kerb0)), min(8, max(-7, want1-kerb1))
 		}
 		for j := 0; j < VcsLines; j++ {
-			if (k%VcsPerBank != 0 || k == 0) && j == 0 || k%VcsPerBank == 0 && k > 0 && j == 1 {
-				ground, tar = VcsGroundB, VcsTarB
-				if k&1 == 1 {
-					ground, tar = VcsGroundA, VcsTarA
+			if j == 1 { // (a band begins a line under its row's top)
+				ground = VcsGroundA
+				if light[k] {
+					ground = VcsGroundB
 				}
 			}
 			line := make([]uint8, VcsW)
@@ -62,7 +63,7 @@ func VcsRoad(left [VcsRows]int) [][]uint8 {
 				on := p >= left[k] && p < left[k]+w[k]
 				line[x] = ground
 				if on {
-					line[x] = tar
+					line[x] = VcsTar
 				}
 			}
 			// (a place is four clocks; a line's motion a quarter of the row's step)

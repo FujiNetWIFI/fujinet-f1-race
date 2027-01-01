@@ -23,11 +23,13 @@ import (
 const (
 	cellShape = 0x83
 	cellRowX  = 0x84
+	cellBand  = 0xBC
 	bias      = 20
 )
 
 type scene struct {
-	Left [look.VcsRows]int
+	Left  [look.VcsRows]int
+	Light [look.VcsRows]bool
 }
 
 func check(err error) {
@@ -64,6 +66,9 @@ func scenes(n int) []scene {
 				lean += bend
 			}
 		}
+		for k := range s.Light {
+			s.Light[k] = rnd.Intn(2) == 1
+		}
 		if ok {
 			out = append(out, s)
 		}
@@ -90,6 +95,15 @@ func main() {
 			for k, l := range s.Left {
 				fmt.Fprintf(&b, "w%04X=%02X ", cellRowX+k, l+bias)
 			}
+			var band [3]int
+			for k, l := range s.Light {
+				if l {
+					band[k/8] |= 0x80 >> (k % 8)
+				}
+			}
+			for n, v := range band {
+				fmt.Fprintf(&b, "w%04X=%02X ", cellBand+n, v)
+			}
 			fmt.Fprintf(&b, "f3 sp%03d ", i)
 		}
 		check(os.WriteFile(filepath.Join(*script, "scenes.txt"), []byte(b.String()+"\n"), 0o644))
@@ -104,7 +118,7 @@ func main() {
 		wrong := 0
 		for i, s := range list {
 			got, wide, high := ppm(filepath.Join(*shots, fmt.Sprintf("p%03d.ppm", i)))
-			want := look.VcsRoad(s.Left)
+			want := look.VcsRoad(s.Left, s.Light)
 			// the road's first line: the first under the sky that has the bar
 			top := -1
 			for y := 0; y < high && top < 0; y++ {
@@ -117,7 +131,7 @@ func main() {
 					switch c {
 					case tv[look.VcsGroundA], tv[look.VcsGroundB]:
 						return '.'
-					case tv[look.VcsTarA], tv[look.VcsTarB]:
+					case tv[look.VcsTar]:
 						return '#'
 					case tv[look.VcsKerb]:
 						return 'K'

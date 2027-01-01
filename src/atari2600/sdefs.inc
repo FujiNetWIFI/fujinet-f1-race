@@ -28,9 +28,10 @@ ZPC     SET     ZPC+size
         VAR     K0,1            ; (the blank's: a kerb's place as the rows are gone down)
         VAR     K1,1
         VAR     KEND,1
+        VAR     BAND,3          ; the rows' bands, a bit each, the farthest first (the kernel shifts them out)
+        VAR     BSRC,3          ; (the spike's: what BAND is each frame)
 
 GNDA    EQU     $C6             ; the ground's two greens,
-GNDB    EQU     $C8
-TARA    EQU     $04             ; the road's two greys
-TARB    EQU     $06
+GNDB    EQU     GNDA+2
+TAR     EQU     $06             ; the road's grey
 SKY     EQU     $9A
