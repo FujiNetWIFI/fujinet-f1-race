@@ -71,17 +71,27 @@ func spriteGen(out, head string) map[string]int {
 	var tab table
 	var recs []int      // the pictures' records, one after another
 	at := map[int]int{} // a picture's record: kind*32 + width
-	// a record: its rows; then each row's cells, and for each cell how far
-	// right of the picture's left edge it is and its tile (for a car: its
-	// place in the slot's area)
-	record := func(p *look.SmsPic, tileAt func(n int) int) (cells []look.SmsCell) {
+	// a record: the picture's width; then (where its address points) its
+	// rows, its sprites, each row's sprites; then every sprite, a row after
+	// another: how far right of the picture's left edge it is and its tile
+	// (for a car: its place in the slot's area)
+	record := func(p *look.SmsPic, w int, tileAt func(n int) int) (cells []look.SmsCell) {
 		rows := look.SmsCells(p, 64, 100, 0, 0, 0) // (all of it on the screen)
-		recs = append(recs, len(rows))
+		n := 0
+		for _, row := range rows {
+			n += len(row)
+		}
+		recs = append(recs, w, len(rows), n)
 		for _, row := range rows {
 			recs = append(recs, len(row))
-			for n := range row {
-				recs = append(recs, row[n].X-64, tileAt(len(cells)))
-				cells = append(cells, row[n])
+		}
+		for _, row := range rows {
+			for k := range row {
+				if row[k].X-64 > 30 {
+					check(fmt.Errorf("a sprite %d to the right of its picture's edge (src/sms/sprites.asm: all of a picture is on the screen when its edge is left of 225)", row[k].X-64))
+				}
+				recs = append(recs, row[k].X-64, tileAt(len(cells)))
+				cells = append(cells, row[k])
 			}
 		}
 		return
@@ -89,9 +99,8 @@ func spriteGen(out, head string) map[string]int {
 	// the player's car: straight, right, left; and its eight sprites as
 	// they go into the table: their lines (the chip is told the line
 	// before), then each one's place and tile
-	var own, ownSAT []int
+	var ownSAT []int
 	for n, steer := range []int{0, 1, -1} {
-		own = append(own, len(recs)&255, len(recs)>>8)
 		cells := look.SmsCells(look.SmsOwn(steer), look.SmsOwnX, look.SmsOwnFoot, 0, 0, -1)
 		var ys, xs []int
 		k := 0
@@ -106,7 +115,7 @@ func spriteGen(out, head string) map[string]int {
 			check(fmt.Errorf("the player's car: %d sprites, its foot on line %d (src/sms/sprites.asm has eight, in four whole bands)", k, look.SmsOwnFoot))
 		}
 		ownSAT = append(append(ownSAT, ys...), xs...)
-		for _, c := range record(look.SmsOwn(steer), func(k int) int { return tOwn + 16*n + 2*k }) {
+		for _, c := range record(look.SmsOwn(steer), look.SmsOwn(steer).W, func(k int) int { return tOwn + 16*n + 2*k }) {
 			art = append(art, cellTiles(&c, sOwnBody, sOwnWing)...)
 		}
 		art = append(art, make([]byte, (n+1)*16*32-len(art))...)
@@ -126,9 +135,9 @@ func spriteGen(out, head string) map[string]int {
 			if p == nil || !used {
 				continue
 			}
-			at[kind*32+wi] = len(recs)
+			at[kind*32+wi] = len(recs) + 1
 			base := tThings + len(things)/32
-			for _, c := range record(p, func(k int) int { return base + 2*k }) {
+			for _, c := range record(p, look.AtWidths[wi], func(k int) int { return base + 2*k }) {
 				things = append(things, cellTiles(&c, 0, 0)...)
 			}
 		}
@@ -143,8 +152,8 @@ func spriteGen(out, head string) map[string]int {
 	most := 0
 	for wi := range look.AtWidths {
 		p := look.SmsPicOf(look.A7Car, wi)
-		at[look.A7Car*32+wi] = len(recs)
-		cells := record(p, func(k int) int { return 2 * k })
+		at[look.A7Car*32+wi] = len(recs) + 1
+		cells := record(p, look.AtWidths[wi], func(k int) int { return 2 * k })
 		most = max(most, len(cells))
 		carAt = append(carAt, len(cars[0])&255, len(cars[0])>>8)
 		carCells = append(carCells, len(cells))
@@ -166,46 +175,59 @@ func spriteGen(out, head string) map[string]int {
 	check(os.WriteFile(filepath.Join(out, "sprcars.bin"), all, 0o644))
 
 	tab.bytes("sp_recs", recs)
-	tab.bytes("sp_own", own)
 	tab.bytes("sp_ownsat", ownSAT)
-	// a kind's record at each width (0: none), and its width on each row ($FF: too small)
-	classes := []int{look.A7Car, look.A7Sign, look.A7Tree, look.A7Post, look.A7Arrow, look.A7ArrowL}
-	var ptr, wide []int
-	for _, kind := range classes {
-		for wi := range look.AtWidths {
-			v, ok := at[kind*32+wi]
-			if !ok {
-				v = 0xFFFF
-			}
-			ptr = append(ptr, v&255, v>>8)
-		}
-		for r := 0; r < look.SmsN; r++ {
-			wide = append(wide, look.SmsWidth(kind, r)&255)
+	v := look.SmsView
+	// a car: its width on each row ($FF: too small), the widths, each
+	// width's record, and half the road's width on each row; and the last
+	// row a car is drawn on
+	var wide, w, hw []int
+	carRow := -1
+	for r := 0; r < look.SmsN; r++ {
+		wide = append(wide, look.SmsWidth(look.A7Car, r)&255)
+		hw = append(hw, int(v.HW[r]>>8))
+		if look.SmsWidth(look.A7Car, r) >= 0 {
+			carRow = r
 		}
 	}
-	tab.bytes("sp_ptr", ptr)
+	if carRow < 6 || carRow >= look.SmsN-1 || int(v.Z[carRow+1])-int(v.Z[carRow]) < 256 || int(v.Z[carRow]) < 1536 {
+		check(fmt.Errorf("the last row a car is drawn on is %d (src/sms/sprites.asm: a far row, and not the last)", carRow))
+	}
 	tab.bytes("sp_wide", wide)
-	var w, hw []int
 	for _, x := range look.AtWidths {
 		w = append(w, x)
 	}
 	tab.bytes("sp_w", w)
-	v := look.SmsView
-	for r := 0; r < look.SmsN; r++ {
-		hw = append(hw, int(v.HW[r]>>8))
-	}
 	tab.bytes("sp_hw", hw)
-	// how far from the road's middle a thing stands on each row: 98 or 124
-	// sixty-fourths of the half width, to the right (rounded down) and to
-	// the left (its size, rounded up)
-	for _, lat := range []int{track.ThingLat(track.KSign), track.ThingLat(track.KTree)} {
-		var right, left []int
-		for r := 0; r < look.SmsN; r++ {
-			right = append(right, lat*int(v.HW[r]>>8)>>6)
-			left = append(left, -((-lat * int(v.HW[r]>>8)) >> 6))
+	var carRec strings.Builder
+	carRec.WriteString("        PUBLIC  car_rec, th_big\ncar_rec:\n")
+	for wi := range look.AtWidths {
+		fmt.Fprintf(&carRec, "        defw    sp_recs+%d\n", at[look.A7Car*32+wi])
+	}
+	// The things: for a kind and a side (the sign, the tree, the post, the
+	// arrow, the arrow that points left; right, then left), two pages: on
+	// each row the record of its picture there (0: too small) and where its
+	// left edge is from the road's middle, the screen's middle being 128:
+	// 98 or 124 sixty-fourths of the half width (a tree's) less half its
+	// own width.
+	carRec.WriteString("th_big:\n")
+	for _, th := range []struct {
+		kind int
+		k    uint8
+	}{{look.A7Sign, track.KSign}, {look.A7Tree, track.KTree}, {look.A7Post, track.KPost}, {look.A7Arrow, track.KArrow}, {look.A7ArrowL, track.KArrow}} {
+		for _, side := range []int{1, -1} {
+			for r := 0; r < 128; r++ {
+				wi := -1
+				if r < look.SmsN {
+					wi = look.SmsWidth(th.kind, r)
+				}
+				if wi < 0 {
+					carRec.WriteString("        defw    0,0\n")
+					continue
+				}
+				x := look.SmsW/2 + (side*track.ThingLat(th.k)*int(v.HW[r]>>8))>>6 - look.AtWidths[wi]/2
+				fmt.Fprintf(&carRec, "        defw    sp_recs+%d,$%04X\n", at[th.kind*32+wi], x&0xFFFF)
+			}
 		}
-		tab.bytes(fmt.Sprintf("sp_r%d", lat), right)
-		tab.bytes(fmt.Sprintf("sp_l%d", lat), left)
 	}
 	// the far rows (87 and up), by the top byte of a distance: the first
 	// row whose distance's top byte is that or more (the program looks on
@@ -221,11 +243,10 @@ func spriteGen(out, head string) map[string]int {
 	tab.bytes("sp_zfar", zfar)
 	tab.bytes("car_at", carAt)
 	tab.bytes("car_cells", carCells)
-	text := head + tab.file("SPRB") +
+	text := head + tab.file("SPRB") + carRec.String() +
 		"        PUBLIC  spr_own, spr_things, spr_cars\n        SECTION RDATA\nspr_own:\n        BINARY  \"sprown.bin\"\nspr_things:\n        BINARY  \"sprthings.bin\"\n" +
 		"        SECTION CARS\nspr_cars:\n        BINARY  \"sprcars.bin\"\n"
 	check(os.WriteFile(filepath.Join(out, "sprites.asm"), []byte(text), 0o644))
-	_ = strings.Join
 	return map[string]int{"SPR_THINGS_LEN": len(things), "CAR_SLOT_LEN": len(cars[0]), "Z_NEAR": int(v.Z[0]), "Z_THINGS": int(v.Z[look.SmsThings]),
-		"Z_FAR": int(v.Z[look.SmsN-1]), "Z_87": int(v.Z[87]), "OWN_FOOT": look.SmsOwnFoot, "OWN_BAND": (look.SmsOwnFoot + 1 - 32) >> 3, "OWN_X": look.SmsOwnX}
+		"Z_FAR": int(v.Z[look.SmsN-1]), "Z_87": int(v.Z[87]), "Z_CAR": int(v.Z[carRow]), "OWN_FOOT": look.SmsOwnFoot, "OWN_BAND": (look.SmsOwnFoot + 1 - 32) >> 3, "OWN_X": look.SmsOwnX}
 }

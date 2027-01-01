@@ -89,15 +89,34 @@ void __fastcall__ track_feed(const uint8_t *p, uint8_t n)
     }
 }
 
+static const uint8_t th_tab[8] = {0, 4, 8, 0xFF, 12, 0xFF, 0xFF, 0xFF};
+
 uint8_t track_end(void)
 {
     if (bad || stage != 3 || at != road_slices)
         return 0;
     for (gn = 12; gn && track_name[gn - 1] == ' '; --gn)
         track_name[gn - 1] = 0;
-    for (gn = 0; gn < thing_n; ++gn)            /* what can be hit: beside the road, and no grandstand */
-        if ((things[gn][2] & 0x30) && (things[gn][2] & 7) != 3)
-            TRACK[things[gn][0] | (uint16_t)things[gn][1] << 8] |= 0x80;
+    for (gn = 0; gn < thing_n; ++gn) {
+        uint8_t c = things[gn][2], t = 0xFF;
+
+        if (c & 0x30) {
+            if ((c & 7) != 3)                   /* what can be hit: beside the road, and no grandstand */
+                TRACK[things[gn][0] | (uint16_t)things[gn][1] << 8] |= 0x80;
+            /* Which of the pictures' tables is its kind's and side's
+             * (sprites.asm: two pages each; the sign's, the tree's, the
+             * post's, the arrow's, the arrow's that points left; the right
+             * side's, then the left's), in its fourth byte: $FF, none. */
+            t = th_tab[c & 7];
+            if (t != 0xFF) {
+                if (t == 12 && (c & 0x40))
+                    t = 16;
+                if (c & 0x10)
+                    t += 2;
+            }
+        }
+        things[gn][3] = t;
+    }
     memcpy(TRACK + at, TRACK, 64);      /* (nothing looks far round the table's end) */
     return 1;
 }
