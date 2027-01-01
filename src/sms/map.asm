@@ -16,6 +16,16 @@
 ; (nn),A in the first 32K: only the ones to FFFFh may be there (mkrom.py
 ; looks). Slot 2's RAM is written through pointers.
 
+;   banks 2-   slot 2's, when the program asks (disp.asm): the loop that
+;              slides the road, four copies in two banks; the race's tiles
+;              and colours
+        SECTION LOOPA
+        org     $8000
+        SECTION LOOPB
+        org     $8000
+        SECTION RDATA
+        org     $8000
+
         SECTION code_user
 
         PUBLIC  sms_ram0, sms_ram1, _sms_ram0, _sms_map_init, _sms_ram_ok

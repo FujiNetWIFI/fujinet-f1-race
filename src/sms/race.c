@@ -102,26 +102,65 @@ uint8_t track_end(void)
     return 1;
 }
 
-/* ---- not written yet: the picture, the other cars, the sound ---- */
+/* ---- the picture ---- */
 uint16_t road_slices;
 uint8_t race_ctl, race_steps, race_touched, race_hold, run_every;
 uint8_t o_n;
+uint8_t o_seat[MAX_CARS], o_flags[MAX_CARS];
+uint8_t o_slice_lo[MAX_CARS], o_slice_hi[MAX_CARS];
+uint8_t o_frac_lo[MAX_CARS], o_frac_hi[MAX_CARS];
+uint8_t o_speed_lo[MAX_CARS], o_speed_hi[MAX_CARS];
+int8_t o_lat[MAX_CARS], o_wheel[MAX_CARS];
 
 void race_init(void)
 {
 }
 
+/* The race's screen: the chip's memory as a race has it, then a first
+ * frame made whole with the display off (its rows' sums here: the loop
+ * that does them is not running yet), and the display on. */
 void race_enter(void)
 {
+    disp_off();
+    disp_race();
+    road_reset();
+    cuts_reset();
+    road_pre();
+    road_rows();
+    road_sums();
+    disp_first();
+    road_cuts();
+    disp_pub();
+    while (disp_busy())
+        ;
+    disp_on();
 }
 
 void race_leave(void)
 {
+    disp_off();
 }
 
+/* A frame. */
 uint8_t race_run(void)
 {
-    frame_wait();
+    uint8_t n;
+    while (disp_busy())
+        ;
+    n = plat_ticks();
+    race_steps = 0;
+    if (!race_hold && (race_ctl & RACE_GO))
+        for (; n; --n) {
+            car_step();
+            ++race_steps;
+        }
+    road_pre();
+    road_rows();
+    disp_go();
+    if (set_place != 0xFF) {
+        road_cuts();
+        disp_pub();
+    }
     return 0;
 }
 

@@ -1,0 +1,669 @@
+;
+; disp.asm -- the race's display on the Master System: the chip's memory
+; as a race has it, the frame's interrupt, and the loop that slides the
+; road a line at a time (server/internal/look/sms.go is the picture; the
+; loop's own code is smsgen's, gen/sms/loop.asm).
+;
+; The chip reads the slide (register 8) once a line, 3 cycles before it
+; asks for the line's interrupt, and 25 cycles after that the line's
+; picture begins: 171 cycles of it, then 57 with the beam off the picture,
+; 39 of them off the screen altogether. A colour written while the beam is
+; on shows as a dot there. So from the line before the road's first to its
+; last the processor is in a loop of exactly 228 cycles a line, in step
+; with the beam: it writes each line's slide while the line before is
+; drawn, the three colours that change (every second line) in those 39
+; cycles, and which of the two maps is shown (every fourth line) there
+; too. In step means: an interrupt 44 lines down sets the line counter to
+; every line; the one before line 89 saves the registers and sets the
+; loop's up (two lines and a half of work), then sleeps (HALT) for the
+; next, which finds the processor at rest, three cycles of doubt at most;
+; it sleeps again until the chip says the line is 94, and goes.
+;
+; Between a line's writes the loop has cycles to spare: in them it does
+; the sums of a frame to come (the row's slide on by the lean, the lean on
+; by the row's bend), into a set of the rows' tables. The program
+; (road.asm) gives a set its colours and the loop the rows' bends, says so
+; (disp_go), and a frame later has where the road is on every row: it puts
+; the sprites there and hands the set to the blank (disp_pub), which shows
+; it from the next frame. So there are three sets (one on the screen, one
+; handed over or being given its sprites, one being made) and a fourth
+; that is no one's, for the loop's sums when the program has nothing
+; ready.
+;
+; Whatever the program has in slot 2, the loop's code is there while it
+; runs, and the program's is put back after.
+;
+        INCLUDE "race.inc"
+
+        defc    VDP_DATA = $BE
+        defc    VDP_CTRL = $BF
+        defc    VDP_V = $7E
+        defc    MP_CTL = $FFFC
+        defc    MP_SLOT2 = $FFFF
+        defc    LINE_FIRST = 44         ; the line counter's first interrupt: the next is 45 lines on (89), then every line
+        defc    LINE_GO = 94            ; the loop's first part is this line's
+        defc    BANK_LOOPA = 2
+        defc    BANK_LOOPB = 3
+        defc    BANK_RDATA = 4
+
+        PUBLIC  _disp_init, _disp_race, _disp_on, _disp_off, _disp_go, _disp_first, _disp_busy, _disp_pub, _disp_reset
+        PUBLIC  _set_made, _set_place, _sets, loop_out, irq_vec, _slot2_rom, _slot2_ram
+        PUBLIC  _frame_count, _vbi_count, _nmi_pal, _sms_pal_probe, _shown_at
+        EXTERN  loop0, loop1, loop2, loop3, _f_sl, _f_sh, _f_dx, _shift_new, _cut_buf, ztab
+        EXTERN  bg_runs, bg_tiles, bg_mapa, bg_road, theme_cram, theme_zones, _track_theme, set_of
+
+        SECTION bss_user
+irq_vec:     defs 3             ; JP to the interrupt's code of the moment
+irq_step:    defs 1             ; which of the frame's line interrupts is next
+dm:          defs 1             ; 1: a race is on the screen
+_set_made:   defs 1             ; the set being made,
+set_sum:     defs 1             ; the one given to the loop for its sums ($FF: none),
+_set_place:  defs 1             ; the one whose sums are done: its sprites are next ($FF: none)
+pub:         defs 1             ; ...and one handed over, for the blank to show ($FF: none)
+shown:       defs 1             ; the one on the screen
+live:        defs 1             ; $FF: none has been yet
+go:          defs 1             ; the program's part of the set being made is done: the loop's sums are wanted
+golatch:     defs 1
+shifts:      defs 4             ; each set's slide of the sky
+shown_sky:   defs 1
+_shown_at:   defs 2             ; the shown set's stream
+loop_sp:     defs 2
+slot2_ctl:   defs 1             ; what the program has in slot 2: the mapper's control,
+slot2_bank:  defs 1             ; and the bank
+cram_top:    defs 4             ; the four colours the road changes, as a frame begins
+_frame_count: defs 2
+_vbi_count:  defs 1
+_nmi_pal:    defs 1
+hz50_n:      defs 1
+_sets:       defs 4 * SET_SIZE
+
+        SECTION code_user
+
+; ---- slot 2 --------------------------------------------------------------------
+; void slot2_rom(uint8_t bank) (in L): a bank of the image in slot 2; and
+; void slot2_ram(void): the cartridge's RAM again (the circuit). What is
+; wanted is noted first: an interrupt that comes between puts that back.
+_slot2_rom:
+        ld      a,l
+        ld      (slot2_bank),a
+        xor     a
+        ld      (slot2_ctl),a
+        ld      hl,MP_CTL
+        ld      (hl),a
+        ld      a,(slot2_bank)
+        ld      (MP_SLOT2),a
+        ret
+_slot2_ram:
+        ld      a,$08
+        ld      (slot2_ctl),a
+        ld      hl,MP_CTL
+        ld      (hl),a
+        ret
+
+; ---- the hand-over ---------------------------------------------------------------
+; void disp_go(void): the program's part of the set being made is done
+; (its colours, the rows' bends, the slide and lean at the eye): the loop
+; that begins after this does its sums, and then disp_busy says no. The
+; set given to the loop before has its sums: its sprites are next. The
+; next set is the one to make.
+_disp_go:
+        call    given
+        ld      a,(set_sum)
+        ld      (_set_place),a
+        ld      a,c
+        ld      (set_sum),a
+        ld      a,1
+        ld      (go),a
+        ret
+
+; void disp_first(void): with the display off, a race's first frame: the
+; set being made has its sums too (road_sums): its sprites are next.
+_disp_first:
+        call    given
+        ld      a,c
+        ld      (_set_place),a
+        ld      a,$FF
+        ld      (set_sum),a
+        ret
+
+; the set being made is given up (C), its slide of the sky with it; the
+; next is the one to make
+given:  ld      a,(_set_made)
+        ld      c,a
+        ld      e,a
+        ld      d,0
+        ld      hl,shifts
+        add     hl,de
+        ld      a,(_shift_new)
+        neg
+        ld      (hl),a
+        ld      a,c
+        inc     a
+        cp      3
+        jr      c,gv_set
+        xor     a
+gv_set: ld      (_set_made),a
+        ret
+
+; uint8_t disp_busy(void): the loop has not done the sums yet, or the set
+; handed over before is not on the screen yet.
+_disp_busy:
+        ld      l,1
+        ld      a,(go)
+        or      a
+        ret     nz
+        ld      a,(pub)
+        inc     a
+        ret     nz
+        ld      l,a
+        ret
+
+; void disp_pub(void): the sprites of set_place are made (and the tiles to
+; cut: road_cuts): it is on the screen from the next blank.
+_disp_pub:
+        ld      a,(_set_place)
+        ld      (pub),a
+        ld      a,$FF
+        ld      (_set_place),a
+        ret
+
+; void disp_reset(void): with the display off: nothing is made or waiting
+_disp_reset:
+        ld      a,$FF
+        ld      (pub),a
+        ld      (set_sum),a
+        ld      (_set_place),a
+        ld      (live),a
+        xor     a
+        ld      (go),a
+        ld      (golatch),a
+        ld      (_set_made),a
+        ld      a,2
+        ld      (shown),a
+        ld      hl,_sets + 2 * SET_SIZE + SET_ST
+        ld      (_shown_at),hl
+        ret
+
+; ---- the chip ------------------------------------------------------------------
+; B bytes from HL to the chip's registers, from register C up
+regs:   ld      a,(hl)
+        out     (VDP_CTRL),a
+        ld      a,c
+        or      $80
+        out     (VDP_CTRL),a
+        inc     hl
+        inc     c
+        djnz    regs
+        ret
+; a race's registers: mode 4, the left column hidden, the top two rows of
+; tiles not slid, the line's interrupt; the display off, the frame's
+; interrupt, sprites of 16 lines; map A; the sprites' table, their tiles
+; the lower 256; the border the sprites' colour 1; no slide; the line
+; counter
+race_regs:
+        defb    $76, $A2, $FF, $FF, $FF, $FF, $FB, $F1, $00, $00, LINE_FIRST
+
+; the chip's address for writing: HL
+vaddr:  ld      a,l
+        out     (VDP_CTRL),a
+        ld      a,h
+        or      $40
+        out     (VDP_CTRL),a
+        ret
+
+; void disp_off(void), void disp_on(void): the picture, with the frame's
+; interrupt on either way
+_disp_off:
+        ld      a,$A2
+        jr      d_r1
+_disp_on:
+        ld      a,$E2
+d_r1:   di
+        out     (VDP_CTRL),a
+        ld      a,$81
+        out     (VDP_CTRL),a
+        ei
+        ret
+
+; void disp_race(void): with the display off, the chip's memory as a race
+; has it: the background's tiles, the two maps, the colours of the
+; circuit's theme; nothing cut, no sprites. The frame's interrupt does the
+; race's work from here on.
+_disp_race:
+        di
+        xor     a
+        ld      (dm),a
+        ld      hl,race_regs
+        ld      bc,$0B00
+        call    regs
+        ld      l,BANK_RDATA
+        call    _slot2_rom
+        ; the tiles, in runs: where, how many bytes
+        ld      ix,bg_runs
+        ld      de,bg_tiles
+dr_run: ld      l,(ix+0)
+        ld      h,(ix+1)
+        ld      c,(ix+2)
+        ld      b,(ix+3)
+        ld      a,b
+        or      c
+        jr      z,dr_maps
+        call    vaddr
+dr_byte:
+        ld      a,(de)
+        out     (VDP_DATA),a
+        inc     de
+        dec     bc
+        ld      a,b
+        or      c
+        jr      nz,dr_byte
+        ld      bc,4
+        add     ix,bc
+        jr      dr_run
+dr_maps:
+        ld      hl,VR_MAPA
+        call    vaddr
+        ld      hl,bg_mapa
+        ld      bc,24 * 64
+        call    vcopy
+        ld      hl,VR_MAPB + 12 * 64
+        call    vaddr
+        ld      hl,bg_road
+        ld      bc,12 * 64
+        call    vcopy
+        ld      hl,VR_SAT               ; no sprites: the first's line says the table ends
+        call    vaddr
+        ld      a,$D0
+        out     (VDP_DATA),a
+        ; the theme's 32 colours, and its zones'
+        ld      a,(_track_theme)
+        cp      3
+        jr      c,dr_th
+        xor     a
+dr_th:  ld      e,a
+        ld      d,0
+        ld      h,d
+        ld      l,e
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl                   ; 32 a theme
+        ld      bc,theme_cram
+        add     hl,bc
+        push    de
+        push    hl
+        xor     a
+        out     (VDP_CTRL),a
+        ld      a,$C0
+        out     (VDP_CTRL),a
+        pop     hl
+        push    hl
+        ld      bc,32
+        call    vcopy
+        pop     hl
+        ld      de,INK_G
+        add     hl,de
+        ld      de,cram_top
+        ld      bc,4
+        ldir
+        pop     de
+        ld      h,d
+        ld      l,e
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl
+        add     hl,de                   ; 72 a theme: 9 zones of 8
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl
+        ld      bc,theme_zones
+        add     hl,bc
+        ld      de,ztab
+        ld      bc,72
+        ldir
+        call    _slot2_ram
+        call    _disp_reset
+        ld      hl,irq_main
+        ld      (irq_vec+1),hl
+        ld      a,3
+        ld      (irq_step),a
+        ld      a,1
+        ld      (dm),a
+        ei
+        ret
+
+; BC bytes from HL to the chip
+vcopy:  ld      a,(hl)
+        out     (VDP_DATA),a
+        inc     hl
+        dec     bc
+        ld      a,b
+        or      c
+        jr      nz,vcopy
+        ret
+
+; Before the start-up code lets interrupts in (z88dk's crt0 runs this
+; section's code first): where they go.
+        SECTION code_crt_init
+        ld      a,$C3
+        ld      (irq_vec),a
+        ld      hl,irq_main
+        ld      (irq_vec+1),hl
+        ld      a,$08
+        ld      (slot2_ctl),a
+        SECTION code_user
+
+; void disp_init(void): once: the clock
+_disp_init:
+        di
+        xor     a
+        ld      (dm),a
+        ld      (_nmi_pal),a
+        ld      a,$08
+        ld      (slot2_ctl),a
+        ld      a,5
+        ld      (hz50_n),a
+        ei
+        ret
+
+; 1 (in L) on a 50 Hz console: a frame there is 71364 Z80 cycles, on a
+; 60 Hz one 59736, so the passes of a 25-cycle loop between two frames
+; are about 2850 or 2390.
+_sms_pal_probe:
+        ld      hl,_vbi_count
+        ld      a,(hl)
+probe_w:
+        cp      (hl)
+        jr      z,probe_w
+        ld      a,(hl)
+        ld      bc,0
+probe_n:
+        inc     bc
+        cp      (hl)
+        jr      z,probe_n
+        ld      hl,2620
+        or      a
+        sbc     hl,bc
+        ld      l,0
+        ret     nc
+        inc     l
+        ret
+
+; ---- the interrupt -------------------------------------------------------------
+; (tools/sms/mkrom.py puts JP irq_vec at 0038h.)
+irq_main:
+        push    af
+        in      a,(VDP_CTRL)
+        rlca
+        jp      c,irq_frame
+        ld      a,(irq_step)
+        or      a
+        jr      z,irq_first
+        dec     a
+        jr      z,irq_arm
+        pop     af
+        ei
+        ret
+        ; the first: from the next one on, every line
+irq_first:
+        inc     a
+        ld      (irq_step),a
+        xor     a
+        out     (VDP_CTRL),a
+        ld      a,$8A
+        out     (VDP_CTRL),a
+        pop     af
+        ei
+        ret
+
+        ; line 89: the loop's set-up, then asleep for the lines to 94
+irq_arm:
+        ld      a,2
+        ld      (irq_step),a
+        push    bc
+        push    de
+        push    hl
+        push    ix
+        exx
+        push    bc
+        push    de
+        push    hl
+        ld      (loop_sp),sp
+        ; the set the sums are for: the one given, or the one that is no one's
+        ld      a,(go)
+        ld      (golatch),a
+        or      a
+        ld      a,3
+        jr      z,arm_set
+        ld      a,(set_sum)
+arm_set:
+        ld      e,a
+        add     a,a
+        add     a,e
+        ld      e,a
+        ld      d,0
+        ld      hl,loop_tab
+        add     hl,de
+        xor     a
+        ld      (MP_CTL),a
+        ld      a,(hl)
+        ld      (MP_SLOT2),a
+        inc     hl
+        ld      e,(hl)
+        inc     hl
+        ld      d,(hl)
+        push    de
+        ; the slide and the lean at the eye
+        ld      ix,(_f_sl)
+        ld      a,(_f_sh)
+        ld      b,a
+        ld      de,(_f_dx)
+        ld      a,d
+        rla
+        sbc     a,a
+        ld      c,a
+        exx
+        pop     hl              ; the loop's code
+        ld      bc,$88BF        ; (the slide's register; the chip's control port)
+        ld      de,sync_first
+        ld      (irq_vec+1),de
+        in      a,(VDP_CTRL)
+        ei
+        halt
+        ; (an interrupt never comes back here)
+
+; the first wake: perhaps not from sleep. Asleep for the next, unless it
+; is too late already
+sync_first:
+        in      a,(VDP_CTRL)
+        in      a,(VDP_V)
+        cp      LINE_GO
+        jr      nc,sync_late
+        ld      de,sync
+        ld      (irq_vec+1),de
+        ei
+        halt
+; a wake from sleep: 100 cycles from the line's interrupt to the loop
+sync:   in      a,(VDP_CTRL)
+        in      a,(VDP_V)
+        cp      LINE_GO
+        jp      nz,sync_more
+        nop                     ; (the colours' three writes in the middle of the time they have)
+        ld      sp,(_shown_at)
+        jp      (hl)
+sync_more:
+        jr      nc,sync_late
+        ei
+        halt
+sync_late:                      ; (the frame goes without its road)
+
+; the loop's way out: if it had a set to do the sums for, they are done
+loop_out:
+        ld      sp,(loop_sp)
+        in      a,(VDP_CTRL)
+        ld      hl,irq_main
+        ld      (irq_vec+1),hl
+        ld      a,3
+        ld      (irq_step),a
+        ld      a,(golatch)
+        or      a
+        jr      z,lo_no
+        xor     a
+        ld      (golatch),a
+        ld      (go),a
+lo_no:  ld      a,(slot2_bank)
+        ld      (MP_SLOT2),a
+        ld      a,(slot2_ctl)
+        ld      hl,MP_CTL
+        ld      (hl),a
+        exx
+        pop     hl
+        pop     de
+        pop     bc
+        exx
+        pop     ix
+        pop     hl
+        pop     de
+        pop     bc
+        pop     af
+        ei
+        ret
+; a set's loop: its bank, its code
+loop_tab:
+        defb    BANK_LOOPA
+        defw    loop0
+        defb    BANK_LOOPA
+        defw    loop1
+        defb    BANK_LOOPB
+        defw    loop2
+        defb    BANK_LOOPB
+        defw    loop3
+
+; the frame's: the blank
+irq_frame:
+        push    bc
+        push    de
+        push    hl
+        ld      a,(dm)
+        or      a
+        jp      z,fr_clock
+        ; the line counter, and map A, for the frame to come
+        ld      a,LINE_FIRST
+        out     (VDP_CTRL),a
+        ld      a,$8A
+        out     (VDP_CTRL),a
+        ld      a,$FF
+        out     (VDP_CTRL),a
+        ld      a,$82
+        out     (VDP_CTRL),a
+        ; a set handed over: it is the one shown; its tiles, its sky
+        ld      a,(pub)
+        cp      $FF
+        jr      z,fr_same
+        ld      (shown),a
+        ld      (live),a
+        ld      e,a
+        ld      d,0
+        ld      hl,shifts
+        add     hl,de
+        ld      a,(hl)
+        ld      (shown_sky),a
+        ld      a,e
+        call    set_of
+        ld      de,SET_ST
+        add     hl,de
+        ld      (_shown_at),hl
+        call    cuts_up
+        ld      a,$FF
+        ld      (pub),a
+fr_same:
+        ld      a,(live)                ; (until a set has been shown there is nothing for the loop to show)
+        inc     a
+        jr      z,fr_clock
+        xor     a
+        ld      (irq_step),a
+        ld      a,(shown_sky)
+        out     (VDP_CTRL),a
+        ld      a,$88
+        out     (VDP_CTRL),a
+        ; the road's four colours as a frame begins
+        ld      a,INK_G
+        out     (VDP_CTRL),a
+        ld      a,$C0
+        out     (VDP_CTRL),a
+        ld      hl,cram_top
+        ld      bc,$0400 + VDP_DATA
+        otir
+fr_clock:
+        ld      hl,_vbi_count
+        inc     (hl)
+        ld      hl,(_frame_count)
+        inc     hl
+        ld      a,(_nmi_pal)
+        or      a
+        jr      z,fr_count
+        ld      a,(hz50_n)
+        dec     a
+        jr      nz,fr_five
+        inc     hl              ; the fifth fiftieth: two sixtieths
+        ld      a,5
+fr_five:
+        ld      (hz50_n),a
+fr_count:
+        ld      (_frame_count),hl
+        pop     hl
+        pop     de
+        pop     bc
+        pop     af
+        ei
+        ret
+
+; the tiles to write for the set now shown (road.asm: cut_buf): where, how
+; many, and from where (0: ground)
+cuts_up:
+        ld      hl,_cut_buf
+cu_job: ld      e,(hl)
+        inc     hl
+        ld      d,(hl)
+        inc     hl
+        ld      a,d
+        or      a
+        jr      z,cu_done
+        ld      a,e
+        out     (VDP_CTRL),a
+        ld      a,d
+        out     (VDP_CTRL),a
+        ld      b,(hl)
+        inc     hl
+        ld      e,(hl)
+        inc     hl
+        ld      d,(hl)
+        inc     hl
+        ld      a,d
+        or      e
+        jr      nz,cu_back
+        ; (a byte every 26 cycles or more: a great many of these, and the
+        ; beam is back before they are done)
+cu_gnd: ld      a,T_GROUND & 255
+        out     (VDP_DATA),a
+        inc     hl
+        dec     hl
+        ld      a,T_GROUND / 256
+        out     (VDP_DATA),a
+        djnz    cu_gnd
+        jr      cu_job
+cu_back:
+        ld      a,(de)
+        out     (VDP_DATA),a
+        inc     de
+        nop
+        ld      a,(de)
+        out     (VDP_DATA),a
+        inc     de
+        djnz    cu_back
+        jr      cu_job
+cu_done:
+        ld      hl,0
+        ld      (_cut_buf),hl
+        ret

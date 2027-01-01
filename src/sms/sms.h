@@ -10,7 +10,7 @@
 
 #define TRACK_ADDR  0x8000      /* the cartridge's RAM in slot 2 (gen/sms/z80car.inc: TRACK) */
 #define TRACK_MAX   1152        /* slices: a lap of 9 km and a little */
-#define VIEW_AHEAD  64          /* slices past the eye's that the picture may show */
+#define VIEW_AHEAD  110         /* slices past the eye's that the picture may show */
 
 /* the VDP's register 1: the display on or off, the frame's interrupt on */
 #define R1_ON     0xE0
@@ -19,8 +19,26 @@ void vdp_reg(uint8_t reg, uint8_t val);
 
 void sms_map_init(void);
 uint8_t sms_ram_ok(void);
-void sms_int_init(void);
 uint8_t sms_pal_probe(void);
+
+/* disp.asm: the race's display */
+void disp_init(void);
+void disp_race(void);
+void disp_on(void);
+void disp_off(void);
+void disp_go(void);
+void disp_first(void);
+uint8_t disp_busy(void);
+void disp_pub(void);
+void disp_reset(void);
+extern uint8_t set_made, set_place;
+/* road.asm: the rows */
+void road_reset(void);
+void road_pre(void);
+void road_rows(void);
+void road_sums(void);
+void road_cuts(void);
+void cuts_reset(void);
 extern uint8_t nmi_pal;                 /* a 50 Hz console */
 extern volatile uint8_t vbi_count;      /* +1 a frame of the display */
 

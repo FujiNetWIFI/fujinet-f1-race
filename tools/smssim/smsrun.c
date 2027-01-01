@@ -25,6 +25,8 @@
  *   cartram FILE H            the cart's RAM, half H (16K), to OUTDIR/FILE
  *   vram FILE                 the 16K of VRAM, the 32 colours, the 11 registers
  *   shot FILE                 the picture (PPM) to OUTDIR/FILE
+ *   raw FILE                  the picture as the chip's color numbers, 192 lines
+ *                             of 256, to OUTDIR/FILE
  *   pad MASK                  pad 1 held (hex: 1 up 2 down 4 left 8 right
  *                             10 button 1, 20 button 2; 0 none)
  *   pause                     the Pause button, a frame
@@ -55,7 +57,10 @@
  *
  * The guard: every byte to the VDP's data port less than 26 CPU cycles after
  * the one before, while the chip draws (the display on, lines 0-191): a real
- * one loses such bytes, the core doesn't. The first few are printed.
+ * one loses such bytes, the core doesn't. The first few are printed. A byte
+ * for the colours is not counted: those go at once, and a program that times
+ * them to the beam writes three in a line's blank ($SMSRUN_CRAM=N prints
+ * where on its line each of the first N lands).
  *
  * Exits 0 when the scenario ends; 2 if an `until` runs out; 3 if the guard
  * counted any; 4 if a `same` wasn't.
@@ -129,6 +134,7 @@ static uint64_t guard_last;
 static long guard_hits;
 static unsigned long long guard_bytes;
 static int guard_least = 9999;
+static long cram_log;
 
 static void guard(sms_machine_t *mach, void *user, int kind, uint16_t addr, uint8_t data)
 {
@@ -138,6 +144,12 @@ static void guard(sms_machine_t *mach, void *user, int kind, uint16_t addr, uint
     (void)user;
     (void)kind;
     (void)data;
+    if (mach->vdp.addrmode == 3) {
+        if (cram_log && cram_log-- > 0)
+            printf("cram: %02X to %d, line %d, hpos %d\n", data, mach->vdp.addr & 31, line,
+                   sms_vdp_beam_hpos(&mach->vdp, now));
+        return;
+    }
     guard_last = now;
     ++guard_bytes;
     if (!(mach->vdp.reg[1] & 0x40) || line < 0 || line > 191)
@@ -420,6 +432,7 @@ int main(int argc, char **argv)
     unit.bus_hook = guard;
     unit.watch = SMS_WATCH_VRAMW | SMS_WATCH_CRAMW;
     throttle = getenv("SMSRUN_THROTTLE") && atoi(getenv("SMSRUN_THROTTLE"));
+    cram_log = getenv("SMSRUN_CRAM") ? atol(getenv("SMSRUN_CRAM")) : 0;
     clock_gettime(CLOCK_MONOTONIC, &begun);
     steps = fopen(argv[3], "r");
     if (!steps) { perror(argv[3]); return 1; }
@@ -501,6 +514,12 @@ int main(int argc, char **argv)
             fclose(stream);
         } else if (!strcmp(cmd, "shot")) {
             shot(arga);
+        } else if (!strcmp(cmd, "raw")) {
+            static uint8_t pic[256 * 192];
+            FILE *stream = out(arga, "wb");
+            screen(pic);
+            fwrite(pic, 1, sizeof pic, stream);
+            fclose(stream);
         } else if (!strcmp(cmd, "pad")) {
             unit.pad_live[0] = (uint8_t)strtol(arga, NULL, 16);
         } else if (!strcmp(cmd, "pause")) {

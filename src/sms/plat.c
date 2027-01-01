@@ -25,7 +25,7 @@ void plat_init(void)
     sms_map_init();             /* slots 0-2; the cartridge's RAM, half 0, in slot 2 */
     sms_ram_ok();
     vdp_reg(1, R1_OFF);         /* the display off, its frame's interrupt on */
-    sms_int_init();
+    disp_init();
     nmi_pal = sms_pal_probe();
     snd_init();
 }

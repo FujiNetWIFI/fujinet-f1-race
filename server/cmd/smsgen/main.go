@@ -123,4 +123,5 @@ func main() {
 	tt.bytes("_test_len_hi", hi(length))
 	tt.bytes("_test_count", []int{len(all)})
 	check(os.WriteFile(filepath.Join(*out, "testtrack.asm"), []byte(head+tt.file("rodata_user")), 0o644))
+	raceGen(*out, head)
 }

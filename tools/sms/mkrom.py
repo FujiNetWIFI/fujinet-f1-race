@@ -9,9 +9,9 @@ usage: mkrom.py BUILD OUT.sms [BANK-FILE...]
   banks 0-1   0000h-7FFFh, fixed: the program; the "FUJI" claim at 7FDCh
               (the cartridge keeps its mailbox on for a claimed image) and
               the SEGA header at 7FF0h, its checksum made again over it
-  bank 2      slot 2's: the sprites' art
-  banks 3-    the BANK-FILEs: the tune's (12K at most each: B000h-BFFFh is
-              the mailbox)
+  banks 2-    slot 2's, the BANK-FILEs in order (12K at most each: B000h-BFFFh
+              is the mailbox): the loop that slides the road (two banks),
+              the race's tiles and colours
 
 The cartridge picks the mapper from the image's first 32K (its heuristic,
 from fujinet-firmware pico/sms/firmware/src/smsmap.c): the image is refused
@@ -26,7 +26,7 @@ BANK = 0x4000
 WIN = 0x3000
 CLAIM = 0x7FDC
 FENCE = (0x7FD8, 0x7FF0)
-BSS_MAX = 0xDE00                # over them the stack, down from DFF0h
+BSS_MAX = 0xD800                # over them the ring's four pages (src/sms/road.asm), then the stack, down from DFF0h
 MIN_BANKS = 8                   # (128K at least: a power of two, a Sega-mapper image's size)
 
 
@@ -95,6 +95,11 @@ def main():
     while len(out) < MIN_BANKS * BANK:
         out += b"\xff" * BANK
     out[CLAIM:CLAIM + 4] = b"FUJI"
+    # the interrupt goes through RAM (src/sms/disp.asm: irq_vec): the crt0's own handler is not used
+    if "irq_vec" in sym:
+        out[0x38:0x3B] = bytes([0xC3, sym["irq_vec"] & 255, sym["irq_vec"] >> 8])
+    else:
+        errors.append("no irq_vec")
     total = sum(out[:0x7FF0]) & 0xFFFF
     out[0x7FFA] = total & 0xFF
     out[0x7FFB] = total >> 8
