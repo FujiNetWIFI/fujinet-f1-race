@@ -20,12 +20,29 @@ each client where the other cars are.
   the reference renderer, the track compiler and the car model themselves,
   built for the browser. A published circuit gets a number a room's host
   can pick, and an address that lets its author change it.
-- **Clients** (`src/`): to come, the Atari first. The machines: Atari
-  400/800/XL/XE, 5200, 2600 and 7800; Apple II (hi-res, double hi-res) and
-  IIgs; Coleco Adam, ColecoVision and MSX; Color Computer 1, 2 and 3; IBM PC
-  (CGA, PCjr and Tandy, VGA); ZX Spectrum; Intellivision; NES; Master System;
-  Astrocade; Channel F; Arcadia 2001; Odyssey 2; Studio II; Heathkit H89;
-  Challenger 1P.
+- **Clients** (`src/`): the Atari 400/800/XL/XE (one disk: a 64K XL or XE
+  and a 48K 400 or 800 each get their own build from it), the Atari 5200
+  (a 128K Super Cart) and the Atari 7800 (a 128K SuperGame) are here and
+  play: docs/ATARI.md, docs/ATARI5200.md, docs/ATARI7800.md. To come: the
+  2600; Apple II (hi-res, double hi-res) and IIgs; Coleco Adam,
+  ColecoVision and MSX; Color Computer 1, 2 and 3; IBM PC (CGA, PCjr and
+  Tandy, VGA); ZX Spectrum; Intellivision; NES; Master System; Astrocade;
+  Channel F; Arcadia 2001; Odyssey 2; Studio II; Heathkit H89; Challenger
+  1P.
+
+## Playing
+
+The server is `fujinet.online:9918`, and the game is in the FujiNet Lobby
+(lobby key 0x16), a line for each room. The images:
+
+    tnfs://apps.irata.online/fujinet-f1/atari/f1.atr
+    tnfs://apps.irata.online/fujinet-f1/atari5200/f1.a52
+    tnfs://apps.irata.online/fujinet-f1/atari7800/f1.a78
+
+A room's host picks the circuit, the laps, how many of the other cars the
+server drives and how well, and whether a qualifying lap sets the grid.
+No FujiNet cartridge for the 7800 has been built yet: its client has run
+in emulators only (FujiNet Go Atari 7800, MAME).
 
 The game is our own: the mechanics are the genre's (a road seen from behind
 the car, a qualifying lap, gears), the circuits, the cars, the signs, the
@@ -45,6 +62,11 @@ is slow; a sign or a tree wrecks the car for two and a half seconds.
 
 ## Building
 
+    make atari      r2r/atari/f1.atr (the 64K and the 48K builds on one disk)
+    make atari5200  r2r/atari5200/f1.a52
+    make atari7800  r2r/atari7800/f1.a78
+                    (SERVER=host:port: the server an image asks for with no
+                    room from the Lobby; TEST=1: a rig's build with no server)
     make test       the server's tests
     make f1d        build/f1d, the server
     make look       docs/look: every machine's sheet, clip and the index page
@@ -61,5 +83,8 @@ not in this repository.
 that are not people and races them: for trying a server, and for loading
 one.
 
+`server/f1d.service` and `server/install.sh` put the server on a host.
+
 docs/PROTOCOL.md is the stream between a client and the server;
-docs/PLAN.md is the plan this is built to.
+docs/PLAN.md is the plan this is built to. The clients' builds need cc65
+(the Makefile runs it through `defoogi`, FujiNet's Docker toolchain).

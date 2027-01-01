@@ -15,7 +15,9 @@
 # (300). A78SIM_SYSTEM=a7800p: a PAL console. EXTRA: a command run in the
 # namespace first, in the background (a proxy in front of the server:
 # tools/rigs; other clients: f1bot). RIG= another rig directory for a
-# second rig at once (give it its own OUTDIR).
+# second rig at once (give it its own OUTDIR). ALIAS=host: that name is this
+# rig's own machine in the namespace (an image built for a server there is
+# tried against the rig's, and can reach no other).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
 SCEN=$(realpath "$1")
@@ -55,9 +57,15 @@ PY
 [ -n "$NAME" ] && printf '%s' "$NAME" > "$RIG/fn/SD/FujiNet/00010100.key"
 [ -n "$ROOM" ] && printf '%s' "$ROOM" > "$RIG/fn/SD/FujiNet/00010116.key"
 
-export RIG OUT HERE SCEN CART MAP SECS EXTRA=${EXTRA:-} TAIL=${TAIL:-60}
-exec unshare -rn bash -c '
+export RIG OUT HERE SCEN CART MAP SECS EXTRA=${EXTRA:-} TAIL=${TAIL:-60} ALIAS=${ALIAS:-}
+exec unshare -rn ${ALIAS:+-m} bash -c '
     ip link set lo up
+    if [ -n "$ALIAS" ]; then
+        printf "127.0.0.1 localhost %s\n" "$ALIAS" > "$RIG/hosts"
+        printf "hosts: files\n" > "$RIG/nsswitch.conf"
+        mount --bind "$RIG/hosts" /etc/hosts
+        mount --bind "$RIG/nsswitch.conf" /etc/nsswitch.conf
+    fi
     "$RIG/f1d" -stream :9918 > "$OUT/server.log" 2>&1 &
     srv=$!
     ( cd "$RIG/fn" && exec setsid ./run-fujinet -u http://127.0.0.1:8017 -c fnconfig.ini -s SD ) \

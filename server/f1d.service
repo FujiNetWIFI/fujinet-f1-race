@@ -1,0 +1,25 @@
+# systemd unit for the FujiNet F1 Racer server: the game's stream on TCP
+# 9918 (FujiNet netstream) -- open it. install.sh beside this puts it in.
+[Unit]
+Description=FujiNet F1 Racer server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/srv/fujinet-f1-race
+# -data: the folder published circuits are kept in (the editor's; see -web).
+# -lobby prod: listed in the FujiNet Lobby (lobby key 0x16), each room a
+# line, with the clients' images below for the machines that have one.
+ExecStart=/srv/fujinet-f1-race/f1d -stream :9918 -data /var/lib/f1d -lobby prod -region us -url tcp://fujinet.online:9918/
+Environment=F1_CLIENT_ATARI=tnfs://apps.irata.online/fujinet-f1/atari/f1.atr
+Environment=F1_CLIENT_ATARI5200=tnfs://apps.irata.online/fujinet-f1/atari5200/f1.a52
+Environment=F1_CLIENT_ATARI7800=tnfs://apps.irata.online/fujinet-f1/atari7800/f1.a78
+StateDirectory=f1d
+DynamicUser=yes
+Restart=on-failure
+RestartSec=5
+# f1d posts "offline" to the lobby on SIGTERM: give it the time
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
