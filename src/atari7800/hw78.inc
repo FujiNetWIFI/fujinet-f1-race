@@ -121,6 +121,12 @@ DO_GAS_  = 1
         .segment "PRODATA"
 .endmacro
 
+; A slot's list has room for six headers of pictures: `fill` (sprites.s, show.s) counts them from
+; FILL0 by fours to FILL_FULL.
+FILL0   = 40
+FILL_FULL = FILL0 + 4 * 6
+RUNS    = 24            ; runs of slots a frame's pictures and bars may be
+
 ; A routine that other banks call (tools/atari7800/far.txt): its wrapper
 ; has its name (far.s), and it is the wrapper's _ovl_...
 .macro  FARX    name

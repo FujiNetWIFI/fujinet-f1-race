@@ -50,10 +50,11 @@ for op in (0x6D, 0x2D, 0x0E, 0x2C, 0xCD, 0xEC, 0xCC, 0xCE, 0x4D, 0xEE, 0x4C,
 
 # code segments and where they live (None: the fixed bank)
 CODE_SEGS = {"STARTUP": None, "ONCE": None, "CODE": None, "RCODE": 0, "SCODE": 1, "PCODE": 2,
-             "XCODE": 3, "LCODE": 4, "TCODE": 6}
+             "XCODE": 3, "LCODE": 4, "WCODE": 5, "TCODE": 6}
 OWN = (("R rows", 0, ("RCODE", "RRODATA", "ROWRO")), ("S frame", 1, ("SCODE", "SRODATA")),
        ("P pictures", 2, ("PCODE", "PRODATA", "SPRRO")), ("X race", 3, ("XCODE", "XRODATA")),
-       ("L lobby", 4, ("LCODE", "LRODATA")), ("T", 6, ("TCODE", "TRODATA")))
+       ("L lobby", 4, ("LCODE", "LRODATA")), ("W show", 5, ("WCODE", "WRODATA")),
+       ("T", 6, ("TCODE", "TRODATA")))
 DATA_MODS = ("far.s.o",)        # the wrappers: a JSR and three bytes each (mkfar.py)
 
 

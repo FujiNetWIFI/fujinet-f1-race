@@ -49,6 +49,8 @@
 4 appkey_clear_room net
 4 nst_open net
 4 nst_close net
+# bank 5 (W): the pictures written into the lists
+5 spr_show
 # bank 6 (T): start-up's own, and the eye and the backdrop (the rows' bank is full)
 6 road_init
 6 road_theme

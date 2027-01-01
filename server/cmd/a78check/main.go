@@ -140,7 +140,7 @@ func main() {
 				out += fmt.Sprintf("poke o_seat+%d %d\npoke o_slice_lo+%d %d\npoke o_slice_hi+%d %d\npoke o_frac_hi+%d %d\npoke o_lat+%d %d\n",
 					k, c.Livery, k, c.Slice&255, k, c.Slice>>8, k, c.Frac, k, c.Lat&255)
 			}
-			out += fmt.Sprintf("poke car_slice %d\npoke car_slice+1 %d\npoke car_frac 0\npoke car_frac+1 %d\npoke car_lat 0\npoke car_lat+1 %d\npoke o_n %d\nwait 8\nsnap p%03d\n",
+			out += fmt.Sprintf("poke car_slice %d\npoke car_slice+1 %d\npoke car_frac 0\npoke car_frac+1 %d\npoke car_lat 0\npoke car_lat+1 %d\npoke o_n %d\nwait 14\nsnap p%03d\n",
 				p.slice&255, p.slice>>8, p.frac, p.lat&255, len(p.cars), n)
 		}
 		out += "guard\n"

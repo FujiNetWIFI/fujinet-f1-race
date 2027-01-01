@@ -25,7 +25,10 @@ cartridge), driven by a scenario: a command a line (FujiNet Golf's).
 
 FUJINET_TCP=host:port is a FujiNet's BoIP; A78SIM_THROTTLE=1 real time (a
 live server's clock); A78SIM_SYSTEM=a7800p a PAL console; A78WAV=FILE the
-sound. No window. Exits 2 when an `until` ran out or the guard was hit.
+sound (MAME's own file comes out silent with no window: take it with
+A78SIM_GO=1, which also says how loud the run was). A78SIM_GO=1: FujiNet Go Atari 7800's own core (gorun.c) in place of
+MAME (no trace, guard, watch or dbg). No window. Exits 2 when an `until`
+ran out or the guard was hit.
 """
 import glob
 import os
@@ -137,6 +140,49 @@ end)
 """
 
 
+GODESK = os.environ.get("GODESK", os.path.expanduser("~/Workspace/fujinet-go-atari7800-desktop"))
+
+
+def desktop(cart, out, steps):
+    """the steps on FujiNet Go Atari 7800's own core (gorun.c): no trace, guard, watch or dbg"""
+    from PIL import Image
+    here = os.path.dirname(os.path.abspath(__file__))
+    lib = GODESK + "/build-gnome/mame/fngo"
+    if not os.path.exists(here + "/gorun78") or os.path.getmtime(here + "/gorun78") < os.path.getmtime(here + "/gorun.c"):
+        subprocess.run(["cc", "-O2", "-Wall", "-o", here + "/gorun78", here + "/gorun.c", "-I", GODESK + "/third_party/mame/src/fngo",
+                        "-L", lib, "-lmame_fngo", "-lm", "-Wl,-rpath," + lib], check=True)
+    lines = []
+    for step in steps:
+        word = re.findall(r'"([^"]*)"|(-?\d+)', step)
+        nums = [num for _, num in word if num]
+        text = [txt for txt, num in word if not num]
+        if text[0] in ("wait", "until", "over", "untilne", "pad", "poke", "peek", "snap", "frames"):
+            lines.append("%s %s %s" % (text[0], " ".join((nums + ["0"] * 3)[:3]), " ".join(text[1:])))
+    with open(out + "/steps.txt", "w") as file:
+        file.write("\n".join(lines) + "\n")
+    shutil.rmtree(out + "/raw", ignore_errors=True)
+    os.makedirs(out + "/raw")
+    os.makedirs(out + "/data", exist_ok=True)
+    os.makedirs(out + "/film", exist_ok=True)
+    port = os.environ.get("FUJINET_TCP", "127.0.0.1:1").split(":")[1]
+    res = subprocess.run([here + "/gorun78", os.environ.get("A78SIM_SYSTEM", "a7800"), cart if cart == "-" else os.path.abspath(cart), port,
+                          out + "/data", out + "/steps.txt", out], capture_output=True, text=True, timeout=SECS + 60)
+    said = [line[5:] for line in res.stdout.splitlines() if line.startswith("SAID ")]
+    print("\n".join(said))
+    shots = sorted(glob.glob(out + "/raw/*.xrgb"))
+    names = open(out + "/shots.txt").read().split() if os.path.exists(out + "/shots.txt") else []
+    for name, shot in zip(names, shots):
+        data = open(shot, "rb").read()
+        size = int.from_bytes(data[:4], "little"), int.from_bytes(data[4:8], "little")
+        Image.frombytes("RGB", size, data[8:], "raw", "BGRX").save("%s/%s.png" % (out, name), compress_level=1)
+    shutil.rmtree(out + "/raw", ignore_errors=True)
+    if res.returncode:
+        print("gorun78: %d\n%s" % (res.returncode, res.stderr[-600:]))
+        sys.exit(1)
+    if any("ran out" in line for line in said):
+        sys.exit(2)
+
+
 def main():
     cart, mapfile, scenario, out = sys.argv[1:5]
     out = os.path.abspath(out)
@@ -184,6 +230,8 @@ def main():
             steps.append('{"dump", %d, %d, "%s"}' % (int(word[1], 16), int(word[2], 16), word[3]))
         else:
             sys.exit("what is " + line)
+    if os.environ.get("A78SIM_GO"):
+        return desktop(cart, out, steps)
     lua = LUA.replace("OUTDIR", out).replace("STEPS", ",\n".join(steps))
     with open(out + "/run.lua", "w") as file:
         file.write(lua)
@@ -193,7 +241,7 @@ def main():
     cmd = ["./a7800", system, "-rompath", ROMS, "-cartslot", "fujinet", "-video", "none",
            "-joystickprovider", "none", "-snapshot_directory", raw, "-snapview", "native", "-cfg_directory", out + "/cfg",
            "-nvram_directory", out + "/cfg", "-autoboot_delay", "0", "-autoboot_script", out + "/run.lua", "-skip_gameinfo",
-           "-seconds_to_run", str(SECS), "-sound", "none"]
+           "-seconds_to_run", str(SECS)]
     if cart != "-":
         cmd += ["-cart", os.path.abspath(cart)]
     if not os.environ.get("A78SIM_THROTTLE"):
@@ -202,8 +250,10 @@ def main():
         with open(out + "/go.dbg", "w") as file:
             file.write("go\n")
         cmd += ["-debug", "-debugger", "none", "-debugscript", out + "/go.dbg"]
-    if os.environ.get("A78WAV"):
+    if os.environ.get("A78WAV"):        # (with no sound module MAME writes a silent file: SDL's dummy driver takes it)
         cmd += ["-wavwrite", os.path.abspath(os.environ["A78WAV"])]
+    else:
+        cmd += ["-sound", "none"]
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     env.pop("WAYLAND_DISPLAY", None)
     env.setdefault("FUJINET_TCP", "127.0.0.1:1")

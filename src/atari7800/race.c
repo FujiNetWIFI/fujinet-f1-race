@@ -22,6 +22,7 @@ void run_pose(void);
 void spr_init(void);            /* sprites.s */
 void spr_reset(void);
 void __fastcall__ spr_frame(uint8_t pose);
+void spr_show(void);            /* show.s */
 extern const uint8_t thud[];    /* gen/atari7800/tables.s: the words' colours, then black, a lit lamp's red, its green */
 
 #define TRACK ((uint8_t *)TRACK_ADDR)
@@ -282,6 +283,7 @@ void race_enter(void)
     road_pre();                 /* a first picture, in the set that is then shown */
     road_rows();
     spr_frame(1);
+    spr_show();
     dsp_mode(2);
 }
 

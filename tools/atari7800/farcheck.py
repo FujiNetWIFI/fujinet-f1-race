@@ -64,6 +64,7 @@ _o_n _o_seat _o_flags _o_slice_lo _o_slice_hi _o_frac_lo _o_frac_hi _o_speed_lo 
 _things _thing_n _track_theme _track_name _race_livery _race_auto
 _car_laps _car_lap _car_best _car_last _car_seat
 _my_name _srv_host _srv_port _srv_table
+_spr_n fill cur_s cur_n curc old_s old_n oldc c_row c_pid c_x c_pal c_cut alo opal ohp k nsl ocut pi sn
 """.split())
 
 TWO_BANKS = set()

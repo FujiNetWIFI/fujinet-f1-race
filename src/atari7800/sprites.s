@@ -22,7 +22,7 @@
 ; on the row's lower line.
 ;
         .import pw, pwb, pslots, pfirst, pn, part_lo, part_hi, part_n, own_lo, own_hi, wrow, soff
-        .import tedge, tedge2, rowof, tfill, tmost, sl_lo, sl_hi, sq_lo, sq_hi
+        .import tedge, tedge2, rowof, tfill, sl_lo, sl_hi, sq_lo, sq_hi
         .import tz_lo, tz_hi, thw, tends_lo, tends_hi
         .import linelo, linehi
         .import _o_n, _o_seat, _o_slice_lo, _o_slice_hi, _o_frac_hi, _o_lat
@@ -36,6 +36,9 @@
         FARX    _spr_init
         FARX    _spr_reset
         .export _spr_total := total, _spr_n := n        ; (the rigs': how much a frame had to put up)
+        .export fill, cur_s, cur_n, curc, old_s, old_n, oldc   ; (show.s writes the pictures)
+        .export c_row, c_pid, c_x, c_pal, c_cut
+        .exportzp alo, opal, ohp, k, nsl, ocut, pi, sn
 
 K_CARA  = 0             ; the kinds of picture, sixteen widths each
 K_CARB  = 16
@@ -48,7 +51,7 @@ AHEAD   = VIEW_AHEAD - 1        ; slices in front of the eye's that anything is 
 OWN_TOP = OWN_ROW + OWN_SLOTS   ; the first slot over the player's car
         .assert GEN_PSLOTS = PSLOTS, error, "the tables are made for other slots than hw78.inc has"
 MOST    = 16                    ; pictures a frame
-RUNS    = 24                    ; runs of slots a frame's pictures and bars may be
+NAP     = 3                     ; the cars' turns one with no room is left out of
 
         .zeropage
 p:      .res 2          ; a slot's list
@@ -67,7 +70,7 @@ ocut:   .res 1          ; the first slot it may be in,
 pi:     .res 1          ; which part
 
         .bss
-fill:   .res PSLOTS     ; where a slot's list ends: where its pictures begin (tfill), if it has none
+fill:   .res PSLOTS     ; a slot's headers of pictures and bars: from FILL0, four each (hw78.inc)
 ; the runs of slots that had something put in their lists when each set
 ; was last made (a run: its first slot, and how many), and this time's
 old_s:  .res 3 * RUNS
@@ -86,6 +89,7 @@ c_pid:  .res MOST
 c_x:    .res MOST
 c_pal:  .res MOST
 c_cut:  .res MOST
+c_who:  .res MOST       ; which of the others it is ($FF: a thing)
 mi:     .res 1          ; the lists taken together: the next car, the next thing
 mj:     .res 1
 lbase:  .res 1          ; the list something in sight goes into, and how many it has
@@ -98,6 +102,12 @@ s_pid:  .res S_CARS + S_THINGS
 s_pal:  .res S_CARS + S_THINGS
 s_offl: .res S_CARS + S_THINGS  ; from the road's middle on its row to its left edge
 s_offh: .res S_CARS + S_THINGS
+s_who:  .res S_CARS + S_THINGS  ; which of the others ($FF: a thing)
+; One of the others that the frame had no room for is not looked for again
+; for NAP of the cars' turns: a field of them abreast is most of a frame's
+; time otherwise, for cars that are not drawn.
+nap:    .res 8
+cwho:   .res 1
 s_cars: .res 1
 s_things: .res 1
 turn:   .res 1          ; whose turn it is to be looked for: the cars' (0), the things' (1); $FF: both
@@ -180,9 +190,9 @@ _spr_reset:
         sta     p+1
         lda     sl_lo,x
         sta     p
-        ldy     tfill,x
-        tya
+        lda     #FILL0
         sta     fill,x
+        ldy     tfill,x
         iny
 @three: lda     #0
         sta     (p),y
@@ -195,6 +205,10 @@ _spr_reset:
         dex
         bpl     @end
         lda     #0
+        ldx     #7
+@nap:   sta     nap,x
+        dex
+        bpl     @nap
         sta     oldc
         sta     oldc+1
         sta     oldc+2
@@ -241,7 +255,23 @@ _spr_frame:
 @fresh: lda     #0
         sta     curc
         sta     n
-        jsr     bars
+        ; The lists that had something when this set was last made end
+        ; where their pictures would begin: what this frame has goes after
+        ; that.
+        ldx     buf
+        lda     runb,x
+        sta     rbase
+        clc
+        adc     oldc,x
+        sta     first
+@old:   ldy     first
+        cpy     rbase
+        beq     @ended
+        dey
+        sty     first
+        jsr     ends
+        jmp     @old
+@ended: jsr     bars
         ; What is in sight is looked for on alternate frames, the cars one
         ; and the things beside the road the next (it is long, and may be a
         ; frame old without harm); where each is across is the road's own
@@ -296,9 +326,8 @@ _spr_frame:
         ; alone are too many, the farthest go. Then the things, the nearest
         ; first, each if there is room for it still.
         ldx     n
-        bne     @some
-        jmp     @stale
-@some:  ldx     #0
+        beq     @put
+        ldx     #0
 @over:  lda     total
         cmp     #SPR_BUDGET + 1
         bcc     @fit
@@ -309,6 +338,9 @@ _spr_frame:
         sec
         sbc     pslots,y
         sta     total
+        ldy     c_who - 1,x     ; (and it is not looked for again for a while)
+        lda     #NAP
+        sta     nap,y
         lda     #$FF
         sta     c_row - 1,x
         bne     @over           ; (always)
@@ -328,97 +360,127 @@ _spr_frame:
 @none:  lda     #$FF            ; (no room for it)
         sta     c_row,x
         bne     @thing          ; (always)
-@put:   lda     #0
-        sta     first
-@each:  ldx     first
-        cpx     n
-        bcs     @stale
-        lda     c_row,x
-        bmi     @gone
-        jsr     picture
-@gone:  inc     first
-        bne     @each           ; (always)
-        ; a list that had something when this set was last made, and has
-        ; nothing now: it ends where its pictures would begin
-@stale: ldx     buf
-        lda     runb,x
-        sta     rbase
-        clc
-        adc     oldc,x
-        tay
-@old:   cpy     rbase
-        beq     @keep
-        dey
-        sty     k
-        ldx     old_s,y
-        lda     old_n,y
-        sta     count
-@os:    lda     fill,x
-        cmp     tfill,x
-        bne     @has
-        CELL                    ; (nothing now)
-        ldy     tfill,x
-        iny
-        lda     #0
-        sta     (p),y
-@has:   inx
-        dec     count
-        bne     @os
-        ldy     k
-        jmp     @old
-        ; this time's runs: for the next time this set is made; and the
-        ; lists' ends as they are with nothing, for the next frame
-@keep:  ldx     buf
-        lda     curc
-        sta     oldc,x
-        beq     @x
-        sta     k
-        ldy     rbase
-        ldx     #0
-@copy:  lda     cur_s,x
-        sta     old_s,y
-        lda     cur_n,x
-        sta     old_n,y
-        sta     count
-        stx     nsl
-        lda     cur_s,x
-        tax
-@rs:    lda     tfill,x
-        sta     fill,x
-        inx
-        dec     count
-        bne     @rs
-        ldx     nsl
-        iny
-        inx
-        cpx     k
-        bne     @copy
-@x:     rts
+@put:   rts                     ; (spr_show, show.s, writes them)
 
 ; List entry X of what is in sight: if any of it is on the screen, it is
-; one of this frame's pictures. X is kept.
+; one of this frame's pictures, at the end of this frame's list (which is
+; so made the farthest first); a car's slots are added to `total`. X is
+; kept. (All in one piece: this is run for everything in sight, every
+; frame.)
 shown:  stx     count
-        lda     s_row,x
-        sta     ck
-        jsr     middle
-        bcc     @x
-        ldx     count
+        ldy     s_row,x
+        sty     ck
+        clc                     ; the row's list in the set being made:
+        lda     sl_lo,y
+        adc     buf_r
+        sta     p
+        lda     sl_hi,y
+        adc     #0
+        sta     p+1
+        ldy     #S_ROAD + 3     ; where its strip was put says where the road's middle is
+        lda     (p),y
+        cmp     #160
+        bne     @first
+        ldy     ck              ; (a near row whose left object is off the screen: by its right one)
+        cpy     #NEAR_N
+        bcs     @no
+        ldy     #S_ROAD + 7
+        lda     (p),y
+        cmp     #160
+        beq     @no
+        sta     tmp1
+        ldy     ck
         clc
+        adc     tedge2,y
+        jmp     @mid
+@no:    rts                     ; (the strip is off the screen: nothing is known)
+@first: sta     tmp1
+        ldy     ck
+        clc
+        adc     tedge,y
+@mid:   sta     cx
+        lda     #0
+        rol     a               ; (the carry of the sum)
+        ldy     tmp1            ; an object's place under 160 is on the screen; over, it is left of it
+        cpy     #160
+        bcc     @on
+        sbc     #1              ; (the carry is set)
+@on:    sta     cx+1
+        ldy     s_pid,x         ; Y: its kind and width
+        clc                     ; its left edge: so far from the middle
         lda     cx
         adc     s_offl,x
         sta     cx
         lda     cx+1
         adc     s_offh,x
         sta     cx+1
+        ; on the screen? Its left edge under 160, and some of it past 0.
+        beq     @right
+        cmp     #$FF
+        bne     @off
+        clc
+        lda     cx
+        adc     pw,y
+        bcc     @off
+        beq     @off
+        bcs     @take           ; (always)
+@right: lda     cx
+        cmp     #160
+        bcc     @take
+@off:   ldx     count
+        rts
+@take:  ldx     n
+        cpx     #MOST
+        bcs     @off
+        lda     ck
+        sta     c_row,x
+        tya
+        sta     c_pid,x
+        cmp     #K_SIGN
+        bcs     @thing
+        clc
+        lda     total
+        adc     pslots,y
+        sta     total
+@thing: lda     cx
+        sta     c_x,x
+        stx     tmp2
+        ldx     count
+        lda     s_who,x
+        sta     tmp3
         lda     s_pal,x
-        sta     cpal
-        lda     s_pid,x
-        sta     cpid
-        tay
-        jsr     seen
-        bcc     @x
-        jsr     take
-@x:     ldx     count
+        ldx     tmp2
+        sta     c_pal,x
+        lda     tmp3
+        sta     c_who,x
+        ; behind the player's car, and over it: not in the car's slots
+        lda     #0
+        sta     c_cut,x
+        lda     ck
+        cmp     #OWN_ROW + 1
+        bcc     @in
+        lda     cx+1
+        bmi     @neg
+        lda     cx
+        cmp     #OWN_X + OWN_W
+        bcs     @in
+@neg:   clc                     ; (its left edge is left of the car's right: is its right past the car's left?)
+        lda     cx
+        adc     pw,y
+        bcs     @wrap
+        ldy     cx+1
+        bmi     @in             ; (all of it is off the left)
+        cmp     #OWN_X + 1
+        bcc     @in
+        bcs     @cut
+@wrap:  ldy     cx+1
+        bpl     @cut            ; (past 255)
+        cmp     #OWN_X + 1
+        bcc     @in
+@cut:   lda     #OWN_TOP
+        sta     c_cut,x
+@in:    inc     n
+@out:   ldx     count
         rts
 
 ; A run of slots is to have something put in its lists: from slot X, A of
@@ -436,7 +498,12 @@ run:    ldy     curc
 ; A header into slot X's list: alo, opal, ahi, ohp; the list ends after
 ; it. (Its run is noted by whoever calls; X is kept.)
 header: CELL
-        ldy     fill,x
+        sec                     ; (fill counts a list's headers from FILL0, by fours)
+        lda     fill,x
+        sbc     #FILL0
+        clc
+        adc     tfill,x
+        tay
         lda     alo
         sta     (p),y
         iny
@@ -449,12 +516,48 @@ header: CELL
         lda     ohp
         sta     (p),y
         iny
-        tya
-        sta     fill,x
         iny
         lda     #0
         sta     (p),y
+        clc
+        lda     fill,x
+        adc     #4
+        sta     fill,x
         rts
+
+; The lists of old run Y's slots end where their pictures would begin, in
+; the set being made. A slot's own line of code each (slotcode.inc).
+ends:   ldx     old_s,y
+        lda     e_hi,x
+        pha
+        lda     e_lo,x
+        pha
+        ldx     old_n,y
+        ldy     buf_r
+        lda     #0
+        rts
+
+.macro  SLOTCODE slot, at
+.ident(.sprintf("e%d", slot)):
+        sta     SLOTS + S_STEP * slot + at + 1,y
+        dex
+        bne     :+
+        rts
+:
+.endmacro
+        .include "slotcode.inc"
+        rts
+
+        SEG_SPRRO
+e_lo:
+        .repeat PSLOTS, i
+        .byte   <(.ident(.sprintf("e%d", i)) - 1)
+        .endrepeat
+e_hi:
+        .repeat PSLOTS, i
+        .byte   >(.ident(.sprintf("e%d", i)) - 1)
+        .endrepeat
+        SEG_SPR
 
 ; ---- the line -----------------------------------------------------------------
 ; The rows that show the line across the road (road.s: linelo, linehi)
@@ -597,6 +700,11 @@ cars:   lda     #0
         rts
 @car:   dex
         stx     count
+        lda     nap,x
+        beq     @awake
+        dec     nap,x
+        jmp     @next
+@awake: stx     cwho
         sec                     ; slices in front of the eye's, round the lap
         lda     _o_slice_lo,x
         sbc     eyeslice
@@ -671,9 +779,13 @@ keep:   clc
         sta     s_offl,x
         lda     s_offh - 1,x
         sta     s_offh,x
+        lda     s_who - 1,x
+        sta     s_who,x
         dex
         bpl     @up             ; (always)
-@here:  lda     ck
+@here:  lda     cwho
+        sta     s_who,x
+        lda     ck
         sta     s_row,x
         lda     cx
         sta     s_offl,x
@@ -696,6 +808,8 @@ keep:   clc
 ; of them at the most, and no further than the sight's end.
 things: lda     #0
         sta     s_things
+        lda     #$FF
+        sta     cwho
         lda     _thing_n
         bne     @some
         rts
@@ -1037,158 +1151,3 @@ place:  lda     cdz             ; in sight?
         dec     cx+1
 @placed: sec
         rts
-
-; cx: a picture's left edge, Y its kind and width. On the screen (the
-; carry set)? Under 160, and some of it past 0.
-seen:   lda     cx+1
-        beq     @right
-        cmp     #$FF
-        bne     @out
-        clc
-        lda     cx
-        adc     pw,y
-        bcc     @out
-        beq     @out
-        sec
-        rts
-@right: lda     cx
-        cmp     #160
-        bcs     @out
-        sec
-        rts
-@out:   clc
-        rts
-
-; A picture that is on the screen (ck its row, cx its left edge, cpid its
-; kind and width, cpal its header's palette and width) at the end of this
-; frame's list, which is made the farthest first. A car's slots are
-; added to `total`.
-take:   ldx     n
-        cpx     #MOST
-        bcc     @room
-        rts
-@room:  lda     ck
-        sta     c_row,x
-        lda     cpid
-        sta     c_pid,x
-        tay
-        cmp     #K_SIGN
-        bcs     @thing
-        clc
-        lda     total
-        adc     pslots,y
-        sta     total
-@thing: lda     cx
-        sta     c_x,x
-        lda     cpal
-        sta     c_pal,x
-        ; behind the player's car, and over it: not in the car's slots
-        lda     #0
-        sta     c_cut,x
-        lda     ck
-        cmp     #OWN_ROW + 1
-        bcc     @in
-        lda     cx+1
-        bmi     @neg
-        lda     cx
-        cmp     #OWN_X + OWN_W
-        bcs     @in
-@neg:   clc                     ; (its left edge is left of the car's right: is its right past the car's left?)
-        lda     cx
-        adc     pw,y
-        bcs     @wrap
-        ldy     cx+1
-        bmi     @in             ; (all of it is off the left)
-        cmp     #OWN_X + 1
-        bcc     @in
-        bcs     @cut
-@wrap:  ldy     cx+1
-        bpl     @cut            ; (past 255)
-        cmp     #OWN_X + 1
-        bcc     @in
-@cut:   lda     #OWN_TOP
-        sta     c_cut,x
-@in:    inc     n
-        rts
-
-; Picture X of the list, into the lists of the slots it stands in: from
-; its row's slot up, a part at a time, two pages a slot. A slot's list
-; that is full does not get it.
-picture:
-        lda     c_x,x
-        sta     ohp
-        lda     c_pal,x
-        sta     opal
-        lda     c_cut,x
-        sta     ocut
-        ldy     c_pid,x
-        lda     pfirst,y
-        sta     pi
-        lda     pslots,y
-        sta     nsl
-        lda     c_row,x
-        sta     sn
-        clc                     ; no higher than the top slot that has a list
-        adc     nsl
-        cmp     #PSLOTS + 1
-        bcc     @fits
-        lda     #PSLOTS
-        sbc     sn              ; (the carry is set)
-        sta     nsl
-@fits:  ldx     sn
-        lda     nsl
-        jsr     run
-        bcs     @x
-        ldx     sn
-        CELL
-@part:  ldy     pi
-        lda     part_lo,y
-        sta     alo
-        lda     part_hi,y
-        sta     ahi
-        lda     part_n,y
-        sta     k
-@slot:  ldx     sn
-        cpx     ocut
-        bcc     @cut            ; (behind the player's car: not in its slots)
-        lda     fill,x
-        cmp     tmost,x
-        bcs     @full
-        tay
-        lda     alo
-        sta     (p),y
-        iny
-        lda     opal
-        sta     (p),y
-        iny
-        lda     ahi
-        sta     (p),y
-        adc     #2              ; (the carry is clear: the next slot's lines are two pages on)
-        sta     ahi
-        iny
-        lda     ohp
-        sta     (p),y
-        iny
-        tya
-        sta     fill,x
-        iny
-        lda     #0
-        sta     (p),y
-@next:  dec     nsl
-        beq     @x
-        inc     sn
-        clc                     ; the next slot's list
-        lda     p
-        adc     #S_STEP
-        sta     p
-        bcc     @same
-        inc     p+1
-@same:  dec     k
-        bne     @slot
-        inc     pi
-        bne     @part           ; (always)
-@x:     rts
-@cut:
-@full:  inc     ahi
-        inc     ahi
-        bne     @next           ; (always: a page is never 0)

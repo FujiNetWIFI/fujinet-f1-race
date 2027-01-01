@@ -31,6 +31,8 @@ S_S := src/atari7800/run.s src/atari/car.s src/atari/others.s
 S_C := src/atari/rigauto.c
 # bank 2 (P): the pictures
 P_S := src/atari7800/sprites.s $(GEN)/sprtab.s
+# bank 5 (W): the pictures written into the lists
+W_S := src/atari7800/show.s $(GEN)/showtab.s
 # bank 3 (X): the race's C
 X_C := src/atari7800/race.c
 # bank 4 (L): the lobby's and the rooms' screens, all of its 16K
@@ -64,6 +66,7 @@ CORE_O := $(call obj,$(CORE_C) $(CORE_S)) $(B)/far.s.o
 R_O := $(call obj,$(R_S))
 S_O := $(call obj,$(S_S) $(S_C))
 P_O := $(call obj,$(P_S))
+W_O := $(call obj,$(W_S))
 X_O := $(call obj,$(X_C))
 L_O := $(call obj,$(L_C))
 
@@ -102,9 +105,9 @@ $(B)/far.s: $(FAR) tools/atari7800/mkfar.py $(B)/flags.stamp
 $(B)/far.s.o: $(B)/far.s
 	cl65 $(AFLAGS) -c -o $@ $<
 
-$(B)/f1.bin: $(CORE_O) $(R_O) $(S_O) $(P_O) $(X_O) $(L_O) $(CFG) tools/atari7800/farcheck.py
-	python3 tools/atari7800/farcheck.py R $(R_O) -- S $(S_O) -- P $(P_O) -- X $(X_O) $(if $(L_O),-- L $(L_O)) -- core $(CORE_O)
-	cl65 -t atari7800 -C $(CFG) -vm -m $(B)/f1.map -o $@ $(CORE_O) $(R_O) $(S_O) $(P_O) $(X_O) $(L_O) atari7800.lib
+$(B)/f1.bin: $(CORE_O) $(R_O) $(S_O) $(P_O) $(W_O) $(X_O) $(L_O) $(CFG) tools/atari7800/farcheck.py
+	python3 tools/atari7800/farcheck.py R $(R_O) -- S $(S_O) -- P $(P_O) -- W $(W_O) -- X $(X_O) $(if $(L_O),-- L $(L_O)) -- core $(CORE_O)
+	cl65 -t atari7800 -C $(CFG) -vm -m $(B)/f1.map -o $@ $(CORE_O) $(R_O) $(S_O) $(P_O) $(W_O) $(X_O) $(L_O) atari7800.lib
 
 $(R)/f1.a78: $(B)/f1.bin tools/atari7800/mkrom.py
 	@mkdir -p $(R)

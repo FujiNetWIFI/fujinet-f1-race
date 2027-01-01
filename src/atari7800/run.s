@@ -21,7 +21,7 @@
         .export _race_ctl, _race_steps, _race_touched, _race_hold, _race_drawn, _race_mine
         .export _green, _clk_min, _clk_sec, _clk_60, _clk_on, _car_steps, _run_len, _run_heard, _run_every
         .export _auto_gas, _run_spare
-        .import _race_ticks, _dsp_ready, _dsp_made, _road_pre, _road_rows, _spr_frame, snd_pitch
+        .import _race_ticks, _dsp_ready, _dsp_made, _road_pre, _road_rows, _spr_frame, _spr_show, snd_pitch
         .import _others_step
         .import _o_n, _o_seat, _o_flags, _o_slice_lo, _o_slice_hi, _o_frac_lo, _o_frac_hi
         .import _o_speed_lo, _o_speed_hi, _o_lat, _o_wheel
@@ -60,7 +60,8 @@ DO_UP     = 4
 DO_DOWN   = 8
 STEER_MAX = 32
 SAY_EVERY = 6           ; steps between our words to the server
-LINK_BYTES = 40         ; bytes from the server taken apart a frame
+LINK_BYTES = 20         ; bytes from the server taken apart a frame (a moment of seven cars is 65: it is spread,
+                        ; for a byte is some hundred cycles, and forty of them were a frame shown twice)
 MAX_CARS  = 7           ; (plat.h has the same)
 G_PHASE   = 2           ; a moment's bytes (proto.h)
 G_GREEN   = 3
@@ -360,6 +361,7 @@ drive:  jsr     stick
         dex
 @p:     txa
         jsr     _spr_frame
+        jsr     _spr_show
         jsr     words
         inc     _race_drawn
         bne     @d
