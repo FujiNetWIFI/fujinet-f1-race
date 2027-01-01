@@ -203,6 +203,21 @@ func raceGen(out, head string) {
 	check(os.WriteFile(filepath.Join(out, "bgtiles.bin"), tiles, 0o644))
 	check(os.WriteFile(filepath.Join(out, "mapa.bin"), names, 0o644))
 	check(os.WriteFile(filepath.Join(out, "roadmap.bin"), road, 0o644))
+	// where each row of tiles has something that is not ground: what is cut
+	// outside of that changes nothing (cutsGen)
+	roadFrom, roadTo = nil, nil
+	for g := 0; g < look.SmsN/look.SmsGroup; g++ {
+		from, to := 32, 0
+		for col := 0; col < 32; col++ {
+			if mapA[(12+g)*32+col] != ground {
+				from, to = min(from, col), col+1
+			}
+		}
+		if from >= to {
+			check(fmt.Errorf("the road's row of tiles %d is all ground", g))
+		}
+		roadFrom, roadTo = append(roadFrom, from), append(roadTo, to)
+	}
 
 	var inc strings.Builder
 	inc.WriteString(head)
@@ -427,9 +442,19 @@ func farGen(out, head string) {
 // IY its rows' top bytes, the farthest row's), the lesser of the first
 // line's and the last's, what that cuts, and the group's job if it is not
 // what the maps have (src/sms/road.asm: ct_new).
+// roadFrom and roadTo are, for each row of the road's tiles (the farthest
+// first), the columns that have something of the road.
+var roadFrom, roadTo []int
+
+// cutsGen writes the code that says, for each row of the road's tiles (a
+// group of eight lines), how many of its columns are ground now: so many
+// of the road's own columns from its right end, or ($80 more) from its
+// left. A column that is ground anyway is not counted: nothing is written
+// for it. The lesser of the group's first and last lines' slides (sixteen
+// bits, signed) is the one that says.
 func cutsGen(out, head string) {
 	var b strings.Builder
-	b.WriteString(head + "        PUBLIC  cut_groups\n        EXTERN  cut_code, ct_new\n        SECTION SPRB\ncut_groups:\n")
+	b.WriteString(head + "        PUBLIC  cut_groups, cut_lo, cut_hi\n        EXTERN  cut_code, ct_new\n        SECTION SPRB\ncut_groups:\n")
 	const pitch = 4 * look.SmsGroup // a group's bytes of the stream: four a line
 	const per = 96 / pitch          // groups to a place of IX: the last's second slide is a group's bytes on
 	for g := 0; g < look.SmsN/look.SmsGroup; g++ {
@@ -437,14 +462,22 @@ func cutsGen(out, head string) {
 			fmt.Fprintf(&b, "        ld      de,%d\n        add     ix,de\n", pitch*per)
 		}
 		at := pitch * (g % per)
+		from, to := roadFrom[g], roadTo[g]
 		fmt.Fprintf(&b, "        ld      d,(iy%+d)\n        ld      e,(ix+%d)\n        ld      b,(iy%+d)\n        ld      c,(ix+%d)\n", -look.SmsGroup*g, at+6, -look.SmsGroup*g-look.SmsGroup+1, at+pitch)
 		fmt.Fprintf(&b, "        ld      a,e\n        sub     c\n        ld      a,d\n        sbc     a,b\n        jp      po,cg%da\n        xor     $80\ncg%da:  jp      m,cg%db\n        ld      d,b\n        ld      e,c\n", g, g, g)
-		fmt.Fprintf(&b, "cg%db:  ld      a,d\n        or      a\n        jr      z,cg%dr\n        inc     a\n        jr      z,cg%dl\n        ld      a,d\n        and     $80\n        or      32\n        jr      cg%dc\n", g, g, g, g)
-		fmt.Fprintf(&b, "cg%dr:  ld      a,e\n        rrca\n        rrca\n        rrca\n        and     31\n        jr      cg%dc\n", g, g)
-		fmt.Fprintf(&b, "cg%dl:  ld      a,e\n        rrca\n        rrca\n        rrca\n        and     31\n        neg\n        add     a,$A0\n", g)
+		// another page: all of the road's columns, that way
+		fmt.Fprintf(&b, "cg%db:  ld      a,d\n        or      a\n        jr      z,cg%dr\n        inc     a\n        jr      z,cg%dl\n        ld      a,d\n        and     $80\n        or      %d\n        jr      cg%dc\n", g, g, g, to-from, g)
+		// from the right: the slide's columns, less those right of the road
+		fmt.Fprintf(&b, "cg%dr:  ld      a,e\n        rrca\n        rrca\n        rrca\n        and     31\n        sub     %d\n        jr      nc,cg%dm\n        xor     a\ncg%dm:  cp      %d\n        jr      c,cg%dc\n        ld      a,%d\n        jr      cg%dc\n", g, 32-to, g, g, to-from+1, g, to-from, g)
+		// from the left: 32 less the slide's columns, less those left of the road
+		fmt.Fprintf(&b, "cg%dl:  ld      a,e\n        rrca\n        rrca\n        rrca\n        and     31\n        ld      b,a\n        ld      a,%d\n        sub     b\n        jr      c,cg%dz\n        jr      z,cg%dc\n        cp      %d\n        jr      c,cg%dn\n        ld      a,%d\ncg%dn:  or      $80\n        jr      cg%dc\ncg%dz:  xor     a\n", g, 32-from, g, g, to-from+1, g, to-from, g, g, g)
 		fmt.Fprintf(&b, "cg%dc:  ld      hl,cut_code+%d\n        cp      (hl)\n        ld      c,%d\n        call    nz,ct_new\n", g, g, g)
 	}
 	b.WriteString("        ret\n")
+	var t table
+	t.bytes("cut_lo", roadFrom)
+	t.bytes("cut_hi", roadTo)
+	b.WriteString(t.b.String())
 	check(os.WriteFile(filepath.Join(out, "cuts.asm"), []byte(b.String()), 0o644))
 }
 

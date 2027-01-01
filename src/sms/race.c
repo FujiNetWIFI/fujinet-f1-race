@@ -135,8 +135,8 @@ void race_init(void)
  *    245 KM/H     *****         GEAR 1
  * They are kept in hud[] as letters (1 and 2: a lamp lit, a lamp out) and
  * written to the map in the blank (disp.asm: all 64 when hud_new is
- * HUD_ALL; the clock's digits, the speed's or the gear's alone when run.c
- * has marked them).
+ * HUD_ALL, once, when a race's screen is put up; else the parts that are
+ * marked: all 64 are thirty lines of a frame).
  */
 static uint8_t lit_n = 7;       /* the lamps: 0 to 5 red, 6 out, 7 none (a word there, or nothing) */
 
@@ -146,7 +146,6 @@ static void words(uint8_t row, uint8_t col, const char *s)
     uint8_t c;
     while ((c = (uint8_t)*s++) != 0)
         *d++ = c;
-    hud_new = HUD_ALL;
 }
 
 void hud_enter(void)
@@ -156,11 +155,13 @@ void hud_enter(void)
     words(1, 3, "0 KM/H");
     words(1, 25, "GEAR 1");
     lit_n = 7;
+    hud_new = HUD_ALL;
 }
 
 void hud_lap(uint8_t lap, uint8_t of)
 {
     uint8_t *d = hud + 1;
+    hud_new |= HUD_LAP;
     if (!of) {
         words(0, 1, "QUALIFYING");
         return;
@@ -180,7 +181,7 @@ void hud_place(uint8_t place, uint8_t of)
 {
     static const char suffix[] = "STNDRDTH";
     uint8_t *d = hud + 26, k;
-    hud_new = HUD_ALL;
+    hud_new |= HUD_PLACE;
     if (!place) {
         memset(d, ' ', 5);
         return;
@@ -205,7 +206,7 @@ void hud_lamps(uint8_t lit)
         memset(hud + 32 + 14, 1, lit);
     }
     lit_n = lit;
-    hud_new = HUD_ALL;
+    hud_new |= HUD_MID;
 }
 
 void hud_say(const char *s)
@@ -213,7 +214,7 @@ void hud_say(const char *s)
     uint8_t n;
     lit_n = 7;
     memset(hud + 32 + 10, ' ', 14);
-    hud_new = HUD_ALL;
+    hud_new |= HUD_MID;
     if (s) {
         n = strlen(s);
         words(1, 10 + (14 - n) / 2, s);

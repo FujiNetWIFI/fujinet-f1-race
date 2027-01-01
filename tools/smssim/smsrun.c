@@ -292,11 +292,10 @@ static void same(const char *file, long args, long most)
 }
 static struct timespec begun;
 
-static void frame(void)
+/* the frame's moment on the wall clock ($SMSRUN_THROTTLE) */
+static void on_time(void)
 {
-    sms_machine_run_frame(&unit);
-    after();
-    if (throttle) {             /* the frame's moment on the wall clock */
+    if (throttle) {
         double rate = unit.vdp.is_pal ? 50.0 : 60.0, due = (double)frames / rate, now;
         struct timespec now_ts;
         clock_gettime(CLOCK_MONOTONIC, &now_ts);
@@ -308,6 +307,13 @@ static void frame(void)
             nanosleep(&argd, NULL);
         }
     }
+}
+
+static void frame(void)
+{
+    sms_machine_run_frame(&unit);
+    after();
+    on_time();
 }
 
 /* a frame an instruction at a time, each one's cycles to fn(pc) */
@@ -322,6 +328,7 @@ static void frame_steps(void (*fn)(uint16_t where, uint8_t bank, uint64_t cyc))
         fn(where, bank, unit.cycles - cyc_was);
     }
     after();
+    on_time();          /* (a profile of a live race is of that race: the server's clock is the wall's) */
 }
 
 static uint16_t pr_lo, pr_hi;

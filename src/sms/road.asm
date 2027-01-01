@@ -47,6 +47,7 @@
         EXTERN  _car_slice, _car_frac, _car_lat, _road_slices
         EXTERN  _set_made, _set_place, zinv, zrow, tddx, row_r8, bg_road, cut_groups
         PUBLIC  cut_code, ct_new
+        EXTERN  cut_lo, cut_hi
 
         SECTION bss_user
 eyeslice:   defs 2
@@ -70,9 +71,11 @@ line_seen:  defs 1              ; the line across the road is in sight:
 line_n:     defs 1              ; on so many of the colours' events,
 line_hi:    defs 2              ; the nearest of them from here down
 st_end:     defs 2
-cut_code:   defs GROUPS             ; columns of tiles that are ground now in each row of tiles: so many from the right, or ($80 more) from the left
+cut_code:   defs GROUPS             ; columns of the road's own that are ground now in each row of tiles: so many from its right end, or ($80 more) from its left (cuts.asm)
 cut_at:     defs 2
 cut_g:      defs 1
+cut_l:      defs 1              ; the group's road: its first column,
+cut_h:      defs 1              ; and the one after its last
 cut_new:    defs 2
 cut_old:    defs 2
 _cut_buf:   defs 2 * GROUPS * 5 + 2     ; what the blank is to write: where (0: the end), how many tiles, from where (0: ground)
@@ -784,6 +787,17 @@ _road_cuts:
 ct_new: ld      e,a             ; the new, the old: each as so many from the left, so many from the right
         ld      a,c
         ld      (cut_g),a
+        push    hl              ; the road's columns in this row of tiles: from cut_l to cut_h
+        ld      b,0
+        ld      hl,cut_lo
+        add     hl,bc
+        ld      a,(hl)
+        ld      (cut_l),a
+        ld      hl,cut_hi
+        add     hl,bc
+        ld      a,(hl)
+        ld      (cut_h),a
+        pop     hl
         ; The usual: both from the right, or both from the left: a column
         ; or two more, or fewer.
         ld      a,(hl)
@@ -795,16 +809,17 @@ ct_new: ld      e,a             ; the new, the old: each as so many from the lef
         jr      nz,ct_fl
         sub     e               ; from the right: old less new
         jr      c,ct_frg
-        ld      d,a             ; fewer: so many come back, from column 32 less the old
+        ld      d,a             ; fewer: so many come back, from the road's last column less the old
         add     a,e
         ld      e,d
-        neg
-        add     a,32
+        ld      d,a
+        ld      a,(cut_h)
+        sub     d
         scf
         jp      ct_emit
-ct_frg: neg                     ; more: ground from column 32 less the new
+ct_frg: neg                     ; more: ground from the road's last column less the new
         ld      d,a
-        ld      a,32
+        ld      a,(cut_h)
         sub     e
         ld      e,d
         or      a
@@ -814,7 +829,8 @@ ct_fl:  res     7,e             ; from the left
         sub     e               ; old less new
         jr      c,ct_flg
         ld      d,a             ; fewer: they come back, from the new count's column
-        ld      a,e
+        ld      a,(cut_l)
+        add     a,e
         ld      e,d
         scf
         jp      ct_emit
@@ -823,6 +839,8 @@ ct_flg: neg                     ; more: ground from the old count's column
         ld      a,e
         sub     d
         ld      e,d
+        ld      hl,cut_l
+        add     a,(hl)
         or      a
         jp      ct_emit
 ct_both:
@@ -840,10 +858,11 @@ ct_both:
         jr      c,ct_2
         jr      z,ct_2
         ld      e,a
-        ld      a,d
+        ld      a,(cut_l)
+        add     a,d
         scf
         call    ct_emit
-        ; on the right, from 32 less the old to 32 less the new
+        ; on the right, from the road's last less the old to its last less the new
 ct_2:   ld      de,(cut_new)
         ld      a,(cut_old)
         ld      b,a
@@ -851,7 +870,7 @@ ct_2:   ld      de,(cut_new)
         jr      c,ct_3
         jr      z,ct_3
         ld      e,a
-        ld      a,32
+        ld      a,(cut_h)
         sub     b
         scf
         call    ct_emit
@@ -864,10 +883,11 @@ ct_3:   ld      de,(cut_new)
         jr      c,ct_4
         jr      z,ct_4
         ld      e,a
-        ld      a,b
+        ld      a,(cut_l)
+        add     a,b
         or      a
         call    ct_emit
-        ; on the right, from 32 less the new to 32 less the old
+        ; on the right, from the road's last less the new to its last less the old
 ct_4:   ld      de,(cut_new)
         ld      a,(cut_old)
         ld      b,a
@@ -876,7 +896,7 @@ ct_4:   ld      de,(cut_new)
         jr      c,ct_5
         jr      z,ct_5
         ld      b,a
-        ld      a,32
+        ld      a,(cut_h)
         sub     e
         ld      e,b
         or      a

@@ -66,6 +66,8 @@ dbad:       defs 1
 qbuf:       defs QMAX           ; frames queued,
 qlen:       defs 1
 tlen:       defs 1              ; and how many of their bytes the write going has
+nleft:      defs 1
+seen:       defs 3              ; the last moment's phase, place and laps
 
         SECTION code_user
 ; A request launched: A its command; B not 0: a parameter of two bytes, C
@@ -472,6 +474,10 @@ fe_bad: ld      a,255
 ; most), the COBS undone as they come: 0 none yet, 255 a bad one, else its
 ; length (type and payload) in ns_fbuf. With no bytes waiting, the
 ; mailbox's step.
+;
+; A count says how many bytes follow before the next 0 stood; those bytes
+; are taken in a run. Any 0 is a frame's end, where it should be or not
+; (bytes lost on the way): what was gathered is then a bad frame.
 _ns_frame:
         ld      a,(rpos)
         ld      hl,rlen
@@ -484,13 +490,10 @@ _ns_frame:
         ld      hl,rlen
         cp      (hl)
         jr      c,nf_0
-nf_none:
         ld      l,0
         ret
 nf_0:   ld      a,(_ns_budget)
-        or      a
-        jr      z,nf_none
-        ld      b,a             ; B = bytes it may take,
+        ld      (nleft),a       ; bytes it may take,
         ld      a,(rlen)
         ld      c,a             ; C = where the read's end,
         ld      a,(rpos)
@@ -503,55 +506,91 @@ nf_0:   ld      a,(_ns_budget)
         adc     a,0
         ld      d,a             ; DE = where the frame's next byte goes
 nf_loop:
+        ld      a,(drem)
+        or      a
+        jr      nz,nf_run
+        ; a count, or a frame's end
+nf_code:
         ld      a,l
         cp      c
-        jr      nc,nf_out
+        jp      nc,nf_out
+        ld      a,(nleft)
+        or      a
+        jp      z,nf_out
+        dec     a
+        ld      (nleft),a
         ld      a,(hl)
         inc     l
         or      a
         jr      z,nf_zero
-        ex      af,af'
-        ld      a,e
-        sub     _ns_fbuf & 255
-        cp      FMAX - 1
-        jr      nc,nf_long      ; too long: wait for the next 0
-        ld      a,(drem)
+        ld      b,a
+        ld      a,(dbad)
         or      a
-        jr      nz,nf_data
-        ; a count: so many bytes to the next; and a 0 stood where the last
-        ; count was, unless that was 255
+        jr      nz,nf_code      ; (a frame too long: on to its end)
         ld      a,(dzero)
+        add     a,e
+        sub     _ns_fbuf & 255
+        add     a,b             ; what the frame would have with this count's bytes
+        jr      c,nf_long
+        cp      FMAX + 1
+        jr      nc,nf_long
+        ld      a,(dzero)       ; a 0 stood where the last count was, unless that was 255
         or      a
         jr      z,nf_c1
         xor     a
         ld      (de),a
         inc     de
-nf_c1:  ex      af,af'
+nf_c1:  ld      a,b
         dec     a
         ld      (drem),a
         cp      $FE
         ld      a,0
         adc     a,a
         ld      (dzero),a
-        djnz    nf_loop
-        jr      nf_out
-nf_data:
-        dec     a
-        ld      (drem),a
-        ex      af,af'
-        ld      (de),a
-        inc     de
-        djnz    nf_loop
-        jr      nf_out
+        jr      nf_loop
 nf_long:
         ld      a,1
         ld      (dbad),a
-        djnz    nf_loop
-        jr      nf_out
+        jr      nf_code
+        ; a run: as many as are owed, are here, and may be taken
+nf_run: ld      b,a
+        ld      a,c
+        sub     l
+        jr      z,nf_out
+        cp      b
+        jr      nc,nf_r1
+        ld      b,a
+nf_r1:  ld      a,(nleft)
+        or      a
+        jr      z,nf_out
+        cp      b
+        jr      nc,nf_r2
+        ld      b,a
+nf_r2:  ld      a,(nleft)
+        sub     b
+        ld      (nleft),a
+        ld      a,(drem)
+        sub     b
+        ld      (drem),a
+nf_r3:  ld      a,(hl)
+        or      a
+        jr      z,nf_early
+        ld      (de),a
+        inc     l
+        inc     de
+        djnz    nf_r3
+        jr      nf_loop
+nf_early:                       ; (a 0 where a byte was owed: those not taken are owed still, and not counted)
+        ld      a,(drem)
+        add     a,b
+        ld      (drem),a
+        ld      a,(nleft)
+        add     a,b
+        ld      (nleft),a
+        jp      nf_code
         ; a frame's end (if a frame there was)
 nf_zero:
         push    hl
-        push    bc
         ld      a,e
         sub     _ns_fbuf & 255
         ld      (dlen),a
@@ -566,13 +605,14 @@ nf_zero:
         ld      (drem),a
         ld      (dzero),a
         ld      (dbad),a
+        ld      a,(rlen)
+        ld      c,a
         ld      a,e
         ld      de,_ns_fbuf
-        pop     bc
         pop     hl
         or      a
-        jr      nz,nf_got
-        djnz    nf_loop
+        jp      z,nf_code
+        jr      nf_got
 nf_out: ld      a,e
         sub     _ns_fbuf & 255
         ld      (dlen),a
@@ -587,4 +627,143 @@ nf_got: ld      c,a
         add     a,(hl)
         ld      (hl),a
         ld      l,c
+        ret
+
+; uint8_t snap_take(void): a moment has come (in ns_fbuf, run_len bytes of
+; it): its head kept (snap), the lamps' count taken if it is the sooner,
+; the other cars (ours left out, four at the most). L = 1 if its phase, our
+; place or our laps are not the last one's.
+MACRO   STCAR k, loop, take
+loop:   ld      a,b
+        or      a
+        ld      a,k
+        jp      z,st_n
+        ld      a,(ix+0)
+        and     7
+        ld      e,a
+        ld      a,(_race_mine)
+        cp      e
+        jr      nz,take
+        ld      e,G_CAR         ; (ours)
+        add     ix,de
+        dec     b
+        jr      loop
+take:   ld      a,e
+        ld      (_o_seat + k),a
+        ld      a,(ix+0)
+        rrca
+        rrca
+        rrca
+        and     31
+        ld      (_o_flags + k),a
+        ld      a,(ix+1)
+        ld      (_o_slice_lo + k),a
+        ld      a,(ix+2)
+        ld      (_o_slice_hi + k),a
+        xor     a
+        ld      (_o_frac_lo + k),a
+        ld      a,(ix+3)
+        ld      (_o_frac_hi + k),a
+        ld      a,(ix+4)
+        ld      (_o_lat + k),a
+        ld      a,(ix+5)        ; its speed, a 64th of it
+        ld      e,a
+        rrca
+        rrca
+        and     $3F
+        ld      (_o_speed_hi + k),a
+        ld      a,e
+        rrca
+        rrca
+        and     $C0
+        ld      (_o_speed_lo + k),a
+        ld      a,(ix+6)
+        ld      (_o_wheel + k),a
+        ld      e,G_CAR
+        add     ix,de
+        dec     b
+ENDM
+        PUBLIC  _snap_take
+        EXTERN  _snap, _run_len, _green, _race_mine
+        EXTERN  _o_n, _o_seat, _o_flags, _o_slice_lo, _o_slice_hi, _o_frac_lo, _o_frac_hi
+        EXTERN  _o_speed_lo, _o_speed_hi, _o_lat, _o_wheel
+        defc    G_PHASE = 2
+        defc    G_GREEN = 3
+        defc    G_PLACE = 8
+        defc    G_LAPS = 9
+        defc    G_NCARS = 12
+        defc    G_CARS = 13
+        defc    G_CAR = 7
+        defc    PH_QLIGHTS = 1
+        defc    PH_LIGHTS = 4
+_snap_take:
+        ld      a,(_run_len)
+        cp      1 + G_CARS
+        ld      l,0
+        ret     c
+        ld      hl,_ns_fbuf + 1
+        ld      de,_snap
+        ld      bc,G_CARS
+        ldir
+        ; on the lamps: how long till the green, if this says sooner
+        ld      a,(_snap + G_PHASE)
+        rrca
+        rrca
+        rrca
+        rrca
+        and     15
+        cp      PH_QLIGHTS
+        jr      z,st_g
+        cp      PH_LIGHTS
+        jr      nz,st_c
+st_g:   ld      hl,(_snap + G_GREEN)
+        ld      de,(_green)
+        or      a
+        sbc     hl,de
+        jr      nc,st_c
+        add     hl,de
+        ld      (_green),hl
+        ; the cars, unless the frame was cut short (they stay as they were)
+st_c:   ld      a,(_snap + G_NCARS)
+        ld      b,a
+        add     a,a
+        add     a,a
+        add     a,a
+        sub     b
+        add     a,1 + G_CARS
+        ld      c,a
+        ld      a,(_run_len)
+        cp      c
+        jp      c,st_seen
+        push    ix
+        ld      ix,_ns_fbuf + 1 + G_CARS
+        ld      d,0
+        STCAR   0, st_0, st_0t
+        STCAR   1, st_1, st_1t
+        STCAR   2, st_2, st_2t
+        STCAR   3, st_3, st_3t
+        ld      a,4             ; (the rest are further off)
+st_n:   ld      (_o_n),a
+        pop     ix
+st_seen:
+        ld      hl,seen
+        ld      c,0
+        ld      a,(_snap + G_PHASE)
+        cp      (hl)
+        jr      z,st_s1
+        ld      (hl),a
+        inc     c
+st_s1:  inc     hl
+        ld      a,(_snap + G_PLACE)
+        cp      (hl)
+        jr      z,st_s2
+        ld      (hl),a
+        ld      c,1
+st_s2:  inc     hl
+        ld      a,(_snap + G_LAPS)
+        cp      (hl)
+        jr      z,st_s3
+        ld      (hl),a
+        ld      c,1
+st_s3:  ld      l,c
         ret

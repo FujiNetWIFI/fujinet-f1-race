@@ -52,7 +52,7 @@ void rig_stick(void);
 #endif
 
 uint8_t hud_gear, hud_sec;      /* the gear and the second the words show */
-static uint8_t pend, fpend, tick_due, tickn, held, paused, say_in, say_due, seen[3];
+static uint8_t pend, fpend, tick_due, tickn, held, paused, say_in, say_due;
 static uint16_t at;
 
 /* two digits of 0 to 59, and the hundredths that a sixtieth is */
@@ -235,48 +235,8 @@ static void say(void)
 
 /* A moment: its head kept (snap), the lamps' count taken if it is the
  * sooner, the other cars (ours left out); 1 if its phase, our place or our
- * laps are not the last one's. */
-static uint8_t moment(void)
-{
-    const uint8_t *p = nst_buf + 1 + G_CARS;
-    uint8_t n, k = 0, ph, c;
-    uint16_t g;
-    if (run_len < 1 + G_CARS)
-        return 0;
-    memcpy(snap, nst_buf + 1, G_CARS);
-    ph = snap[G_PHASE] >> 4;
-    if (ph == PH_QLIGHTS || ph == PH_LIGHTS) {
-        g = snap[G_GREEN] | (uint16_t)snap[G_GREEN + 1] << 8;
-        if (g < green)
-            green = g;
-    }
-    n = snap[G_NCARS];
-    if ((uint8_t)(1 + G_CARS + n * G_CAR) <= run_len) {     /* (cut short: the cars stay as they were) */
-        for (; n; --n, p += G_CAR) {
-            c = p[0] & 7;
-            if (c == race_mine || k >= MAX_CARS)
-                continue;
-            o_seat[k] = c;
-            o_flags[k] = p[0] >> 3;
-            o_slice_lo[k] = p[1];
-            o_slice_hi[k] = p[2];
-            o_frac_lo[k] = 0;
-            o_frac_hi[k] = p[3];
-            o_lat[k] = p[4];
-            o_speed_hi[k] = p[5] >> 2;      /* its speed, a 64th of it */
-            o_speed_lo[k] = p[5] << 6;
-            o_wheel[k] = p[6];
-            ++k;
-        }
-        o_n = k;
-    }
-    if (snap[G_PHASE] == seen[0] && snap[G_PLACE] == seen[1] && snap[G_LAPS] == seen[2])
-        return 0;
-    seen[0] = snap[G_PHASE];
-    seen[1] = snap[G_PLACE];
-    seen[2] = snap[G_LAPS];
-    return 1;
-}
+ * laps are not the last one's. (nslink.asm) */
+uint8_t snap_take(void);
 
 /* what has come from the server */
 static void link(void)
@@ -303,7 +263,7 @@ static void link(void)
             fpend = RUN_FRAME;  /* (the caller's: no more is taken until it has had it) */
             return;
         }
-        if (moment()) {
+        if (snap_take()) {
             fpend = RUN_PHASE;
             return;
         }
@@ -317,6 +277,18 @@ static void link(void)
 }
 #endif
 
+/* A rig's build with RIG_MARKS: the chip's line count at each step of the
+ * frame's work (rig_m: the top, the steps, the eye, the set given, the
+ * sprites, the cuts and the set handed over, the colours, the look, the
+ * link), for tools that read where a frame's time goes while a live race
+ * runs. */
+#ifdef RIG_MARKS
+__sfr __at 0x7E RIG_V;
+uint8_t rig_m[9];
+#define RM(i) (rig_m[i] = RIG_V)
+#else
+#define RM(i)
+#endif
 /* uint8_t race_run(void): frames, until there is something for the caller */
 uint8_t race_run(void)
 {
@@ -357,6 +329,7 @@ uint8_t race_run(void)
         }
         if (!(++tickn & run_every))
             tick_due = 1;
+        RM(0);
         stick();
         n = plat_ticks();
         if (race_hold)
@@ -377,23 +350,30 @@ uint8_t race_run(void)
             car_wheel = o_wheel[0];
         }
         upkeep();
+        RM(1);
         /* The picture, into the set that is being made: the rows' slices,
          * and the slide at the eye; the loop does the sums from there.
          * Then the sprites of the set it did them for last, which is the
          * next frame's; and what is in sight now. */
         road_pre();
+        RM(2);
         road_w();
         disp_go();
+        RM(3);
         slot2_rom(BANK_SPR);    /* (the sprites' code and the cuts': no circuit there meanwhile) */
         if (set_place != 0xFF) {
             spr_place();
+            RM(4);
             road_cuts();
             disp_pub();
         }
+        RM(5);
         /* (what the set given just now has besides: any time before its turn) */
         road_ev(set_sum);
+        RM(6);
         spr_look(set_sum);
         slot2_ram();
+        RM(7);
         ++race_drawn;
 #ifndef TEST_NO_NET
         link();
@@ -401,5 +381,6 @@ uint8_t race_run(void)
             say();
 #endif
         words();
+        RM(8);
     }
 }

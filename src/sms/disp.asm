@@ -68,6 +68,8 @@ _set_place:  defs 1             ; the one whose sums are done: its sprites are n
 pub:         defs 1             ; ...and one handed over, for the blank to show ($FF: none),
 pub_sat:     defs 1             ; with its table of sprites
 cuts_due:    defs 1
+mark_go:     defs 1             ; the chip's line count when the last set was given to the loop,
+mark_pub:    defs 1             ; and when the last was handed to the blank
 sat_pose:    defs 1             ; the player's car's first tile in the chip's table ($FF: none)
 shown:       defs 1             ; the one on the screen
 live:        defs 1             ; $FF: none has been yet
@@ -116,6 +118,8 @@ _slot2_ram:
 ; set given to the loop before has its sums: its sprites are next. The
 ; next set is the one to make.
 _disp_go:
+        in      a,(VDP_V)       ; (a rig reads where in the frame: mark_go, mark_pub)
+        ld      (mark_go),a
         call    given
         ld      a,(_set_sum)
         ld      (_set_place),a
@@ -170,6 +174,8 @@ _disp_busy:
 ; void disp_pub(void): the sprites of set_place are made (and the tiles to
 ; cut: road_cuts): it is on the screen from the next blank.
 _disp_pub:
+        in      a,(VDP_V)
+        ld      (mark_pub),a
         ld      a,(_sat_made)
         ld      (pub_sat),a
         xor     1
@@ -921,10 +927,34 @@ hu_sp:  bit     1,c
         call    hud_run
         pop     bc
 hu_gr:  bit     2,c
-        ret     z
+        jr      z,hu_pl
+        push    bc
         ld      de,VR_MAPA + $4000 + 2 * 62
         ld      hl,_hud + 62
         ld      b,1
+        call    hud_run
+        pop     bc
+hu_pl:  bit     4,c             ; the place
+        jr      z,hu_lap
+        push    bc
+        ld      de,VR_MAPA + $4000 + 2 * 26
+        ld      hl,_hud + 26
+        ld      b,5
+        call    hud_run
+        pop     bc
+hu_lap: bit     5,c             ; the lap
+        jr      z,hu_mid
+        push    bc
+        ld      de,VR_MAPA + $4000 + 2 * 1
+        ld      hl,_hud + 1
+        ld      b,10
+        call    hud_run
+        pop     bc
+hu_mid: bit     6,c             ; the lamps, or a word
+        ret     z
+        ld      de,VR_MAPA + $4000 + 2 * 42
+        ld      hl,_hud + 42
+        ld      b,14
 ; B letters from HL into the map at DE: a letter's tile from the font's
 ; table; 1 and 2 are a lamp lit and a lamp out
 hud_run:
