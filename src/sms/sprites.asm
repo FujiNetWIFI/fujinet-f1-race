@@ -53,7 +53,7 @@ lk_from:    defs 2
 pl_set:     defs 2
 pl_pages:   defs 2
 pl_zmax:    defs 2
-bands:      defs 27             ; sprites in each band of eight lines
+bands:      defs 28             ; sprites in each band of eight lines
 satn:       defs 1
 cdz:        defs 2
 ccls:       defs 1
@@ -299,6 +299,29 @@ lk_th:  ld      hl,(th_p)
         ld      d,(hl)
         inc     hl
         ld      c,(hl)          ; its kind, its side, turned over
+        ; first what is cheap to say: over the road, or a kind not drawn
+        ld      a,c
+        and     $30
+        jp      z,lk_far        ; over the road (it is still asked how far: one out of sight ends the looking)
+        ld      a,c
+        and     7
+        ld      l,a
+        ld      h,0
+        ld      a,c
+        ld      bc,th_class
+        add     hl,bc
+        ld      c,a
+        ld      a,(hl)
+        cp      $FF
+        jp      z,lk_far        ; a grandstand, the gantry
+        cp      4
+        jr      nz,lk_t0a
+        bit     6,c
+        jr      z,lk_t0a
+        inc     a               ; an arrow that points left
+lk_t0a: ld      b,a             ; B its kind as a picture's
+        ; how far in front of the eye: slices (nine and more are out of
+        ; sight, and so is every thing after), then 256ths
         ex      de,hl
         ld      de,(eyeslice)
         or      a
@@ -308,81 +331,69 @@ lk_th:  ld      hl,(th_p)
         add     hl,de
 lk_t1:  ld      a,h
         or      a
-        jp      nz,lk_done      ; too far: and so is every one after it
-        ld      a,(eyefrac)
-        or      a
-        jr      z,lk_t2
-        neg
-        ld      e,a
+        jp      nz,lk_done
         ld      a,l
-        or      a
-        jp      z,lk_tn         ; on the eye's slice, and the eye is into it: behind
-        dec     a
+        cp      9
+        jp      nc,lk_done
         ld      h,a
-        ld      l,e
-        jr      lk_t3
-lk_t2:  ld      h,l
+        ld      a,(eyefrac)
+        neg
         ld      l,a
-lk_t3:  ld      de,Z_THINGS + 1
-        or      a
-        sbc     hl,de
-        add     hl,de
-        jp      nc,lk_done      ; out of sight: and so is every one after it
-        ld      de,Z_NEAR
-        or      a
-        sbc     hl,de
-        add     hl,de
-        jp      c,lk_tn         ; nearer than the nearest row
-        ld      a,c
-        and     $30
-        jp      z,lk_tn         ; over the road
-        ld      de,1537
-        or      a
-        sbc     hl,de
-        add     hl,de
+        jr      z,lk_t2
+        dec     h
+        jp      m,lk_tn         ; on the eye's slice, and the eye is into it: behind
+lk_t2:  ld      a,h             ; HL = 256ths on
+        cp      6
         jr      nc,lk_t4
-        ld      de,zinv - 1
+        or      a
+        jr      nz,lk_t3
+        ld      a,l
+        cp      Z_NEAR
+        jp      c,lk_tn         ; nearer than the nearest row
+lk_t3:  ld      de,zinv - 1     ; its row: the first as far off as it
         add     hl,de
-        ld      b,(hl)
+        ld      e,(hl)
         jr      lk_t5
-lk_t4:  ld      de,Z_87 + 1     ; (past the table: row 87 or 88)
-        ld      b,FAR_W
+lk_t4:  ld      de,Z_THINGS + 1 ; (past the table: row 87 or 88, or out of sight)
         or      a
         sbc     hl,de
+        add     hl,de
+        jp      nc,lk_done
+        ld      de,Z_87 + 1
+        or      a
+        sbc     hl,de
+        ld      e,FAR_W
         jr      c,lk_t5
-        inc     b
-lk_t5:  ld      a,c             ; B the row. Its kind, as a picture's
-        and     7
-        ld      e,a
-        ld      d,0
-        ld      hl,th_class
-        add     hl,de
-        ld      a,(hl)
-        cp      $FF
-        jp      z,lk_tn         ; a grandstand, the gantry: not drawn
-        cp      4
-        jr      nz,lk_t6
-        bit     6,c
-        jr      z,lk_t6
-        inc     a               ; an arrow that points left
-lk_t6:  ld      (ccls),a
+        inc     e
+lk_t5:  ld      d,0             ; E the row: the kind's width there
+        ld      a,b
         add     a,a
-        ld      e,a
-        ld      hl,pr_tab
-        add     hl,de
+        ld      l,a
+        ld      h,d
+        push    bc
+        ld      bc,pr_tab
+        add     hl,bc
+        pop     bc
         ld      a,(hl)
         inc     hl
         ld      h,(hl)
         ld      l,a
-        ld      e,b
         add     hl,de
-        ld      a,(hl)          ; its width on the row
+        ld      a,(hl)
         cp      $FF
-        jr      z,lk_tn
-        ld      (cwi),a
+        jr      z,lk_tn         ; too small to draw
+        ; into the list: its kind, row, width
+        ld      hl,(lk_at)
+        ld      (hl),b
+        inc     hl
+        ld      (hl),e
+        inc     hl
+        ld      (hl),a
+        inc     hl
+        push    hl
         ; across: 98 or 124 sixty-fourths of the half width (a tree's), right or left
         ld      hl,sp_r98
-        ld      a,(ccls)
+        ld      a,b
         cp      2
         jr      nz,lk_t7
         ld      hl,sp_r124
@@ -400,15 +411,7 @@ lk_t8:  add     hl,de
         ld      e,a
         sbc     a,a
         ld      d,a             ; (to the left: less than nothing; D was 0)
-lk_t9:  ld      hl,(lk_at)
-        ld      a,(ccls)
-        ld      (hl),a
-        inc     hl
-        ld      (hl),b
-        inc     hl
-        ld      a,(cwi)
-        ld      (hl),a
-        inc     hl
+lk_t9:  pop     hl
         ld      (hl),e
         inc     hl
         ld      (hl),d
@@ -432,6 +435,20 @@ lk_tn:  ld      hl,left
         ld      hl,_things
 lk_t10: ld      (th_p),hl
         jp      lk_th
+        ; not to be drawn: but nine slices on and it ends the looking
+lk_far: ex      de,hl
+        ld      de,(eyeslice)
+        or      a
+        sbc     hl,de
+        jr      nc,lk_f1
+        ld      de,(_road_slices)
+        add     hl,de
+lk_f1:  ld      a,h
+        or      a
+        jr      nz,lk_done
+        ld      a,l
+        cp      9
+        jr      c,lk_tn
 lk_done:
         ; the things, the nearest first
         ld      a,(tvi)
@@ -679,12 +696,21 @@ _spr_place:
         call    lk_of
         call    jobs
         ; the bands: none has a sprite, but the player's car's four
-        ld      hl,bands
-        ld      b,27
-        xor     a
-sp_2:   ld      (hl),a
-        inc     hl
-        djnz    sp_2
+        ld      hl,0
+        ld      (bands),hl
+        ld      (bands+2),hl
+        ld      (bands+4),hl
+        ld      (bands+6),hl
+        ld      (bands+8),hl
+        ld      (bands+10),hl
+        ld      (bands+12),hl
+        ld      (bands+14),hl
+        ld      (bands+16),hl
+        ld      (bands+18),hl
+        ld      (bands+20),hl
+        ld      (bands+22),hl
+        ld      (bands+24),hl
+        ld      (bands+26),hl
         ld      hl,bands + OWN_BAND
         ld      a,4
         ld      (hl),a
