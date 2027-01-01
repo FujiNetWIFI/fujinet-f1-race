@@ -69,7 +69,7 @@ def main():
             blocks.append(cur)
             cur = []
     keep = set(range(0, len(blocks), max(1, len(blocks) // arg.n)))
-    ops, shots = [], []
+    ops, shots = ['{"w",600}'], []       # (the console's own start first: its maker's name, ten seconds of it)
     for n, block in enumerate(blocks):
         for line in block:
             f = line.split()
@@ -91,7 +91,7 @@ def main():
                           "-snapshot_directory", out, "-snapview", "native", "-cfg_directory", out, "-nvram_directory", out,
                           "-seconds_to_run", "600"],
                          cwd=out, capture_output=True, text=True, timeout=900)
-    pngs = sorted(glob.glob(out + "/**/*.png", recursive=True))
+    pngs = sorted(glob.glob(out + "/**/*.png", recursive=True))[::3]     # (MAME's console has three screens: the television, and the glasses' two)
     if len(pngs) != len(shots):
         sys.exit("mamecheck: %d pictures of %d: %s" % (len(pngs), len(shots), res.stderr[-600:]))
     wrong = pixels = 0
