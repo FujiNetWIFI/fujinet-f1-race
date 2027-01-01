@@ -36,7 +36,7 @@
         defc    FAR_W = 87
 
         PUBLIC  _spr_reset, _spr_look, _spr_place, _sat_made, sat_bufs, lk_sets, _liv_tab
-        PUBLIC  job_state, job_area, job_cell, job_n, job_src, lk_cr
+        PUBLIC  job_state, job_area, job_cell, job_n, job_src, car_cr
         EXTERN  _set_place, set_of, row_r8, zinv, zrow
         EXTERN  sp_zfar, spr_cars, sp_ownsat, sp_recs, sp_own, sp_ptr, sp_wide, sp_w, sp_hw, sp_r98, sp_l98, sp_r124, sp_l124, car_at, car_cells
         EXTERN  _car_wheel, _o_n, _o_seat, _o_slice_lo, _o_slice_hi, _o_frac_hi, _o_lat
@@ -79,6 +79,8 @@ slot_wi:    defs CARS           ; the width each car's area has ($FF: none)
 slot_area:  defs CARS           ; which area is each car's,
 spare:      defs 1              ; and the one that is no one's
 want_wi:    defs CARS
+seat_was:   defs CARS           ; the seats car_cr was made for
+car_cr:     defs 2 * CARS       ; the four cars' two colours each
 job_state:  defs 1              ; 0 none; 1 the blank is loading; 2 loaded; 3 the areas have changed hands
 job_slot:   defs 1
 job_wi:     defs 1
@@ -107,6 +109,9 @@ sr_2:   ld      (hl),a          ; areas 0 to 3, and the spare is 4
 sr_3:   ld      (hl),$FF
         inc     hl
         djnz    sr_3
+        ld      hl,$FFFF
+        ld      (seat_was),hl
+        ld      (seat_was+2),hl
         xor     a
         ld      (job_state),a
         ld      (_sat_made),a
@@ -114,16 +119,6 @@ sr_3:   ld      (hl),$FF
         ld      (sat_bufs + 2 * SAT_SIZE - 1),a
         ld      hl,$FFFF
         ld      (tvs),hl
-        ret
-
-; HL = the four cars' colours in set A's list
-lk_cr:  ld      hl,lk_sets + LK_CR
-        or      a
-        ret     z
-        ld      de,LK_SIZE
-lc_1:   add     hl,de
-        dec     a
-        jr      nz,lc_1
         ret
 
 ; IY = set A's list
@@ -241,12 +236,23 @@ lk_c2:  pop     af
 lk_cn:  inc     ixl
         jp      lk_car
 lk_cars:
-        ; the four cars' two colours each, as their seats have them
-        push    iy
-        pop     hl
-        ld      de,LK_CR
-        add     hl,de
-        ex      de,hl
+        ; the four cars' two colours each, as their seats have them: made
+        ; again when a seat is another's (the blank writes them: car_cr)
+        ld      hl,(_o_seat)
+        ld      de,(seat_was)
+        or      a
+        sbc     hl,de
+        jr      nz,lk_cr0
+        ld      hl,(_o_seat+2)
+        ld      de,(seat_was+2)
+        or      a
+        sbc     hl,de
+        jr      z,lk_cr2
+lk_cr0: ld      hl,(_o_seat)
+        ld      (seat_was),hl
+        ld      hl,(_o_seat+2)
+        ld      (seat_was+2),hl
+        ld      de,car_cr
         ld      hl,_o_seat
         ld      b,CARS
 lk_cr1: ld      a,(hl)
@@ -265,6 +271,7 @@ lk_cr1: ld      a,(hl)
         inc     bc
         pop     hl
         djnz    lk_cr1
+lk_cr2:
         push    iy
         pop     hl
         inc     hl

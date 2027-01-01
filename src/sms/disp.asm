@@ -52,7 +52,7 @@
         PUBLIC  _frame_count, _vbi_count, _nmi_pal, _sms_pal_probe, _shown_at, _shown_n
         EXTERN  _sets, loop0, loop1, loop2, loop3, _f_sl, _f_sh, _f_dx, _shift_new, _cut_buf, ztab
         EXTERN  bg_runs, bg_tiles, bg_mapa, bg_road, theme_cram, theme_zones, theme_livery, _track_theme, set_of
-        EXTERN  spr_own, spr_things, _liv_tab, _race_livery, sat_bufs, _sat_made, lk_cr
+        EXTERN  spr_own, spr_things, _liv_tab, _race_livery, sat_bufs, _sat_made, car_cr
         EXTERN  job_state, job_area, job_cell, job_n, job_src
         EXTERN  _hud, _hud_new, hud_font, snd_frame
         PUBLIC  _disp_text
@@ -805,8 +805,7 @@ su_3:   ld      a,16 + 8
         out     (VDP_CTRL),a
         ld      a,$C0
         out     (VDP_CTRL),a
-        ld      a,(shown)
-        call    lk_cr
+        ld      hl,car_cr
         ld      bc,$0800 + VDP_DATA
         otir
         ret

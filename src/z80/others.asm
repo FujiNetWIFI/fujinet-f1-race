@@ -41,6 +41,9 @@ _others_step:
         or      a
         jr      z,os_done
         ld      b,a
+        ld      a,(touch)
+        or      a
+        jr      z,os_plain
 os_car: ld      e,b
         dec     e
         ld      d,0
@@ -118,3 +121,91 @@ os_done:
         ld      a,(hit)
         ld      l,a
         ret
+
+; No touching (qualifying, or a car that watches): each car's fraction on
+; by its speed, and its slice when that goes round; a car's own code, its
+; places written in.
+os_plain:
+        ld      a,(_o_n)
+        cp      1
+        jp      c,os_done
+        ld      a,(_o_frac_lo+0)
+        ld      hl,_o_speed_lo+0
+        add     a,(hl)
+        ld      (_o_frac_lo+0),a
+        ld      a,(_o_frac_hi+0)
+        ld      hl,_o_speed_hi+0
+        adc     a,(hl)
+        ld      (_o_frac_hi+0),a
+        jr      nc,os_p0
+        ld      de,0
+        call    os_slice
+os_p0:
+        ld      a,(_o_n)
+        cp      2
+        jp      c,os_done
+        ld      a,(_o_frac_lo+1)
+        ld      hl,_o_speed_lo+1
+        add     a,(hl)
+        ld      (_o_frac_lo+1),a
+        ld      a,(_o_frac_hi+1)
+        ld      hl,_o_speed_hi+1
+        adc     a,(hl)
+        ld      (_o_frac_hi+1),a
+        jr      nc,os_p1
+        ld      de,1
+        call    os_slice
+os_p1:
+        ld      a,(_o_n)
+        cp      3
+        jp      c,os_done
+        ld      a,(_o_frac_lo+2)
+        ld      hl,_o_speed_lo+2
+        add     a,(hl)
+        ld      (_o_frac_lo+2),a
+        ld      a,(_o_frac_hi+2)
+        ld      hl,_o_speed_hi+2
+        adc     a,(hl)
+        ld      (_o_frac_hi+2),a
+        jr      nc,os_p2
+        ld      de,2
+        call    os_slice
+os_p2:
+        ld      a,(_o_n)
+        cp      4
+        jp      c,os_done
+        ld      a,(_o_frac_lo+3)
+        ld      hl,_o_speed_lo+3
+        add     a,(hl)
+        ld      (_o_frac_lo+3),a
+        ld      a,(_o_frac_hi+3)
+        ld      hl,_o_speed_hi+3
+        adc     a,(hl)
+        ld      (_o_frac_hi+3),a
+        jr      nc,os_p3
+        ld      de,3
+        call    os_slice
+os_p3:
+        jp      os_done
+; car E's slice on by one, round the lap
+os_slice:
+        ld      hl,_o_slice_lo
+        add     hl,de
+        inc     (hl)
+        ld      c,(hl)
+        ld      hl,_o_slice_hi
+        add     hl,de
+        jr      nz,os_s1
+        inc     (hl)
+os_s1:  ld      a,(_road_slices)
+        cp      c
+        ret     nz
+        ld      a,(_road_slices+1)
+        cp      (hl)
+        ret     nz
+        ld      (hl),0
+        ld      hl,_o_slice_lo
+        add     hl,de
+        ld      (hl),0
+        ret
+
