@@ -9,9 +9,13 @@
         INCLUDE "tail.inc"
         ORG     $1000
         lda     MENT
+        cmp     #ENRACE
+        bne     INR
+        jmp     IRACE
+INR:
         cmp     #ENSEEK
         bne     IN0
-        jsr     SEEK
+ISEEK:  jsr     SEEK
         lda     #ENFRAME
         sta     MENT
         lda     #BKBOOT
@@ -79,6 +83,21 @@ IN9:    lda     #1
 IN10:   lda     FNBGEN
         cmp     MTMP
         beq     IN10
+        jsr     LABELS
+        IFDEF   LINKED          ; (the link's build: the circuit is the server's)
+        lda     #ENCOLD
+        sta     MENT
+        lda     #BKNET
+        jmp     MGOTO
+        ENDIF
+        jsr     LOAD
+        jsr     SEEK
+        lda     #ENFRAME
+        sta     MENT
+        lda     #BKBOOT
+        jmp     MGOTO
+; LABELS -- the race's two rows of words
+LABELS:
         ldx     #0
         lda     #12
 IN11:   sta     FNRSEL+FH_TROW
@@ -98,12 +117,30 @@ IN13:   lda     FNBTXG
         lda     #13
         cpx     #72
         bne     IN11
-        jsr     LOAD
-        jsr     SEEK
-        lda     #ENFRAME
-        sta     MENT
-        lda     #BKBOOT
-        jmp     MGOTO
+        rts
+; the race begins: its two rows of words, the eye, the window from there
+IRACE:  jsr     LABELS
+        sec
+        lda     CFRAC+1
+        sbc     #160
+        sta     EFRAC
+        lda     CSLICE
+        sbc     #0
+        sta     ESLICE
+        lda     CSLICE+1
+        sbc     #0
+        sta     ESLICE+1
+        bcs     RA1
+        lda     PSLEN
+        sbc     #0
+        sta     ESLICE
+        lda     PSLEN+1
+        sbc     #0
+        sta     ESLICE+1
+RA1:    lda     CLAT+1
+        sta     ELAT
+        jmp     ISEEK
+
 ; LOAD -- the circuit (the spike's: from here) into the path buffers, and
 ; its sizes into page 1
 LOAD:   lda     #CRUNS&255

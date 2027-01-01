@@ -214,6 +214,11 @@ SKYL:   sta     WSYNC
 
 ; the words are drawn, and the overscan's timer is set (swords.asm)
 OVER:
+        bit     NF              ; (no race: the link's own frames)
+        bpl     OVN
+        lda     #BKNET
+        jmp     MGOTO
+OVN:
         lda     SHAPE           ; (the rig's drive)
         cmp     #$C0
         bne     OVS

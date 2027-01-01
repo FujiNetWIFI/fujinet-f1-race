@@ -9,6 +9,7 @@ BKROAD4 EQU     5
 BKWORK  EQU     7               ; the overscan's work
 BKWIN   EQU     11              ; the circuit's window kept filled
 BKWORDS EQU     10              ; the words under the road
+BKNET   EQU     12              ; the link, and the frames without a race
 BKPROJ  EQU     9               ; what stands on the road, onto the screen
 BKTEST  EQU     8               ; (the rig's: the car's scripted drive)
 BKINIT  EQU     6               ; the cartridge's pages filled, once
@@ -20,6 +21,7 @@ ENFRAME EQU     1               ; the boot bank: the road is drawn, the overscan
 ENSEEK  EQU     4               ; the init bank: the window filled from the eye's slice on
 ENBUSY  EQU     5               ; the words' bank: the cartridge's blit is spoken for
 ENPTRS  EQU     6               ; the projection's bank: the kernel's pointers
+ENRACE  EQU     8               ; the init bank: a race begins
 ENSKY3  EQU     7               ; the boot bank: and back from them
 ENOVER  EQU     3               ; the boot bank: the picture is done, the overscan
 ENSKY   EQU     2               ; the boot bank: the sky's lines go on
@@ -106,6 +108,28 @@ CTMP1   EQU     SHARE2+2
         VAR     CLKS,1          ;   seconds, two digits
         VAR     CLKMT,1         ;   minutes, and tenths
         VAR     KMHB,1          ; the speed's tens and units
+
+        ; the link (snet.asm)
+        VAR     FNSEQ,1         ; the sequence a transaction waits for
+        VAR     NSTATE,1        ; NS_*: what is out (0: nothing)
+        VAR     LTMO,1          ; frames it has been
+        VAR     LCRED,1         ; bytes taken from the stream, mod 256,
+        VAR     LCSNT,1         ;   as last told to the server
+        VAR     LQUIET,1        ; frames since anything was sent
+        VAR     RPOS,1          ; the reply's bytes: the next,
+        VAR     REND,1          ;   and the end
+        VAR     NF,1            ; NF_*
+        VAR     PHASE,1         ; the room's
+        VAR     MYSEAT,1
+        VAR     RREV,1          ; the room held
+        VAR     GREEN,2         ; sixtieths till the lamps go green
+NF_WORDS EQU    $80             ; no race's picture: the link's frame (snet.asm)
+NF_HELLO EQU    $40             ; to be sent: a hello,
+NF_ROOM EQU     $20             ;   the room asked for again,
+NF_PIECE EQU    $10             ;   a piece of the circuit asked for,
+NF_START EQU    $08             ;   the host's start
+NF_TRACK EQU    $04             ; the circuit is held
+NF_HOST EQU     $02             ; we are the host
 
 GNDA    EQU     $C6             ; the ground's two greens,
 GNDB    EQU     GNDA+2

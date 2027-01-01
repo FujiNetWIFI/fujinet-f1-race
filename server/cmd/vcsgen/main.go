@@ -135,6 +135,20 @@ func main() {
 	fmt.Fprintf(&b, "SLICES  EQU     %d\nNRUNS   EQU     %d\nNTHINGS EQU     %d\nNTHNGS1 EQU     %d\nNTHNGS2 EQU     %d\n", t.Slices, len(runs)/2,
 		len(things)/4, min(256, len(things))&255, max(0, len(things)-256))
 	save("circuit.inc")
+	// a thing's kind as it comes from the server: its picture and colour ($FF:
+	// not drawn), how far across
+	var kinds, lats []int
+	for k := range 8 {
+		pic, col, ok := look.VcsThing(uint8(k))
+		v := 3*pic + 16*col
+		if !ok {
+			v = 0xFF
+		}
+		kinds, lats = append(kinds, v), append(lats, track.ThingLat(uint8(k)))
+	}
+	table("TKINDS", "DB", kinds)
+	table("TLATS", "DB", lats)
+	save("kinds.inc")
 	carTables(table)
 	fmt.Fprintf(&b, "CAR_BRAKE EQU %d\nCAR_COAST EQU %d\nCAR_OVER EQU %d\nCAR_OFFTOP EQU %d\nCAR_OFFDRAG EQU %d\nCAR_OFFEDGE EQU %d\nCAR_LATMAX EQU %d\n",
 		car.Brake, car.Coast, car.Over, car.OffTop, car.OffDrag, car.OffEdge>>8, car.LatMax>>8)
