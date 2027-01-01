@@ -7,6 +7,7 @@ BKROAD2 EQU     3
 BKROAD3 EQU     4
 BKROAD4 EQU     5
 BKWORK  EQU     7               ; the overscan's work
+BKTEST  EQU     8               ; (the rig's: the car's scripted drive)
 BKINIT  EQU     6               ; the cartridge's pages filled, once
 NBANKS  EQU     15
 
@@ -31,6 +32,7 @@ ZPC     SET     ZPC+size
         VAR     K0,1            ; (the blank's: a kerb's place as the rows are gone down)
         VAR     K1,1
         VAR     KEND,1
+CBEND   EQU     KEND            ; (car.inc's, in the overscan)
         VAR     BAND,3          ; the rows' bands, a bit each, the farthest first (the kernel shifts them out)
         VAR     BSRC,3          ; (the spike's: what BAND is each frame)
         ; what stands on the road above the player's car: player 0's bytes
@@ -66,6 +68,19 @@ ZPC     SET     ZPC+size
         VAR     MID1,2
         VAR     KLIM,1
         VAR     TKIND,1         ; the thing shown: its picture (and 16 times its colour),
+        ; the player's car (car.inc)
+        VAR     CSLICE,2
+        VAR     CFRAC,2
+        VAR     CSPEED,2
+        VAR     CLAT,2          ; signed: 256ths of a unit, 64 units the road's edge
+        VAR     CWHEEL,1
+        VAR     CGEAR,1
+        VAR     CWRECK,1
+        VAR     CLAPS,1
+        VAR     INSTR,1         ; where the wheel is wanted
+        VAR     INFLG,1         ; IN_*
+        VAR     INHELD,1        ; the stick's up and down, as last seen
+        VAR     HI,1            ; the thing the car comes to next
         VAR     TLAT,1          ;   how far across it stands
 
 GNDA    EQU     $C6             ; the ground's two greens,

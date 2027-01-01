@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"fujif1/internal/car"
 	"fujif1/internal/look"
 	"fujif1/internal/track"
 	"fujif1/tracks"
@@ -111,6 +112,14 @@ func main() {
 	table("THINGS", "DB", things)
 	fmt.Fprintf(&b, "NTHINGS EQU     %d\n", len(things)/4)
 	save("things.inc")
+	table("WBENDS", "DB", bends)
+	save("wbends.inc")
+	carTables(table)
+	fmt.Fprintf(&b, "CAR_BRAKE EQU %d\nCAR_COAST EQU %d\nCAR_OVER EQU %d\nCAR_OFFTOP EQU %d\nCAR_OFFDRAG EQU %d\nCAR_OFFEDGE EQU %d\nCAR_LATMAX EQU %d\n",
+		car.Brake, car.Coast, car.Over, car.OffTop, car.OffDrag, car.OffEdge>>8, car.LatMax>>8)
+	save("cartab.inc")
+	table("SCRIPT", "DB", script())
+	save("script.inc")
 	// the pages themselves, as runs for the boot: page, first byte, how many
 	// (bit 7: one value for all), the bytes; $FF ends them
 	var p strings.Builder
@@ -147,4 +156,56 @@ func main() {
 	if err := os.WriteFile(filepath.Join(dir, "widths.txt"), []byte(strings.Trim(fmt.Sprint(w), "[]")+"\n"), 0o644); err != nil {
 		panic(err)
 	}
+}
+
+// carTables are the car's, from the server's own.
+func carTables(table func(name, word string, vals []int)) {
+	var tlo, thi, acc, turn, clo, chi []int
+	for g, top := range car.Top {
+		tlo, thi = append(tlo, int(top)&255), append(thi, int(top)>>8)
+		for _, a := range car.Accel[g] {
+			acc = append(acc, int(a))
+		}
+	}
+	for v := range car.Turn {
+		turn = append(turn, int(car.Turn[v]))
+		clo, chi = append(clo, int(car.Cent[v])&255), append(chi, int(car.Cent[v])>>8)
+	}
+	table("CTOPLO", "DB", tlo)
+	table("CTOPHI", "DB", thi)
+	table("CACCEL", "DB", acc)
+	table("CTURN", "DB", turn)
+	table("CCENTLO", "DB", clo)
+	table("CCENTHI", "DB", chi)
+}
+
+// script is the drive of internal/car's test, twenty steps an entry: the
+// wheel, IN_*, the bend and 7.
+func script() (out []int) {
+	seed := uint32(12345)
+	next := func() uint32 {
+		seed = seed*1664525 + 1013904223
+		return seed >> 16
+	}
+	bend := 7
+	for range 300 {
+		r := next()
+		flags := 0
+		if r>>2%7 == 0 {
+			flags |= 2
+		} else if r>>11%9 != 0 {
+			flags |= 1
+		}
+		if r>>5%5 == 0 {
+			flags |= 4
+		}
+		if r>>8%11 == 0 {
+			flags |= 8
+		}
+		if r>>14%4 == 0 {
+			bend = int(next() % 15)
+		}
+		out = append(out, (int(r%3)-1)*car.WheelMax&255, flags, bend)
+	}
+	return
 }

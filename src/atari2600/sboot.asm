@@ -119,6 +119,8 @@ CLR:    sta     0,x
         sta     OSLICE
         lda     #20
         sta     OLAT
+        lda     #(SLICES-4)     ; on the grid, a little short of the line
+        sta     CSLICE
         lda     #BKINIT
         jmp     MGOTO           ; (it comes back at FRAME)
 WHITE   EQU     $0E
@@ -131,7 +133,7 @@ FRAME:  lda     #2
         sta     WSYNC
         lda     #0
         sta     VSYNC
-        lda     #43             ; the blank: 37 lines
+        lda     #42             ; the blank: 37 lines
         sta     TIM64T
         ; The rows: the road's sums, the nearest first, most of them in the
         ; blank and the rest in the sky's lines; then the kerbs, from the
@@ -156,10 +158,11 @@ RAW2:   clc
         sta     ROWH,x
         dex
         bpl     RAW2
-VB1:    lda     INTIM
-        bne     VB1
+VB1:    bit     TIMINT
+        bpl     VB1
         sta     WSYNC
-        sta     VBLANK          ; (A = 0)
+        lda     #0
+        sta     VBLANK
         lda     #SKY
         sta     COLUBK
         lda     #0              ; what the kernel begins with
@@ -205,8 +208,8 @@ KERBS:  jsr     HMS
         lda     M1X
         ldx     #3
         jsr     POS
-SKYW:   lda     INTIM
-        bne     SKYW
+SKYW:   bit     TIMINT
+        bpl     SKYW
         ldy     #4
 SKYL:   sta     WSYNC
         dey
@@ -248,9 +251,14 @@ BOTL:   sta     WSYNC
         lda     #2
         sta     WSYNC
         sta     VBLANK
-        lda     #35             ; the overscan: 30 lines
+        lda     #34             ; the overscan: 30 lines
         sta     TIM64T
-        lda     #BKWORK         ; the overscan's work (swork.asm), which comes back at OV1
+        lda     SHAPE           ; (the rig's drive)
+        cmp     #$C0
+        bne     OV0
+        lda     #BKTEST
+        jmp     MGOTO
+OV0:    lda     #BKWORK         ; the overscan's work (swork.asm), which comes back at OV1
         jmp     MGOTO
 OV1:    bit     SHAPE           ; the next frame's sums begun
         bmi     OVW
@@ -262,8 +270,8 @@ OV1:    bit     SHAPE           ; the next frame's sums begun
         ldx     #ROWS-1
         lda     #EARLY
         jsr     SUMTO
-OVW:    lda     INTIM
-        bne     OVW
+OVW:    bit     TIMINT
+        bpl     OVW
         jmp     FRAME
         ; The kerbs. A kerb's place is in steps of four clocks: the left
         ; one's is a step left of the road's left edge, the right one's the
@@ -635,9 +643,9 @@ SU2:    sta     ROWX,x
         cpx     KEND
         bne     SUMS
         rts
-EARLY   EQU     18
-SPLIT   EQU     2
-SKYT    EQU     90
+EARLY   EQU     21
+SPLIT   EQU     4
+SKYT    EQU     89
         INCLUDE "zrows.inc"
         INCLUDE "sums.inc"
         END
