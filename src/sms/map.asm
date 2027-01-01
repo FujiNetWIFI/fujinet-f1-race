@@ -18,7 +18,8 @@
 
 ;   banks 2-   slot 2's, when the program asks (disp.asm): the loop that
 ;              slides the road, four copies in two banks; the race's tiles
-;              and colours; the other cars' tiles
+;              and colours; the other cars' tiles; the sprites' code and tables and the
+;              tiles' cuts (run.c has that bank in while they run)
         SECTION LOOPA
         org     $8000
         SECTION LOOPB
@@ -26,6 +27,8 @@
         SECTION RDATA
         org     $8000
         SECTION CARS
+        org     $8000
+        SECTION SPRB
         org     $8000
 
         SECTION code_user

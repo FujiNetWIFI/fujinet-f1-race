@@ -372,6 +372,7 @@ uint8_t race_run(void)
         road_pre();
         road_w();
         disp_go();
+        slot2_rom(BANK_SPR);    /* (the sprites' code and the cuts': no circuit there meanwhile) */
         if (set_place != 0xFF) {
             spr_place();
             road_cuts();
@@ -380,6 +381,7 @@ uint8_t race_run(void)
         /* (what the set given just now has besides: any time before its turn) */
         road_ev(set_sum);
         spr_look(set_sum);
+        slot2_ram();
         ++race_drawn;
 #ifndef TEST_NO_NET
         link();

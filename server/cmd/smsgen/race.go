@@ -429,7 +429,7 @@ func farGen(out, head string) {
 // what the maps have (src/sms/road.asm: ct_new).
 func cutsGen(out, head string) {
 	var b strings.Builder
-	b.WriteString(head + "        PUBLIC  cut_groups\n        EXTERN  cut_code, ct_new\n        SECTION code_user\ncut_groups:\n")
+	b.WriteString(head + "        PUBLIC  cut_groups\n        EXTERN  cut_code, ct_new\n        SECTION SPRB\ncut_groups:\n")
 	const pitch = 4 * look.SmsGroup // a group's bytes of the stream: four a line
 	const per = 96 / pitch          // groups to a place of IX: the last's second slide is a group's bytes on
 	for g := 0; g < look.SmsN/look.SmsGroup; g++ {

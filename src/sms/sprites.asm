@@ -89,7 +89,7 @@ job_cell:   defs 1
 job_n:      defs 1
 job_src:    defs 2
 
-        SECTION code_user
+        SECTION SPRB            ; (a bank of slot 2's: run.c has it in while these run)
 
 ; void spr_reset(void): a race's first frame: nothing loaded, nothing looked for
 _spr_reset:

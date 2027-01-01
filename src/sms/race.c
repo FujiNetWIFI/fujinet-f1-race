@@ -213,15 +213,19 @@ void race_enter(void)
     road_reset();
     cuts_reset();
     ev_init();
+    slot2_rom(BANK_SPR);
     spr_reset();
+    slot2_ram();
     road_pre();
     road_w();
     road_ev(set_made);
     road_sums();
     disp_first();
+    slot2_rom(BANK_SPR);
     spr_look(set_place);
     spr_place();
     road_cuts();
+    slot2_ram();
     disp_pub();
     while (disp_busy())
         ;

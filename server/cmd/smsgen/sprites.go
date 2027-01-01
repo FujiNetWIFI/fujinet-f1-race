@@ -221,7 +221,7 @@ func spriteGen(out, head string) map[string]int {
 	tab.bytes("sp_zfar", zfar)
 	tab.bytes("car_at", carAt)
 	tab.bytes("car_cells", carCells)
-	text := head + tab.file("rodata_user") +
+	text := head + tab.file("SPRB") +
 		"        PUBLIC  spr_own, spr_things, spr_cars\n        SECTION RDATA\nspr_own:\n        BINARY  \"sprown.bin\"\nspr_things:\n        BINARY  \"sprthings.bin\"\n" +
 		"        SECTION CARS\nspr_cars:\n        BINARY  \"sprcars.bin\"\n"
 	check(os.WriteFile(filepath.Join(out, "sprites.asm"), []byte(text), 0o644))

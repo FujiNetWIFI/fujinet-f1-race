@@ -54,7 +54,7 @@ all: $(R)/f1.sms
 
 $(R)/f1.sms: $(B)/f1.sms tools/sms/mkrom.py
 	@mkdir -p $(R)
-	python3 tools/sms/mkrom.py $(B) $@ $(B)/f1_LOOPA.bin $(B)/f1_LOOPB.bin $(B)/f1_RDATA.bin $(B)/f1_CARS.bin
+	python3 tools/sms/mkrom.py $(B) $@ $(B)/f1_LOOPA.bin $(B)/f1_LOOPB.bin $(B)/f1_RDATA.bin $(B)/f1_CARS.bin $(B)/f1_SPRB.bin
 	cp $(B)/f1.map $(R)/f1.map
 
 .PHONY: all FORCE

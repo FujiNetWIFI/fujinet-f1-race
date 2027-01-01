@@ -21,6 +21,7 @@ void sms_map_init(void);
 uint8_t sms_ram_ok(void);
 uint8_t sms_pal_probe(void);
 
+#define BANK_SPR   6            /* (sprites.asm, gen/sms/cuts.asm: their code and tables) */
 #define BANK_CARS  5            /* (disp.asm: the other cars' tiles; and the screens' letters) */
 void slot2_rom(uint8_t bank) __z88dk_fastcall;
 void slot2_ram(void);
