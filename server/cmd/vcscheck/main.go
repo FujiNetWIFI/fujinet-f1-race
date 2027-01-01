@@ -18,6 +18,7 @@ import (
 
 	"fujif1/internal/look"
 	"fujif1/internal/road"
+	"fujif1/internal/track"
 	"fujif1/tracks"
 )
 
@@ -27,38 +28,32 @@ const (
 	cellRowX  = 0x84
 	cellBand  = 0xBC
 	cellP0P   = 0xBF // four pointers: player 0's bytes, its colours, player 1's, its colours
-	cellOX0   = 0xCA // and where they are
+	cellCar   = 0xD6 // another car: slice (two bytes), 256ths, across, which colour; then the next thing's number
 	cellEye   = 0xCE // the eye: 256ths, slice (two bytes), across
 	bias      = 20
 )
 
 type scene struct {
-	Left  [look.VcsRows]int
-	Light [look.VcsRows]bool
-	// another car and a sign: where each is, and its first byte's two lines
-	// (the sign's a whole row's: even)
-	CarX, CarAt, SignX, SignAt int
+	Left, Right [look.VcsRows]int
+	Light       [look.VcsRows]bool
+	// another car, which of the seven (the thing beside the road is the lap's own)
+	Car  look.VcsObj
+	Seat int
 	// the eye, if the rows are the client's own sums (OnLap)
 	OnLap            bool
 	Slice, Frac, Lat int
 }
 
-// players are the spike's car and sign (src/atari2600/sboot.asm's tables)
-// where the scene has them, and the player's own car.
-func (s *scene) players() look.VcsPlayers {
-	p := look.VcsOwnCar()
-	p.X0, p.X1 = s.CarX, s.SignX
-	copy(p.G0[s.CarAt:], []uint8{0x7E, 0x18, 0x3C, 0x7E, 0xDB, 0xDB, 0xC3})
-	copy(p.G1[s.SignAt/2:], []uint8{0x7E, 0x7E, 0x18})
-	for k := range look.VcsFree {
-		if at := 2*k + 1 - s.CarAt; at >= -1 && at < 7 {
-			p.C0[k] = 0x84
-		}
-		if at := 2*k - s.SignAt; at >= 0 && at < 6 {
-			p.C1[k] = 0x2C
-		}
+func (s *scene) eye() road.Eye {
+	return road.Eye{Slice: s.Slice, Frac: uint8(s.Frac), Lat: s.Lat}
+}
+
+// players are what stands on the road.
+func (s *scene) players(lap *track.Track) look.VcsPlayers {
+	if !s.OnLap {
+		return look.VcsOwnCar()
 	}
-	return p
+	return look.VcsStand(lap, s.eye(), &s.Car, look.VcsLiveries[s.Seat+1]) // (the player has seat 0)
 }
 
 func check(err error) {
@@ -101,14 +96,19 @@ func scenes(n int) []scene {
 		for k := range s.Light {
 			s.Light[k] = rnd.Intn(2) == 1
 		}
-		s.CarX, s.CarAt = rnd.Intn(150)+4, rnd.Intn(23)+2
-		s.SignX, s.SignAt = rnd.Intn(150)+4, 2*(rnd.Intn(12)+1)
 		if ok && len(out)%2 == 1 { // every other scene is a place on the lap
 			s.OnLap, s.Slice, s.Frac, s.Lat = true, rnd.Intn(lap.Slices), rnd.Intn(256), rnd.Intn(256)-128
 			if len(out)%16 == 1 { // over the lap's end
 				s.Slice = lap.Slices - 1 - rnd.Intn(28)
 			}
-			s.Left, s.Light = look.VcsPlace(lap, road.Eye{Slice: s.Slice, Frac: uint8(s.Frac), Lat: s.Lat})
+			s.Left, s.Right, s.Light = look.VcsPlace(lap, s.eye())
+			// another car, anywhere from under the player's to out of sight
+			at := (s.Slice*256 + s.Frac + 100 + rnd.Intn(60)*rnd.Intn(60)) % (lap.Slices * 256)
+			s.Car, s.Seat = look.VcsObj{Slice: at >> 8, Frac: at & 255, Lat: rnd.Intn(150) - 75}, rnd.Intn(7)
+		} else if ok {
+			for k, n := range look.VcsSpan() {
+				s.Right[k] = s.Left[k] + n
+			}
 		}
 		if ok {
 			out = append(out, s)
@@ -126,6 +126,9 @@ func main() {
 	n := flag.Int("n", 40, "with -script: how many roads")
 	dump := flag.Int("dump", -1, "with -shots: print this road's lines that differ (. ground, # tar, K a kerb)")
 	flag.Parse()
+	all, err := tracks.All()
+	check(err)
+	lap := all[0]
 	switch {
 	case *script != "":
 		list := scenes(*n)
@@ -153,10 +156,23 @@ func main() {
 			for n, v := range band {
 				fmt.Fprintf(&b, "w%04X=%02X ", cellBand+n, v)
 			}
-			for n, at := range []int{0x1828 - s.CarAt, 0x1928 - s.CarAt, 0x1A28 - s.SignAt, 0x1AA8 - s.SignAt} {
-				fmt.Fprintf(&b, "w%04X=%02X ", cellP0P+2*n, at&255)
+			if s.OnLap {
+				// the thing's number among those that are drawn
+				n, next := 0, look.VcsNext(lap, s.eye())
+				for j := range next {
+					if _, _, ok := look.VcsThing(lap.Things[j].Kind); ok {
+						n++
+					}
+				}
+				for j, v := range []int{s.Car.Slice, s.Car.Slice >> 8, s.Car.Frac, s.Car.Lat, s.Seat, n} {
+					fmt.Fprintf(&b, "w%04X=%02X ", cellCar+j, v&255)
+				}
+			} else {
+				art := look.VcsPages(0)
+				for j, v := range []int{art.NoCar, art.NoLivery, art.NoThing, art.Colour[0] - 30} {
+					fmt.Fprintf(&b, "w%04X=%02X ", cellP0P+2*j, v)
+				}
 			}
-			fmt.Fprintf(&b, "w%04X=%02X w%04X=%02X ", cellOX0, s.CarX, cellOX0+1, s.SignX)
 			fmt.Fprintf(&b, "f3 sp%03d ", i)
 		}
 		check(os.WriteFile(filepath.Join(*script, "scenes.txt"), []byte(b.String()+"\n"), 0o644))
@@ -171,7 +187,7 @@ func main() {
 		wrong := 0
 		for i, s := range list {
 			got, wide, high := ppm(filepath.Join(*shots, fmt.Sprintf("p%03d.ppm", i)))
-			want := look.VcsRoad(s.Left, s.Light, s.players())
+			want := look.VcsRoad(s.Left, s.Right, s.Light, s.players(lap))
 			// the road's first line: the first under the sky that has the bar
 			top := -1
 			for y := 0; y < high && top < 0; y++ {

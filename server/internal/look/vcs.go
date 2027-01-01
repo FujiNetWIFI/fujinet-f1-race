@@ -66,12 +66,13 @@ const VcsPlain = 3
 // VcsLight says whether a slice's ground is the lighter green.
 func VcsLight(slice int) bool { return slice&2 == 0 }
 
-// VcsPlace is the rows' left edges and grounds from an eye.
-func VcsPlace(t *track.Track, e road.Eye) (left [VcsRows]int, light [VcsRows]bool) {
+// VcsPlace is the rows' edges and grounds from an eye.
+func VcsPlace(t *track.Track, e road.Eye) (left, right [VcsRows]int, light [VcsRows]bool) {
 	rows, _ := VcsView.Rows(t, e)
 	for i := range rows {
 		k := VcsRows - 1 - i
 		left[k] = min(40, max(-20, int(rows[i].X-int32(VcsView.HW[i])+128)>>8))
+		right[k] = int(rows[i].X+int32(VcsView.HW[i])+128) >> 8
 		light[k] = k < VcsPlain || VcsLight(rows[i].Slice)
 	}
 	return
@@ -91,9 +92,11 @@ const (
 // colour.
 type VcsPlayers struct {
 	X0, X1 int
-	G0     [2 * VcsRows]uint8
-	C0, G1 [VcsRows]uint8
-	C1     [VcsRows]uint8
+	// how many clocks a bit of each is
+	Zoom0, Zoom1 int
+	G0           [2 * VcsRows]uint8
+	C0, G1       [VcsRows]uint8
+	C1           [VcsRows]uint8
 }
 
 // VcsOwnCar is an empty road but for the player's own car: player 0, twice
@@ -118,15 +121,16 @@ func VcsOwnCar() (p VcsPlayers) {
 // next row makes up). One whose place is off the screen is kept under the
 // eight clocks HMOVE blacks out at the left.
 //
-// light says which rows' ground is the lighter green.
-func VcsRoad(left [VcsRows]int, light [VcsRows]bool, pl VcsPlayers) [][]uint8 {
+// right is where their right kerbs are, which the tar, its group's width,
+// may pass or not reach by a step. light says which rows' ground is the lighter green.
+func VcsRoad(left [VcsRows]int, right [VcsRows]int, light [VcsRows]bool, pl VcsPlayers) [][]uint8 {
 	w := VcsWidths()
 	var out [][]uint8
-	ground, span := uint8(VcsGroundB), VcsSpan()
+	ground := uint8(VcsGroundB)
 	var kerb0, kerb1 int
 	col0, col1 := uint8(VcsKerb), uint8(VcsKerb)
 	for k := 0; k < VcsRows; k++ {
-		want0, want1 := vcsKerb(left[k]-1), vcsKerb(left[k]+span[k])
+		want0, want1 := vcsKerb(left[k]-1), vcsKerb(right[k])
 		step0, step1 := 0, 0
 		if k == 0 {
 			kerb0, kerb1 = want0, want1
@@ -169,7 +173,7 @@ func VcsRoad(left [VcsRows]int, light [VcsRows]bool, pl VcsPlayers) [][]uint8 {
 					}
 				}
 			}
-			x0, x1, wide0, wide1 := pl.X0, pl.X1, 1, 1
+			x0, x1, wide0, wide1 := pl.X0, pl.X1, max(1, pl.Zoom0), max(1, pl.Zoom1)
 			if k > VcsFree {
 				x0, x1, wide0, wide1 = VcsBodyX, VcsTyreX, 2, 4
 			}

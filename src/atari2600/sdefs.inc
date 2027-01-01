@@ -6,6 +6,8 @@ BKROAD1 EQU     2               ;   banks 1 to 5
 BKROAD2 EQU     3
 BKROAD3 EQU     4
 BKROAD4 EQU     5
+BKWORK  EQU     7               ; the overscan's work
+BKINIT  EQU     6               ; the cartridge's pages filled, once
 NBANKS  EQU     15
 
 MGOTO   EQU     FNTAIL          ; the trampoline, first thing in the tail
@@ -51,13 +53,23 @@ ZPC     SET     ZPC+size
         VAR     XH,1
         VAR     DL,1            ;   and its lean
         VAR     DH,1
+        VAR     OSLICE,2        ; another car: its slice,
+        VAR     OFRAC,1         ;   256ths of it,
+        VAR     OLAT,1          ;   across,
+        VAR     OSEAT,1         ;   which of the seven other colours
+        VAR     TI,1            ; the thing beside the road that is shown: its place in THINGS, over 4
+        VAR     OROW0,1          ; the rows the two stand on (0: not to be seen)
+        VAR     OROW1,1
+        VAR     PR0,1           ; ...still to be come to by the sums
+        VAR     PR1,1
+        VAR     MID0,2          ; the road's middle on them
+        VAR     MID1,2
+        VAR     KLIM,1
+        VAR     TKIND,1         ; the thing shown: its picture (and 16 times its colour),
+        VAR     TLAT,1          ;   how far across it stands
 
 GNDA    EQU     $C6             ; the ground's two greens,
 GNDB    EQU     GNDA+2
 TAR     EQU     $06             ; the road's grey
 SKY     EQU     $9A
 
-SHAPE0  EQU     $1800+40        ; the spike's: another car's bytes,
-COLS0   EQU     $1900+40        ;   its colours,
-SHAPE1  EQU     $1A00+40        ; a sign's bytes,
-COLS1   EQU     $1A80+40        ;   its colour

@@ -84,7 +84,11 @@ HCA:    cmp     #$F9
 HCB:
         ENDM
 
-START:  ldx     #0
+START:  lda     MENT
+        cmp     #ENFRAME
+        bne     COLD
+        jmp     OV1
+COLD:   ldx     #0
         txa
 CLR:    sta     0,x
         inx
@@ -100,77 +104,24 @@ CLR:    sta     0,x
         sta     BSRC+1
         sta     BSRC+2
 
-        ; The cartridge's planes: three pages every bank can read, a poke a
-        ; byte (the cartridge has one slot: each is waited for). Filled
-        ; first, then what differs.
-        ldx     #0
-        stx     PTR             ; the page
-        stx     PTR+1           ; the byte
-PL1:    ldy     PTR
-        lda     PLFILL,y
-        cpy     #2
-        bne     PL2
-        bit     PTR+1           ; (page 2: the second half is colours)
-        bpl     PL2
-        lda     #WHITE
-PL2:    ldx     PTR+1
-        jsr     POKE
-        inc     PTR+1
-        bne     PL1
-        inc     PTR
-        lda     PTR
-        cmp     #3
-        bne     PL1
-        lda     #PLN
-        sta     K0
-PL3:    ldx     K0
-        dex
-        stx     K0
-        lda     PLPAGE,x
-        sta     PTR
-        tay
-        lda     PLVAL,x
-        pha
-        lda     PLAT,x
-        tax
-        pla
-        jsr     POKE
-        lda     K0
-        bne     PL3
-        ldx     #PINITN-1
-PL4:    lda     PINIT,x
-        sta     P0P,x
-        dex
-        bpl     PL4
-        lda     #60
-        sta     OX0
-        lda     #120
-        sta     OX1
         lda     #1
         sta     VDELP0
-        jmp     FRAME
-; POKE -- byte X of plane page Y = A
-POKE:   sta     FNRSEL+FH_BSL
-        stx     FNRSEL+FH_BDL
-        sty     FNRSEL+FH_BDH
-        lda     FNBGEN
-        sta     MTMP
-        lda     #FB_POKE
-        sta     FNRSEL+FH_BGO
-POKE1:  lda     FNBGEN
-        cmp     MTMP
-        beq     POKE1
-        rts
+        lda     #$18            ; the pages of the four pointers
+        sta     P0P+1
+        lda     #$19
+        sta     C0P+1
+        lda     #$1A
+        sta     P1P+1
+        sta     C1P+1
+        jsr     NONE0
+        jsr     NONE1
+        lda     #12
+        sta     OSLICE
+        lda     #20
+        sta     OLAT
+        lda     #BKINIT
+        jmp     MGOTO           ; (it comes back at FRAME)
 WHITE   EQU     $0E
-PLFILL: DB      0,WHITE,0
-; the other car: seven bytes, its colours from a byte before it; the sign:
-; three rows (a byte in two is read), its colours
-PLPAGE: DB      0,0,0,0,0,0,0, 1,1,1,1,1,1,1,1, 2,2,2, 2,2,2
-PLAT:   DB      40,41,42,43,44,45,46, 39,40,41,42,43,44,45,46, 40,42,44, 168,170,172
-PLVAL:  DB      $7E,$18,$3C,$7E,$DB,$DB,$C3, $84,$84,$84,$84,$84,$84,$84,$84, $7E,$7E,$18, $2C,$2C,$2C
-PLN     EQU     *-PLVAL
-PINIT:  DW      SHAPE0-18,COLS0-18,SHAPE1-10,COLS1-10
-PINITN  EQU     *-PINIT
 
 FRAME:  lda     #2
         sta     WSYNC
@@ -187,17 +138,24 @@ FRAME:  lda     #2
         ; farthest. (SHAPE's top bit: the rows are a rig's, left alone.)
         bit     SHAPE
         bmi     RAW
-        jsr     EYE
+        ldx     #EARLY
         lda     #SPLIT
-        sta     KEND
-        ldx     #ROWS-1
-        jsr     SUMS
+        jsr     SUMTO
         jmp     VB1
 RAW:    ldx     #2
 BCOPY:  lda     BSRC,x
         sta     BAND,x
         dex
         bpl     BCOPY
+        ldx     #ROWS-1
+RAW2:   clc
+        lda     ROWX,x
+        adc     WTAB,x
+        sec
+        sbc     #RBIAS
+        sta     ROWH,x
+        dex
+        bpl     RAW2
 VB1:    lda     INTIM
         bne     VB1
         sta     WSYNC
@@ -221,10 +179,14 @@ VB1:    lda     INTIM
         sta     TIM64T
         bit     SHAPE
         bmi     KERBS
+        ldx     #SPLIT
+        lda     #0
+        jsr     SUMTO
         lda     #$FF
         sta     KEND
-        ldx     #SPLIT
         jsr     SUMS
+        jsr     PROJ0
+        jsr     PROJ1
         lda     BAND            ; (the farthest rows have no bands)
         ora     #$E0
         sta     BAND
@@ -288,34 +250,20 @@ BOTL:   sta     WSYNC
         sta     VBLANK
         lda     #35             ; the overscan: 30 lines
         sta     TIM64T
-        inc     MFRAME
-        bit     SHAPE           ; (a rig's: it stays where it is put)
-        bmi     OV1
-        bvs     OV1
-        clc                     ; the spike drives itself: 60 m/s, wandering
-        lda     EFRAC
-        adc     #32
-        sta     EFRAC
-        bcc     OV2
-        inc     ESLICE
-        bne     OV3
-        inc     ESLICE+1
-OV3:    lda     ESLICE
-        cmp     #SLICES&255
-        lda     ESLICE+1
-        sbc     #SLICES>>8
-        bcc     OV2
-        lda     #0
-        sta     ESLICE
-        sta     ESLICE+1
-OV2:    lda     MFRAME
-        bpl     OV4
-        eor     #$FF
-OV4:    sec
-        sbc     #64
-        sta     ELAT
-OV1:    lda     INTIM
-        bne     OV1
+        lda     #BKWORK         ; the overscan's work (swork.asm), which comes back at OV1
+        jmp     MGOTO
+OV1:    bit     SHAPE           ; the next frame's sums begun
+        bmi     OVW
+        jsr     EYE
+        lda     OROW0
+        sta     PR0
+        lda     OROW1
+        sta     PR1
+        ldx     #ROWS-1
+        lda     #EARLY
+        jsr     SUMTO
+OVW:    lda     INTIM
+        bne     OVW
         jmp     FRAME
         ; The kerbs. A kerb's place is in steps of four clocks: the left
         ; one's is a step left of the road's left edge, the right one's the
@@ -330,9 +278,7 @@ HMS:    lda     ROWX
         sbc     #RBIAS+1
         jsr     KCLAMP
         sta     K0
-        lda     ROWX
-        clc
-        adc     #W0-RBIAS
+        lda     ROWH
         jsr     KCLAMP
         sta     K1
         lda     #0
@@ -367,12 +313,8 @@ KL:     lda     ROWX,x
         asl     a
         asl     a
         asl     a
-        sta     ROWH,x
-        lda     ROWX,x
-        clc
-        adc     WTAB,x
-        sec
-        sbc     #RBIAS
+        sta     MTMP
+        lda     ROWH,x
         KCL
         sec
         sbc     K1
@@ -386,7 +328,7 @@ KL:     lda     ROWX,x
         clc
         adc     #1
         and     #15
-        ora     ROWH,x
+        ora     MTMP
         sta     ROWH,x
         inx
         cpx     KEND
@@ -449,6 +391,200 @@ EY1:    sty     XH
         sbc     XH
         sta     XH
         rts
+; SUMTO -- rows X down to A + 1; the road's middle is kept on the rows the
+; two things stand on, as they are come to
+SUMTO:  sta     KLIM
+ST1:    lda     PR0
+        cmp     PR1
+        bcs     ST2
+        lda     PR1
+ST2:    cmp     KLIM
+        bcs     ST3
+        lda     KLIM
+ST3:    sta     KEND
+        cpx     KEND
+        beq     ST4
+        jsr     SUMS
+ST4:    lda     KEND
+        beq     ST7             ; (row 0: nothing stands there)
+        cmp     PR0
+        bne     ST5
+        ldy     XL
+        sty     MID0
+        ldy     XH
+        sty     MID0+1
+        ldy     #0
+        sty     PR0
+ST5:    cmp     PR1
+        bne     ST6
+        ldy     XL
+        sty     MID1
+        ldy     XH
+        sty     MID1+1
+        ldy     #0
+        sty     PR1
+ST6:    cmp     KLIM
+        bne     ST1
+ST7:    rts
+; ACROSS -- the clock (XL, DH over it) of a thing ELAT-like A across on row
+; X, the road's middle there XL, XH: middle + across * half the road / 64
+ACROSS: sta     DL              ; (its sign)
+        bpl     AC1
+        eor     #$FF
+        clc
+        adc     #1
+AC1:    sta     DH
+        ldy     HX,x
+        sty     MTMP
+        lda     #0
+        ldy     #8
+        lsr     DH
+AC2:    bcc     AC3
+        clc
+        adc     MTMP
+AC3:    ror     a
+        ror     DH
+        dey
+        bne     AC2
+        bit     DL
+        bmi     AC4
+        tay
+        clc
+        lda     DH
+        adc     XL
+        sta     XL
+        tya
+        adc     XH
+        jmp     AC5
+AC4:    sta     MTMP
+        sec
+        lda     XL
+        sbc     DH
+        sta     XL
+        lda     XH
+        sbc     MTMP
+AC5:    ldy     #0              ; to clocks: over 64
+        cmp     #$80
+        bcc     AC6
+        dey
+AC6:    sty     DH
+        asl     XL
+        rol     a
+        rol     DH
+        asl     XL
+        rol     a
+        rol     DH
+        sta     XL
+        rts
+; PROJ0 -- the other car: its picture, its colour, where it is set down
+PROJ0:  ldx     OROW0
+        beq     NONE0
+        lda     MID0
+        sta     XL
+        lda     MID0+1
+        sta     XH
+        lda     OLAT
+        jsr     ACROSS
+        ldx     OROW0
+        ldy     CSIZE,x
+        sec
+        lda     XL
+        sbc     CHALF,y
+        tax
+        lda     DH
+        sbc     #0
+        bne     NONE0           ; (off the screen)
+        txa
+        beq     NONE0
+        cmp     CMOST,y
+        bcs     NONE0
+        sta     OX0
+        lda     CNUS,y
+        sta     NUSIZ0
+        cmp     #$20
+        beq     PJ1
+        dec     OX0             ; (a doubled player is drawn a clock right)
+PJ1:    lda     OROW0
+        asl     a
+        sta     DL
+        sec
+        lda     CARB,y
+        sbc     DL
+        sta     P0P
+        ldy     OSEAT
+        lda     LIVB,y
+        sec
+        sbc     DL
+        sta     C0P
+        rts
+NONE0:  lda     #NOCAR
+        sta     P0P
+        lda     #NOLIV
+        sta     C0P
+        rts
+; PROJ1 -- the thing beside the road
+PROJ1:  ldx     OROW1
+        beq     NONE1
+        lda     MID1
+        sta     XL
+        lda     MID1+1
+        sta     XH
+        lda     TLAT
+        jsr     ACROSS
+        ldx     OROW1
+        ldy     TSIZE,x
+        sec
+        lda     XL
+        sbc     THALF,y
+        tax
+        lda     DH
+        sbc     #0
+        bne     NONE1
+        txa
+        beq     NONE1
+        cmp     TMOST,y
+        bcs     NONE1
+        sta     OX1
+        lda     TNUS,y
+        sta     NUSIZ1
+        cmp     #$20
+        beq     PJ2
+        dec     OX1
+PJ2:    lda     OROW1
+        asl     a
+        sta     DL
+        tya
+        sta     DH
+        lda     TKIND
+        and     #15
+        clc
+        adc     DH
+        tay
+        sec
+        lda     TPIC,y
+        sbc     DL
+        sta     P1P
+        lda     TKIND
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        tay
+        sec
+        lda     TCOL,y
+        sbc     DL
+        sta     C1P
+        rts
+NONE1:  lda     #NOTHG
+        sta     P1P
+        lda     TCOL
+        sec
+        sbc     #30
+        sta     C1P
+        rts
+THALF:  DB      2,4,8
+TNUS:   DB      $20,$20,$25
+TMOST:  DB      160,160,152
 ; SUMS -- rows X down to KEND + 1: where each is, its band; then on by the
 ; lean, and the lean on by the bend of the slice it shows
 SUMS:   clc
@@ -475,6 +611,12 @@ SUMS:   clc
         bne     SU2
 SU1:    lda     #0
 SU2:    sta     ROWX,x
+        clc                     ; its right edge, kept where the kerbs' motions will be
+        lda     XL
+        adc     RLO,x
+        lda     XH
+        adc     RHI,x
+        sta     ROWH,x
         clc
         lda     XL
         adc     DL
@@ -493,7 +635,9 @@ SU2:    sta     ROWX,x
         cpx     KEND
         bne     SUMS
         rts
-SPLIT   EQU     6
+EARLY   EQU     18
+SPLIT   EQU     2
 SKYT    EQU     90
+        INCLUDE "zrows.inc"
         INCLUDE "sums.inc"
         END
