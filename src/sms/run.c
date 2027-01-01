@@ -51,11 +51,12 @@ extern uint8_t race_auto;
 void rig_stick(void);
 #endif
 
-static uint8_t pend, fpend, tick_due, tickn, held, paused, hudn, gear, say_in, say_due, seen[3];
+uint8_t hud_gear;               /* the gear the words show */
+static uint8_t pend, fpend, tick_due, tickn, held, paused, say_in, say_due, seen[3];
 static uint16_t at;
 
 /* two digits of 0 to 59, and the hundredths that a sixtieth is */
-static uint8_t t10[60], t1[60], h10[60], h1[60];
+uint8_t t10[60], t1[60], h10[60], h1[60];
 
 void run_init(void)
 {
@@ -79,7 +80,7 @@ void run_init(void)
 void run_pose(void)
 {
     tick_due = fpend = pend = 0;
-    gear = 0xFF;
+    hud_gear = 0xFF;
     paused = pause_flag;
 }
 
@@ -195,39 +196,7 @@ static void upkeep(void)
     }
 }
 
-/* the words: the clock every frame, the speed every eighth, the gear when
- * it changes */
-static void words(void)
-{
-    uint8_t n;
-    uint16_t v;
-    if (clk_on) {
-        n = clk_60;
-        hud[22] = h10[n];
-        hud[23] = h1[n];
-        n = clk_sec;
-        hud[19] = t10[n];
-        hud[20] = t1[n];
-        hud[17] = '0' + (clk_min < 10 ? clk_min : 9);
-        hud_new |= HUD_CLOCK;
-    }
-    ++hudn;
-    if (!(hudn & 3))
-        snd_pitch();            /* (the engine's note, every fourth frame) */
-    if (!(hudn & 7)) {          /* km/h: the speed's 27/1024ths (136.5 is a metre a second) */
-        v = (uint16_t)(car_speed >> 6) * 27 >> 4;
-        hud[35] = '0' + v % 10;
-        v /= 10;
-        hud[34] = v ? '0' + v % 10 : ' ';
-        hud[33] = v >= 10 ? '0' + v / 10 : ' ';
-        hud_new |= HUD_SPEED;
-    }
-    if (car_gear != gear) {
-        gear = car_gear;
-        hud[62] = '1' + gear;
-        hud_new |= HUD_GEAR;
-    }
-}
+void words(void);               /* words.asm: the clock, the speed, the gear */
 
 #ifndef TEST_NO_NET
 static void say(void)

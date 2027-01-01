@@ -31,7 +31,7 @@ INCS := $(G)/z80car.inc $(G)/race.inc $(G)/wfar.inc $(G)/efar.inc
 
 SRC := src/sms/plat.c src/sms/race.c src/sms/run.c src/sms/scr.c src/sms/input.c src/atari/rigauto.c \
 	$(if $(filter 1,$(TEST)),src/test.c $(G)/testtrack.asm,src/main.c src/net.c src/ui.c src/menus.c src/room.c src/drive.c src/appkey.c src/sms/nsbox.c) \
-	src/sms/map.asm src/sms/disp.asm src/sms/road.asm src/sms/sprites.asm src/sms/snd.asm src/z80/car.asm src/z80/others.asm \
+	src/sms/map.asm src/sms/disp.asm src/sms/road.asm src/sms/sprites.asm src/sms/snd.asm src/sms/words.asm src/z80/car.asm src/z80/others.asm \
 	$(G)/tables.asm $(G)/racedata.asm $(G)/loop.asm $(G)/sprites.asm $(G)/cuts.asm
 OBJ := $(patsubst %,$(B)/%.o,$(basename $(SRC)))
 
