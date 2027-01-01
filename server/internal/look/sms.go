@@ -61,6 +61,7 @@ const (
 	SmsSAT     = 64  // ...and in all
 	SmsThings  = 88  // things beside the road are drawn out to this row
 	SmsLook    = 8   // ...and only the first so many from the eye's slice on are looked at
+	SmsFar     = 85  // rows from here up have no bands, no white kerbs and no dashes: plain colours (the program has not the time for six more half slices a frame)
 	SmsSprH    = 48  // a picture is no taller than this: three sprites
 )
 
@@ -155,10 +156,13 @@ func SmsCuts(sc *Scene) (out [SmsN / SmsGroup][2]int) {
 // three when the road's own colour has to change (the line across it is
 // the road, the dash and the kerbs' line all white), and then the ground
 // waits a turn. Each frame begins with the first ground and a grey road.
+// The farthest rows (SmsFar and up: eleven lines) are plain: the first
+// ground, a red kerb, no dash.
 func SmsInks(sc *Scene) (out [SmsN][4]uint8) {
 	now := [4]uint8{CGrassA, CKerbA, CRoadA, CRoadA}
 	for y := SmsRoad - 1; y < SmsH; y += 2 {
-		r := sc.Rows[SmsH-1-min(y+1, SmsH-1)]
+		k := SmsH - 1 - min(y+1, SmsH-1)
+		r := sc.Rows[k]
 		z := AtariZone(r.Slice, r.Frac)
 		want := [4]uint8{CGrassA + uint8(z.Band), CKerbA, CRoadA, CRoadA}
 		if z.Kerb == 1 {
@@ -169,6 +173,9 @@ func SmsInks(sc *Scene) (out [SmsN][4]uint8) {
 		}
 		if z.Line {
 			want[2], want[3] = CLine, CLine
+		}
+		if k >= SmsFar {
+			want = [4]uint8{CGrassA, CKerbA, CRoadA, CRoadA}
 		}
 		if want[3] != now[3] {
 			now[1], now[2], now[3] = want[1], want[2], want[3]

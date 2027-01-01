@@ -64,7 +64,6 @@ hbs:        defs 2
 _shift_new: defs 1              ; how far the sky is slid in the set being made
 fill_sp:    defs 2
 ev_n:       defs 1
-ev_st:      defs 2
 ev_fix:     defs 4 * 4          ; a set's two events whose colours go elsewhere (0: none)
 ev_fixat:   defs 2
 line_seen:  defs 1              ; the line across the road is in sight:
@@ -461,11 +460,6 @@ ev_un:  ld      e,(hl)
 ev_un1: djnz    ev_un
         pop     af
         call    set_of
-        push    hl
-        ld      de,SET_ST
-        add     hl,de
-        ld      (ev_st),hl
-        pop     hl
         ld      de,SET_ST + 8 * SET_PAIRS + 6
         add     hl,de
         ld      (st_end),hl
@@ -564,10 +558,7 @@ ef_next:
         cp      EV_NEAR
         jp      c,ef_run
         exx
-        ; the far six: rows FAR_E, FAR_E + 2, ... 95, each on a half slice
-        ; of its own: (the eye's fraction + the row's distance) >> 7 on
-        ld      iy,(ev_st)
-        INCLUDE "efar.inc"
+        ; (The far six, rows FAR_E to 95, are plain, and written once: ev_init.)
 
         ; The line across the road: its farthest event changes the road's
         ; own colour, so it writes the kerb, the dash and the road (the
@@ -651,6 +642,26 @@ ei_3:   ld      (hl),INK_G
         add     hl,de
         dec     c
         jr      nz,ei_2
+        ; and the far six of each are the plain zone's colours for the race
+        ; (the first ground, a red kerb, no dash: zone 2)
+        ld      hl,_sets + SET_ST + 3
+        ld      c,4
+ei_4:   ld      b,(ROAD_N - FAR_E + 1) / 2
+ei_5:   ld      a,(ztab + 17)
+        ld      (hl),a
+        inc     hl
+        ld      a,(ztab + 18)
+        ld      (hl),a
+        inc     hl
+        ld      a,(ztab + 19)
+        ld      (hl),a
+        ld      de,6
+        add     hl,de
+        djnz    ei_5
+        ld      de,SET_SIZE - 8 * ((ROAD_N - FAR_E + 1) / 2)
+        add     hl,de
+        dec     c
+        jr      nz,ei_4
         ret
 
 ; void road_sums(void): the loop's sums for the set being made, here and
