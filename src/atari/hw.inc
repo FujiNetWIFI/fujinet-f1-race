@@ -2,6 +2,9 @@
 ; hw.inc -- the chips and the graphics memory (f1.cfg; atari.h has the same
 ; for C).
 ;
+.ifdef __NES__                  ; (the NES shares car.s and others.s: its own names)
+        .include "nes.inc"
+.else
 .ifdef __ATARI7800__            ; (the 7800 shares car.s, others.s and snd.s: its own names)
         .include "hw78.inc"
 .else
@@ -191,4 +194,5 @@ NSTUBS    = 37          ; of them: the words', the sky's seven, the road's 29
 .macro  SEG_SPRRO
         SEG_RACERO
 .endmacro
+.endif
 .endif

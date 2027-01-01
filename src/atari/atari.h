@@ -2,7 +2,9 @@
  * atari.h -- where the Atari client keeps the chips and the graphics
  * (f1.cfg; hw.inc is the assembly's copy).
  */
-#ifdef __ATARI7800__            /* (the 7800 shares rigauto.c and test.c: its own) */
+#if defined(__NES__)            /* (the NES shares rigauto.c and test.c: its own) */
+#include "../nes/nes.h"
+#elif defined(__ATARI7800__)    /* (the 7800's) */
 #include "../atari7800/atari.h"
 #else
 #ifndef ATARI_H

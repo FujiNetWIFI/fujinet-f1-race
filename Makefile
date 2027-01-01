@@ -92,7 +92,7 @@ atari7800: gen-atari7800
 # tools/nes/build.mk). Its pictures and tables are the server's own
 # (server/cmd/nesgen).
 gen-nes: gen/server.h
-	cd server && go run ./cmd/nesgen -o ../gen/nes $(if $(TEST),-scene 40$(comma)128$(comma)10)
+	cd server && go run ./cmd/nesgen -o ../gen/nes
 
 nes: gen-nes
 	defoogi make -f tools/nes/build.mk $(if $(TEST),TEST=$(TEST)) $(if $(XFLAGS),XFLAGS="$(XFLAGS)")

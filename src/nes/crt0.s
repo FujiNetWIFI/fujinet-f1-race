@@ -32,7 +32,8 @@
 ;
         .export         __STARTUP__ : absolute = 1
         .export         _exit
-        .exportzp       _mmc3_sel, _r6_bank, _nes_region, _disp_mode, _shown, _sky_shift, _pal_new
+        .exportzp       _mmc3_sel, _r6_bank, _nes_region, _disp_mode, _shown, _sky_shift, _pal_new, _made
+        .import         _shift_new
         .export         _nes_frames, _oam, _prg_r6, _disp_wait, _pal
         .export         t_nt, t_ys, t_xs, t_lo, t_bank
         .export         _t_nt := t_nt, _t_ys := t_ys, _t_xs := t_xs, _t_lo := t_lo, _t_bank := t_bank
@@ -41,7 +42,7 @@
         .import         __ART1_LOAD__, __ART2_LOAD__
         .include        "zeropage.inc"
         .include        "nes.inc"
-        .include        "gen.inc"
+        .include        "tables.inc"
 
 ; ---------------------------------------------------------------------------
 ; The header: NES 2.0, mapper 4, 256K PRG, 32K CHR-RAM, 8K PRG-RAM.
@@ -64,6 +65,7 @@ _disp_mode:  .res 1             ; DM_*
 _shown:      .res 1             ; the set of the rows' tables on the screen: 0 or ROWS_SET
 _sky_shift:  .res 1             ; how far the sky has slid
 _pal_new:    .res 1             ; the palettes have changed: written in the next blank
+_made:       .res 1             ; the other set of the rows' tables is whole: it shows from the next frame
 irq_step:    .res 1
 groups:      .res 1
 nes_count:   .res 2
@@ -322,7 +324,16 @@ nmi:    pha
         sta     PPUSCROLL
         lda     #MASK_ALL
         sta     PPUMASK
-        lda     #IRQ_WORDS      ; the first interrupt
+        lda     _made           ; a frame that is made: its rows, its sky
+        beq     @kept
+        lda     _shown
+        eor     #ROWS_SET
+        sta     _shown
+        lda     _shift_new
+        sta     _sky_shift
+        lda     #0
+        sta     _made
+@kept:  lda     #IRQ_WORDS      ; the first interrupt
         sta     MMC3_LATCH
         sta     MMC3_RELOAD
         sta     MMC3_IRQOFF

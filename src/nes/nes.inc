@@ -47,3 +47,25 @@ IRQ_WORDS = 24                  ; at the end of line 23: the words are done, the
 IRQ_ARM   = NES_ROAD - 4 - 23 - 1       ; at the end of line 124: it sets one for line 126's end, the loop's
 
 ROWS_SET  = 64                  ; the rows' tables: a set's entries (two sets)
+
+TRACK     = $7A00               ; the circuit, a byte a slice: the bend + 7, bit 7 something to hit
+
+; Where a file's code and tables go, for the files the 6502 clients share
+; (src/atari/car.s, others.s): a frame's work is in the bank at $A000,
+; which is never switched, so nothing of it is called through a wrapper.
+.macro  SEG_RACE
+        .segment "CODE2"
+.endmacro
+.macro  SEG_RACERO
+        .segment "CODE2"
+.endmacro
+.macro  SEG_SPR
+        .segment "CODE2"
+.endmacro
+.macro  SEG_SPRRO
+        .segment "CODE2"
+.endmacro
+.macro  FARX    name
+.endmacro
+.macro  FARI    name
+.endmacro
