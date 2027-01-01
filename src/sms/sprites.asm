@@ -38,7 +38,7 @@
         PUBLIC  _spr_reset, _spr_look, _spr_place, _sat_made, sat_bufs, lk_sets, _liv_tab
         PUBLIC  job_state, job_area, job_cell, job_n, job_src, lk_cr
         EXTERN  _set_place, set_of, row_r8, zinv, zrow
-        EXTERN  sp_ownsat, sp_recs, sp_own, sp_ptr, sp_wide, sp_w, sp_hw, sp_r98, sp_l98, sp_r124, sp_l124, car_at, car_cells
+        EXTERN  spr_cars, sp_ownsat, sp_recs, sp_own, sp_ptr, sp_wide, sp_w, sp_hw, sp_r98, sp_l98, sp_r124, sp_l124, car_at, car_cells
         EXTERN  _car_wheel, _o_n, _o_seat, _o_slice_lo, _o_slice_hi, _o_frac_hi, _o_lat
         EXTERN  _things, _thing_n, _road_slices, eyeslice, eyefrac
 
@@ -1297,7 +1297,7 @@ jb_go:  ld      (job_wi),a
         inc     hl
         ld      h,(hl)
         ld      l,a
-        ld      bc,$8000
+        ld      bc,spr_cars
         add     hl,bc
         ld      a,e
         or      a

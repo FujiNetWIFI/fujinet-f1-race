@@ -29,7 +29,7 @@ LDFLAGS := $(TARGET) -compiler=sdcc -m -create-app \
 HDRS := $(wildcard src/*.h src/platform-specific/*.h src/sms/*.h) gen/server.h
 INCS := $(G)/z80car.inc $(G)/race.inc $(G)/wfar.inc $(G)/efar.inc
 
-SRC := src/sms/plat.c src/sms/race.c src/sms/run.c \
+SRC := src/sms/plat.c src/sms/race.c src/sms/run.c src/sms/scr.c src/sms/input.c \
 	$(if $(filter 1,$(TEST)),src/test.c $(G)/testtrack.asm) \
 	src/sms/map.asm src/sms/disp.asm src/sms/road.asm src/sms/sprites.asm src/sms/snd.asm src/z80/car.asm src/z80/others.asm \
 	$(G)/tables.asm $(G)/racedata.asm $(G)/loop.asm $(G)/sprites.asm $(G)/cuts.asm

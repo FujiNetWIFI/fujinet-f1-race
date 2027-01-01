@@ -207,6 +207,7 @@ void hud_say(const char *s)
 void race_enter(void)
 {
     disp_off();
+    scr_loaded = 0;             /* (the chip's memory is the race's now) */
     disp_race();
     run_pose();
     road_reset();

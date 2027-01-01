@@ -117,6 +117,8 @@ func (s *tileSet) name(t tile) int {
 	return n
 }
 
+var txtCram, txtFont string
+
 // raceGen writes the race's files.
 func raceGen(out, head string) {
 	set := &tileSet{free: bgFree(), at: map[tile]int{}}
@@ -306,6 +308,40 @@ func raceGen(out, head string) {
 		}
 	}
 	d.bytes("theme_livery", liv)
+	// the screens of words: 64 letters, a bit a pixel (src/sms/scr.c makes
+	// seven copies of them in the chip's memory, a form each); and their
+	// colours: the screen's green, white, dim; then the eight seats' as
+	// bars under white letters, darkened for that
+	var txt []int
+	for ch := 32; ch < 96; ch++ {
+		c := look.NewCanvas(8, 8)
+		c.Text(look.Font8, 0, 0, string(rune(ch)), look.CHudFg, look.CNone, 1, 1)
+		for y := 0; y < 8; y++ {
+			v := 0
+			for x := 0; x < 8; x++ {
+				if c.Pix[y*8+x] != look.CNone {
+					v |= 0x80 >> x
+				}
+			}
+			txt = append(txt, v)
+		}
+	}
+	var tf table
+	tf.bytes("_txt_font", txt)
+	txtFont = tf.file("CARS") // (the cars' bank has the room)
+	cr := []int{0x04, 0x3F, 0x2A}
+	for n := 0; n < 8; n++ {
+		v := look.Liveries[n]
+		dark := (v>>16&255)*3/4<<16 | (v>>8&255)*3/4<<8 | (v&255)*3/4
+		c := pal.Nearest(pal.Six2[:], dark)
+		if c == 0x3F || c == 0x04 {
+			c = 0x2A
+		}
+		cr = append(cr, c)
+	}
+	f0 := table{}
+	f0.bytes("_txt_cram", cr)
+	txtCram = f0.b.String()
 	var themeOf []string
 	for n, name := range themes {
 		themeOf = append(themeOf, fmt.Sprintf("%d %s", n, name))
@@ -320,6 +356,8 @@ func raceGen(out, head string) {
 		zinv = append(zinv, sort.Search(v.N, func(k int) bool { return int(v.Z[k]) >= dist }))
 	}
 	var f table
+	f.name = append(f.name, "_txt_cram")
+	f.b.WriteString(txtCram)
 	f.bytes("hud_font", fontTab)
 	f.bytes("zinv_pre", make([]int, 128))
 	f.bytes("zinv", zinv)
@@ -345,7 +383,7 @@ func raceGen(out, head string) {
 	text := head + "        PUBLIC  bg_tiles, bg_mapa, bg_road\n" + d.file("RDATA") +
 		"bg_tiles:\n        BINARY  \"bgtiles.bin\"\nbg_mapa:\n        BINARY  \"mapa.bin\"\n" +
 		"        SECTION rodata_user\nbg_road:\n        BINARY  \"roadmap.bin\"\n" + strings.Replace(f.file("rodata_user"), "        SECTION rodata_user\n", "", 1)
-	check(os.WriteFile(filepath.Join(out, "racedata.asm"), []byte(text), 0o644))
+	check(os.WriteFile(filepath.Join(out, "racedata.asm"), []byte(text+txtFont), 0o644))
 	if setLand%8 != 0 || setSize%8 != 0 || setSize != 520 {
 		check(fmt.Errorf("a set is %d bytes, its stream %d in: src/sms/road.asm has the sets where an event's bytes are in one page", setSize, setLand))
 	}

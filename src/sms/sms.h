@@ -21,6 +21,11 @@ void sms_map_init(void);
 uint8_t sms_ram_ok(void);
 uint8_t sms_pal_probe(void);
 
+#define BANK_CARS  5            /* (disp.asm: the other cars' tiles; and the screens' letters) */
+void slot2_rom(uint8_t bank) __z88dk_fastcall;
+void slot2_ram(void);
+extern uint8_t scr_loaded;
+
 /* disp.asm: the race's display */
 void disp_init(void);
 void disp_race(void);
