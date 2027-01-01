@@ -369,14 +369,13 @@ func farGen(out, head string) {
 			"        ld      l,a\n        ld      h,s_ddx / 256\n        ld      e,(hl)\n        inc     h\n        ld      d,(hl)\n        push    de\n", int(v.Z[k])&255, int(v.Z[k])>>8)
 	}
 	for k := 85; k < look.SmsN; k += 2 {
+		at := pairSize * ((look.SmsN - 1 - k) / 2) // its event's place in the stream (IY)
 		fmt.Fprintf(&e, "        ld      a,(eyefrac)\n        add     a,%d\n        ld      l,a\n        ld      a,%d\n        adc     a,0\n        ld      h,a\n        add     hl,hl\n"+
 			"        ld      a,(ring0)\n        add     a,h\n        ld      l,a\n        ld      h,s_zone / 256\n        ld      a,(hl)\n        cp      ZONE_LINE\n        jr      nz,ef%dz\n", int(v.Z[k])&255, int(v.Z[k])>>8, k)
-		fmt.Fprintf(&e, "        ld      hl,line_seen\n        ld      a,(hl)\n        or      a\n        jr      nz,ef%dl\n        inc     (hl)\n        ld      (line_hi),sp\nef%dl:  ld      hl,line_n\n        inc     (hl)\n        ld      a,ZONE_LINE\n", k, k)
-		fmt.Fprintf(&e, "ef%dz:  ld      l,a\n        ld      h,ztab / 256\n        ld      a,(hl)\n        inc     l\n        ld      e,(hl)\n        inc     l\n        ld      d,(hl)\n        inc     l\n        ld      b,(hl)\n        ld      h,a\n"+
-			"        push    bc\n        push    de\n        push    hl\n", k)
-		if k+2 < look.SmsN {
-			e.WriteString("        dec     sp\n        dec     sp\n")
-		}
+		fmt.Fprintf(&e, "        ld      hl,line_seen\n        ld      a,(hl)\n        or      a\n        jr      nz,ef%dl\n        inc     (hl)\n        push    iy\n        pop     hl\n        ld      de,%d\n        add     hl,de\n        ld      (line_hi),hl\n"+
+			"ef%dl:  ld      hl,line_n\n        inc     (hl)\n        ld      a,ZONE_LINE\n", k, at+6, k)
+		fmt.Fprintf(&e, "ef%dz:  ld      l,a\n        ld      h,ztab / 256\n        ld      a,(hl)\n        ld      (iy+%d),a\n        inc     l\n        ld      a,(hl)\n        ld      (iy+%d),a\n"+
+			"        inc     l\n        ld      a,(hl)\n        ld      (iy+%d),a\n        inc     l\n        ld      a,(hl)\n        ld      (iy+%d),a\n", k, at+2, at+3, at+4, at+5)
 	}
 	check(os.WriteFile(filepath.Join(out, "wfar.inc"), []byte(w.String()), 0o644))
 	check(os.WriteFile(filepath.Join(out, "efar.inc"), []byte(e.String()), 0o644))
@@ -447,9 +446,9 @@ func loopGen(out, head string) {
 			fmt.Sprintf("        ld      hl,(_w_ddx+%d)\n", 2*n) +
 			"        add     hl,de\n        ex      de,hl\n        ld      a,d\n        rla\n        sbc     a,a\n        ld      c,a\n        exx\n"
 	}
-	even := "        pop     hl\n        out     (c),l\n        out     (c),b\n        out     (c),h\n        ld      a,$C0\n        out     (c),a\n" +
-		"        pop     de\n        pop     af\n        dec     c\n        ld      h,0\n        nop\n        nop\n" +
-		"        out     (c),e\n        out     (c),d\n        out     (c),a\n        inc     c\n"
+	even := "        pop     hl\n        out     (c),l\n        out     (c),b\n        pop     de\n        out     (c),e\n        ld      a,$C0\n        out     (c),a\n" +
+		"        pop     hl\n        dec     c\n        ld      a,0\n        nop\n        nop\n" +
+		"        out     (c),d\n        out     (c),l\n        out     (c),h\n        inc     c\n"
 	for set := 0; set < 4; set++ {
 		if set%2 == 0 {
 			fmt.Fprintf(&b, "        SECTION LOOP%c\n", 'A'+set/2)

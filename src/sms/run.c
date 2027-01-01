@@ -398,13 +398,15 @@ uint8_t race_run(void)
          * Then the sprites of the set it did them for last, which is the
          * next frame's; and what is in sight now. */
         road_pre();
-        road_rows();
+        road_w();
         disp_go();
         if (set_place != 0xFF) {
             spr_place();
             road_cuts();
             disp_pub();
         }
+        /* (what the set given just now has besides: any time before its turn) */
+        road_ev(set_sum);
         spr_look(set_sum);
         ++race_drawn;
 #ifndef TEST_NO_NET

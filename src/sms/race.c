@@ -213,7 +213,8 @@ void race_enter(void)
     cuts_reset();
     spr_reset();
     road_pre();
-    road_rows();
+    road_w();
+    road_ev(set_made);
     road_sums();
     disp_first();
     spr_look(set_place);

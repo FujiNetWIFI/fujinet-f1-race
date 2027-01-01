@@ -74,6 +74,7 @@ left:       defs 1
 tv:         defs 1              ; the first thing at or past the eye's slice,
 tvs:        defs 2              ; when the eye's slice was this ($FFFF: not looked for)
 tvi:        defs 1
+th_p:       defs 2
 slot_wi:    defs CARS           ; the width each car's area has ($FF: none)
 slot_area:  defs CARS           ; which area is each car's,
 spare:      defs 1              ; and the one that is no one's
@@ -279,8 +280,6 @@ lk_cars:
         ld      a,(_thing_n)
         or      a
         jp      z,lk_done
-        ld      hl,Z_THINGS
-        ld      (pl_zmax),hl
         call    th_first
         ld      a,(_thing_n)
         cp      LOOK
@@ -289,14 +288,17 @@ lk_cars:
 lk_t0:  ld      (left),a
         ld      a,(tv)
         ld      ixl,a
-lk_th:  ld      a,ixl
-        call    th_at           ; HL = the thing
+        call    th_at
+        ld      (th_p),hl
+        ; a thing: how far in front of the eye (slices, then 256ths), its
+        ; row from the table of rows' distances, its kind's width there, how
+        ; far from the road's middle it stands on that row
+lk_th:  ld      hl,(th_p)
         ld      e,(hl)
         inc     hl
         ld      d,(hl)
         inc     hl
-        ld      a,(hl)
-        ld      (cslot),a       ; (its kind, its side, turned over)
+        ld      c,(hl)          ; its kind, its side, turned over
         ex      de,hl
         ld      de,(eyeslice)
         or      a
@@ -304,26 +306,52 @@ lk_th:  ld      a,ixl
         jr      nc,lk_t1
         ld      de,(_road_slices)
         add     hl,de
-lk_t1:  inc     h
-        dec     h
+lk_t1:  ld      a,h
+        or      a
         jp      nz,lk_done      ; too far: and so is every one after it
-        ld      h,l
-        ld      l,0
         ld      a,(eyefrac)
+        or      a
+        jr      z,lk_t2
+        neg
         ld      e,a
-        ld      d,0
+        ld      a,l
+        or      a
+        jp      z,lk_tn         ; on the eye's slice, and the eye is into it: behind
+        dec     a
+        ld      h,a
+        ld      l,e
+        jr      lk_t3
+lk_t2:  ld      h,l
+        ld      l,a
+lk_t3:  ld      de,Z_THINGS + 1
         or      a
         sbc     hl,de
-        jr      c,lk_tn         ; behind the eye
-        ld      (cdz),hl
-        ld      de,Z_THINGS + 1
-        or      a
-        sbc     hl,de
+        add     hl,de
         jp      nc,lk_done      ; out of sight: and so is every one after it
-        ld      a,(cslot)
+        ld      de,Z_NEAR
+        or      a
+        sbc     hl,de
+        add     hl,de
+        jp      c,lk_tn         ; nearer than the nearest row
+        ld      a,c
         and     $30
-        jr      z,lk_tn         ; over the road
-        ld      a,(cslot)
+        jp      z,lk_tn         ; over the road
+        ld      de,1537
+        or      a
+        sbc     hl,de
+        add     hl,de
+        jr      nc,lk_t4
+        ld      de,zinv - 1
+        add     hl,de
+        ld      b,(hl)
+        jr      lk_t5
+lk_t4:  ld      de,Z_87 + 1     ; (past the table: row 87 or 88)
+        ld      b,FAR_W
+        or      a
+        sbc     hl,de
+        jr      c,lk_t5
+        inc     b
+lk_t5:  ld      a,c             ; B the row. Its kind, as a picture's
         and     7
         ld      e,a
         ld      d,0
@@ -331,53 +359,78 @@ lk_t1:  inc     h
         add     hl,de
         ld      a,(hl)
         cp      $FF
-        jr      z,lk_tn         ; a grandstand, the gantry: not drawn
+        jp      z,lk_tn         ; a grandstand, the gantry: not drawn
         cp      4
-        jr      nz,lk_t2
-        ld      b,a
-        ld      a,(cslot)
-        and     $40
-        ld      a,b
-        jr      z,lk_t2
+        jr      nz,lk_t6
+        bit     6,c
+        jr      z,lk_t6
         inc     a               ; an arrow that points left
-lk_t2:  ld      (ccls),a
-        ld      hl,(cdz)
-        call    pl_row
-        jr      c,lk_tn
+lk_t6:  ld      (ccls),a
+        add     a,a
+        ld      e,a
+        ld      hl,pr_tab
+        add     hl,de
+        ld      a,(hl)
+        inc     hl
+        ld      h,(hl)
+        ld      l,a
+        ld      e,b
+        add     hl,de
+        ld      a,(hl)          ; its width on the row
+        cp      $FF
+        jr      z,lk_tn
+        ld      (cwi),a
         ; across: 98 or 124 sixty-fourths of the half width (a tree's), right or left
         ld      hl,sp_r98
         ld      a,(ccls)
         cp      2
-        jr      nz,lk_t3
+        jr      nz,lk_t7
         ld      hl,sp_r124
-lk_t3:  ld      a,(cslot)
-        and     $10
-        jr      z,lk_t4
-        ld      de,ROAD_N       ; (the left's table is after the right's)
-        add     hl,de
-lk_t4:  ld      a,(crow)
+lk_t7:  bit     4,c
+        jr      z,lk_t8
+        ld      a,e
+        add     a,ROAD_N        ; (the left's table is after the right's)
         ld      e,a
-        ld      d,0
-        add     hl,de
+lk_t8:  add     hl,de
         ld      e,(hl)
-        ld      d,0
-        ld      a,(cslot)
-        and     $10
-        jr      z,lk_t5
-        ld      hl,0
-        or      a
-        sbc     hl,de
-        ex      de,hl
-lk_t5:  ld      (cm),de
-        call    lk_put
+        bit     4,c
+        jr      z,lk_t9
+        xor     a
+        sub     e
+        ld      e,a
+        sbc     a,a
+        ld      d,a             ; (to the left: less than nothing; D was 0)
+lk_t9:  ld      hl,(lk_at)
+        ld      a,(ccls)
+        ld      (hl),a
+        inc     hl
+        ld      (hl),b
+        inc     hl
+        ld      a,(cwi)
+        ld      (hl),a
+        inc     hl
+        ld      (hl),e
+        inc     hl
+        ld      (hl),d
+        inc     hl
+        ld      (hl),c
+        inc     hl
+        ld      (lk_at),hl
+        ld      hl,lk_n
+        inc     (hl)
 lk_tn:  ld      hl,left
         dec     (hl)
         jr      z,lk_done
+        ld      hl,(th_p)
+        ld      de,4
+        add     hl,de
         inc     ixl
         ld      a,(_thing_n)
         cp      ixl
-        jp      nz,lk_th
+        jr      nz,lk_t10
         ld      ixl,0           ; round the lap
+        ld      hl,_things
+lk_t10: ld      (th_p),hl
         jp      lk_th
 lk_done:
         ; the things, the nearest first
@@ -481,22 +534,25 @@ pr_2:   ld      a,b
 pr_row: ld      (crow),a
         ld      e,a
         ld      d,0
-        ld      hl,sp_wide
+        ld      a,(ccls)        ; the kind's widths, a row each
+        add     a,a
+        ld      l,a
+        ld      h,d
+        ld      bc,pr_tab
+        add     hl,bc
+        ld      a,(hl)
+        inc     hl
+        ld      h,(hl)
+        ld      l,a
         add     hl,de
-        ld      a,(ccls)
-        or      a
-        jr      z,pr_4
-        ld      b,a
-        ld      de,ROAD_N
-pr_3:   add     hl,de
-        djnz    pr_3
-pr_4:   ld      a,(hl)
+        ld      a,(hl)
         ld      (cwi),a
         cp      $FF
         ccf
         ret     nz              ; (the carry is clear: it is under $FF)
         scf
         ret
+pr_tab: defw    sp_wide, sp_wide + ROAD_N, sp_wide + 2 * ROAD_N, sp_wide + 3 * ROAD_N, sp_wide + 4 * ROAD_N, sp_wide + 5 * ROAD_N
 
 ; HL = A * E / 64, rounded down: A signed, E not
 mul64:  ld      c,a             ; (its sign)

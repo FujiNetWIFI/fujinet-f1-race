@@ -41,7 +41,7 @@
         defc    s_zone = $DA00          ; its zone, times 8
         defc    ztab = $DB00            ; a zone's eight bytes (smsgen: theme_zones)
 
-        PUBLIC  _road_pre, _road_rows, _road_sums, _road_reset, _road_cuts, _cuts_reset, _shift_new, _cut_buf, set_of
+        PUBLIC  _road_pre, _road_w, _road_ev, _road_sums, _road_reset, _road_cuts, _cuts_reset, _shift_new, _cut_buf, set_of
         PUBLIC  _f_sl, _f_sh, _f_dx, _w_ddx, ztab, set_base, eyeslice, eyefrac
         EXTERN  _car_slice, _car_frac, _car_lat, _road_slices
         EXTERN  _sets, _set_made, _set_place, zinv, zrow, tddx, row_r8, bg_road, cut_groups
@@ -63,6 +63,7 @@ hbs:        defs 2
 _shift_new: defs 1              ; how far the sky is slid in the set being made
 fill_sp:    defs 2
 ev_n:       defs 1
+ev_st:      defs 2
 line_seen:  defs 1              ; the line across the road is in sight:
 line_n:     defs 1              ; on so many of the colours' events,
 line_hi:    defs 2              ; the nearest of them from here down
@@ -347,10 +348,10 @@ set_of: add     a,a
 set_tab:
         defw    _sets, _sets + SET_SIZE, _sets + 2 * SET_SIZE, _sets + 3 * SET_SIZE
 
-; void road_rows(void): what the slices say of the set being made (after
-; road_pre): every row's bend for the loop's sums, the colours of every
-; second line, and the nearest row, which is where the eye is.
-_road_rows:
+; void road_w(void): what the loop's sums want of the set being made
+; (after road_pre), so before it is given to the loop: every row's bend,
+; and the nearest row, which is where the eye is.
+_road_w:
         push    ix
         ; ---- the bends: w_ddx, from the farthest row down ----
         ld      (fill_sp),sp
@@ -401,16 +402,47 @@ wf_none:
         dec     iyl
         jp      p,wf_run
 
-        ; ---- the colours: into the set's stream, from the nearest event up ----
         ld      sp,(fill_sp)
+        pop     ix
+        ; the nearest row is where the eye is; and the line over the road
+        ; has the sky's slide
         call    set_base
+        ld      de,SET_ST
+        add     hl,de
+        ld      a,(_shift_new)
+        neg
+        ld      (hl),a
+        ld      de,8 * SET_PAIRS
+        add     hl,de
+        ld      a,(_f_sl+1)
+        ld      (hl),a
+        ld      de,SET_PAGES - SET_ST - 8 * SET_PAIRS
+        add     hl,de
+        ld      a,(_f_sh)
+        ld      (hl),a
+        ret
+
+; void road_ev(uint8_t set) (in L): the colours of every second line of a
+; set, as the eye was when road_pre was last called: any time before the
+; set is shown. They are four bytes of every eight of its stream (where
+; the three go, and the three); the other four are the two lines' slides,
+; which the loop's sums write when they will. From the nearest event up,
+; a run for each half slice: a table says which row is its first.
+_road_ev:
+        ld      a,l
+        call    set_of
+        push    hl
+        ld      de,SET_ST
+        add     hl,de
+        ld      (ev_st),hl
+        pop     hl
         ld      de,SET_ST + 8 * SET_PAIRS + 6
         add     hl,de
         ld      (st_end),hl
         xor     a
         ld      (line_seen),a
         ld      (line_n),a
-        ld      sp,hl
+        dec     hl              ; the nearest event's last byte
         exx
         ld      hl,zinv + 127
         ld      a,(eyefrac)
@@ -434,20 +466,26 @@ ef_in:  or      a               ; events on the rows under row k: row 0's, and e
 ef_cnt: sub     c               ; ...so this half slice has so many
         jp      z,ef_next
         ld      (ev_n),a
-        ld      ixl,a
+        push    hl
+        ld      l,a
         add     a,c
         ld      c,a
-        ld      a,ixl
-        add     a,a
-        add     a,a
-        add     a,ixl           ; five bytes of pushes an event
-        neg
-        ld      ixl,a
-        ld      ixh,$FF
+        ld      h,0
+        ld      d,h
+        ld      e,l
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl
+        add     hl,de           ; nine bytes of stores an event
+        ex      de,hl
+        ld      hl,ef_end
+        or      a
+        sbc     hl,de
+        ld      de,128
+        ex      (sp),hl         ; (the way into the stores is on the stack)
         ld      a,b             ; the half slice's place in the ring
         exx
-        ld      de,ef_end
-        add     ix,de
+        push    hl
         ld      l,a
         ld      h,s_zone / 256
         ld      a,(hl)
@@ -458,7 +496,10 @@ ef_cnt: sub     c               ; ...so this half slice has so many
         or      a
         jr      nz,ef_ln
         inc     (hl)
-        ld      (line_hi),sp
+        pop     hl
+        push    hl
+        inc     hl
+        ld      (line_hi),hl
 ef_ln:  ld      hl,line_n
         ld      a,(ev_n)
         add     a,(hl)
@@ -467,21 +508,24 @@ ef_ln:  ld      hl,line_n
 ef_zone:
         ld      l,a
         ld      h,ztab / 256
-        ld      a,(hl)          ; where the three colours go,
         inc     l
-        ld      e,(hl)          ; and the three
+        ld      d,(hl)          ; the three colours (they go where the ground's is)
         inc     l
-        ld      d,(hl)
+        ld      e,(hl)
         inc     l
-        ld      b,(hl)
-        ld      h,a
-        jp      (ix)
+        ld      a,(hl)
+        pop     hl
+        ld      bc,-5
+        ret                     ; (into the stores)
         REPT    EV_NEAR
-        push    bc
-        push    de
-        push    hl
-        dec     sp              ; (the second line's slide, and a byte no one reads)
-        dec     sp
+        ld      (hl),a
+        dec     hl
+        ld      (hl),e
+        dec     hl
+        ld      (hl),d
+        dec     hl
+        ld      (hl),INK_G
+        add     hl,bc
         ENDR
 ef_end: exx
 ef_next:
@@ -492,10 +536,8 @@ ef_next:
         exx
         ; the far six: rows FAR_E, FAR_E + 2, ... 95, each on a half slice
         ; of its own: (the eye's fraction + the row's distance) >> 7 on
+        ld      iy,(ev_st)
         INCLUDE "efar.inc"
-ef_done:
-        ld      sp,(fill_sp)
-        pop     ix
 
         ; The line across the road: its farthest event changes the road's
         ; own colour, so it writes the kerb, the dash and the road (the
@@ -504,13 +546,14 @@ ef_done:
         ; on.
         ld      a,(line_seen)
         or      a
-        jr      z,rr_eye
+        ret     z
         ld      hl,(line_hi)
         ld      de,(st_end)
         or      a
         sbc     hl,de
         add     hl,de
         jr      z,rr_far        ; (the nearest event of all: none after it)
+        inc     hl
         inc     hl
         inc     hl
         inc     hl              ; the event after: where its colours go
@@ -522,12 +565,9 @@ ef_done:
         ld      (hl),a
         inc     hl
         inc     hl
-        inc     hl
         ld      a,(hl)          ; its dash,
         dec     hl
-        dec     hl
         ld      (hl),a
-        inc     hl
         inc     hl
         ld      a,(ztab + 7)    ; the road's grey
         ld      (hl),a
@@ -542,40 +582,12 @@ rr_far: ld      a,(line_n)
         sbc     hl,de
         inc     hl
         inc     hl
-        inc     hl              ; the farthest: 8 n - 2 under, then its second byte
-        ld      de,ztab + ZONE_LINE + 4
-        ld      a,(de)
-        ld      (hl),a
         inc     hl
-        inc     de
-        ld      a,(de)
-        ld      (hl),a
-        inc     hl
-        inc     de
-        ld      a,(de)
-        ld      (hl),a
-        inc     hl
-        inc     hl
-        inc     de
-        ld      a,(de)
-        ld      (hl),a
-
-        ; the nearest row is where the eye is; and the line over the road
-        ; has the sky's slide
-rr_eye: call    set_base
-        ld      de,SET_ST
-        add     hl,de
-        ld      a,(_shift_new)
-        neg
-        ld      (hl),a
-        ld      de,8 * SET_PAIRS
-        add     hl,de
-        ld      a,(_f_sl+1)
-        ld      (hl),a
-        ld      de,SET_PAGES - SET_ST - 8 * SET_PAIRS
-        add     hl,de
-        ld      a,(_f_sh)
-        ld      (hl),a
+        inc     hl              ; the farthest: 8 n - 2 under, then its third byte
+        ex      de,hl
+        ld      hl,ztab + ZONE_LINE + 4
+        ld      bc,4
+        ldir
         ret
 
 ; void road_sums(void): the loop's sums for the set being made, here and

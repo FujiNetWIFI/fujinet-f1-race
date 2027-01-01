@@ -50,7 +50,8 @@ extern uint8_t hud[64], hud_new;
 /* road.asm: the rows */
 void road_reset(void);
 void road_pre(void);
-void road_rows(void);
+void road_w(void);
+void road_ev(uint8_t set) __z88dk_fastcall;
 void road_sums(void);
 void road_cuts(void);
 void cuts_reset(void);
