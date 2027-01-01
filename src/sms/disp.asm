@@ -68,6 +68,7 @@ _set_place:  defs 1             ; the one whose sums are done: its sprites are n
 pub:         defs 1             ; ...and one handed over, for the blank to show ($FF: none),
 pub_sat:     defs 1             ; with its table of sprites
 cuts_due:    defs 1
+sat_pose:    defs 1             ; the player's car's first tile in the chip's table ($FF: none)
 shown:       defs 1             ; the one on the screen
 live:        defs 1             ; $FF: none has been yet
 go:          defs 1             ; the program's part of the set being made is done: the loop's sums are wanted
@@ -287,6 +288,8 @@ dr_maps:
         ld      hl,spr_things
         ld      bc,SPR_THINGS_LEN
         call    vcopy
+        ld      a,$FF
+        ld      (sat_pose),a
         ld      hl,VR_SAT               ; no sprites: the first's line says the table ends
         call    vaddr
         ld      a,$D0
@@ -739,27 +742,54 @@ su_1:   push    hl
         ld      de,SAT_SIZE - 1
         add     hl,de
         ld      e,(hl)          ; how many
-        xor     a
+        ; The first eight are the player's car: the same as the chip has,
+        ; unless its pose has changed (its first sprite's tile says which).
+        pop     hl
+        push    hl
+        ld      bc,65
+        add     hl,bc
+        ld      a,(hl)
+        ld      hl,sat_pose
+        cp      (hl)
+        ld      (hl),a
+        ld      d,0
+        jr      nz,su_all
+        ld      a,e
+        cp      9
+        jr      c,su_all        ; (its own eight and no more: all of it, for the end's mark)
+        ld      d,8
+su_all: ld      a,d
         out     (VDP_CTRL),a
         ld      a,VR_SAT / 256 + $40
         out     (VDP_CTRL),a
         pop     hl
         push    hl
+        ld      c,d
+        ld      b,0
+        add     hl,bc
         ld      a,e
+        sub     d
         cp      64
         jr      nc,su_2
-        inc     a
+        inc     a               ; (and the mark that ends them)
 su_2:   ld      b,a
         ld      c,VDP_DATA
         otir
-        ld      a,$80
+        ld      a,d
+        add     a,a
+        add     a,$80
         out     (VDP_CTRL),a
         ld      a,VR_SAT / 256 + $40
         out     (VDP_CTRL),a
         pop     hl
         ld      bc,64
         add     hl,bc
+        ld      c,d
+        ld      b,0
+        add     hl,bc
+        add     hl,bc
         ld      a,e
+        sub     d
         add     a,a
         jr      z,su_3
         ld      b,a
