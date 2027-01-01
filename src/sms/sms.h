@@ -51,6 +51,7 @@ extern uint8_t hud[64], hud_new;
 #define HUD_CLOCK 1
 #define HUD_SPEED 2
 #define HUD_GEAR  4
+#define HUD_SECS  8
 #define HUD_ALL   0x80
 #define CAR_LATMAX 127          /* (gen/sms/z80car.inc) */
 /* road.asm: the rows */

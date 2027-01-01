@@ -1,12 +1,12 @@
 ;
 ; words.asm -- the words over the race that a frame changes: the clock
-; every frame, the speed every eighth, the gear when it changes (race.c has
+; every frame (its seconds when they change), the speed every eighth, the gear when it changes (race.c has
 ; the rest; the blank writes what is marked: disp.asm). The engine's note
 ; is asked for here too, every fourth frame.
 ;
         PUBLIC  _words
         EXTERN  _hud, _hud_new, _clk_on, _clk_min, _clk_sec, _clk_60, _t10, _t1, _h10, _h1
-        EXTERN  _car_speed, _car_gear, _hud_gear, _snd_pitch
+        EXTERN  _car_speed, _car_gear, _hud_gear, _hud_sec, _snd_pitch
 
         SECTION bss_user
 hudn:   defs 1
@@ -26,7 +26,13 @@ _words: ld      a,(_clk_on)
         add     hl,de
         ld      a,(hl)
         ld      (_hud+23),a
-        ld      a,(_clk_sec)
+        ld      hl,_hud_new
+        set     0,(hl)
+        ld      a,(_clk_sec)    ; (the seconds and the minute: when the second is another)
+        ld      hl,_hud_sec
+        cp      (hl)
+        jr      z,w_note
+        ld      (hl),a
         ld      e,a
         ld      hl,_t10
         add     hl,de
@@ -43,7 +49,7 @@ _words: ld      a,(_clk_on)
 w_min:  add     a,'0'
         ld      (_hud+17),a
         ld      hl,_hud_new
-        set     0,(hl)
+        set     3,(hl)
 w_note: ld      hl,hudn
         inc     (hl)
         ld      a,(hl)

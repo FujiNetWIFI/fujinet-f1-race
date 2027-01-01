@@ -51,7 +51,7 @@ extern uint8_t race_auto;
 void rig_stick(void);
 #endif
 
-uint8_t hud_gear;               /* the gear the words show */
+uint8_t hud_gear, hud_sec;      /* the gear and the second the words show */
 static uint8_t pend, fpend, tick_due, tickn, held, paused, say_in, say_due, seen[3];
 static uint16_t at;
 
@@ -80,7 +80,7 @@ void run_init(void)
 void run_pose(void)
 {
     tick_due = fpend = pend = 0;
-    hud_gear = 0xFF;
+    hud_gear = hud_sec = 0xFF;
     paused = pause_flag;
 }
 
@@ -146,8 +146,20 @@ static void stick(void)
     }
     in_flags = fl;
 #ifdef RIG_AUTO
-    if (race_auto)
-        rig_stick();
+    /* (a rig's hands, every fourth frame: they are C, and a player's
+     * console has none) */
+    if (race_auto) {
+        static uint8_t rig_n, rig_fl;
+        static int8_t rig_st;
+        if (!(rig_n++ & 3)) {
+            rig_stick();
+            rig_st = in_steer;
+            rig_fl = in_flags & (DO_GAS | DO_BRAKE);
+        } else {
+            in_steer = rig_st;
+            in_flags = rig_fl;
+        }
+    }
 #endif
 }
 

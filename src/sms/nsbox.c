@@ -12,13 +12,11 @@
  * acknowledged launches it; when ACKSEQ (B400h) has caught up, the reply
  * is at B000h, its length at B404h.
  *
- * A step (one a call of ns_frame, when no bytes wait to be taken apart) is
- * one of: what was launched is looked at, and if it is done, taken; a WRITE
- * of the frames queued (it goes first); else a STATUS, whose reply says how
- * many bytes wait and whether the socket is up, and then a READ of exactly
- * that many, 255 at most (never a blind read). The bytes are taken apart
- * where they lie, in the reply's window: nothing more is launched until
- * they all are.
+ * What a race's frame runs is in nslink.asm: the mailbox's steps (a WRITE
+ * of the frames queued; else a STATUS, and a READ of exactly the bytes that
+ * wait, never a blind read), a frame of ours queued, the bytes that came
+ * taken apart where they lie. Here: what is waited for (the socket opened
+ * and shut, the appkeys).
  */
 #ifndef TEST_NO_NET
 #include <string.h>
@@ -43,269 +41,20 @@
 #define R_SEQ      0x10
 #define DEV_FUJI   0x70
 #define DEV_NET    0x71         /* N1: */
-#define C_STATUS   0x53
-#define C_READ     0x52
-#define C_WRITE    0x57
 #define ACK        0x06
-#define WAIT_MAX   240          /* frames for a reply (four seconds) */
 #define DOWN_AFTER 60           /* statuses running that said the socket is shut */
-#define WRITE_TRIES 10
-#define FMAX 136                /* a frame from the server, at most (its sum too) */
-#define TMAX 24                 /* ...and one of ours */
-#define QMAX 96                 /* frames of ours as they go, waiting to be written */
 
-enum { T_IDLE, T_STATUS, T_READ, T_WRITE };
-
-uint8_t ns_fbuf[FMAX];          /* the frame coming in, decoded */
-uint8_t ns_tbuf[TMAX + 2];      /* the frame going out: type, payload (ns_send adds its sum) */
-uint8_t ns_taken;               /* bytes taken apart, mod 256 */
-uint8_t ns_budget;              /* ns_frame takes at most this many bytes a call */
-uint8_t ns_on, ns_hold;
-static uint8_t st, seq, stale, started, polled, down, wtries, lost, garbled;
-static uint8_t rlen, rpos;      /* the read's bytes in the reply's window */
-static uint8_t dlen, drem, dzero, dbad;     /* the frame being decoded */
-static uint8_t qbuf[QMAX], qlen, tlen;      /* frames queued; how many of their bytes the write going has */
-
-static void request(uint8_t cmd, uint8_t n16, uint8_t param, const uint8_t *data, uint8_t n)
-{
-    MB_REG(R_DATA_RST) = 0;
-    MB_REG(R_DEVICE) = DEV_NET;
-    MB_REG(R_CMD) = cmd;
-    MB_REG(R_NPARAM) = 0;
-    if (n16) {
-        MB_TX = 2;
-        MB_TX = param;
-        MB_TX = 0;
-        MB_REG(R_NPARAM) = 1;
-    }
-    while (n--)
-        MB_TX = *data++;
-    /* the cartridge's sequence, not ours; never the number of one that
-     * timed out (its reply may yet come, and would be taken for this one's) */
-    seq = MB_ACKSEQ + 1;
-    if (!seq)
-        seq = 1;
-    if (seq == stale && !++seq)
-        seq = 1;
-    MB_REG(R_SEQ) = seq;
-    started = RTCLOK;
-}
-
-/* 0 not done yet, 1 an ACK, 2 failed (or no answer in time) */
-static uint8_t collect(void)
-{
-    if (MB_ACKSEQ != seq) {
-        if ((uint8_t)(RTCLOK - started) < WAIT_MAX)
-            return 0;
-        stale = seq;
-        return 2;
-    }
-    return (MB_ERR == 0 && MB_REPLYCMD == ACK) ? 1 : 2;
-}
-
-static void start_write(void)
-{
-    request(C_WRITE, 1, tlen, qbuf, tlen);
-    st = T_WRITE;
-}
-
-/* One look at the mailbox: what finished is taken, and the next begun. */
-static void step(void)
-{
-    uint8_t got, want;
-    if (st != T_IDLE) {
-        got = collect();
-        if (!got)
-            return;
-        switch (st) {
-        case T_STATUS:
-            st = T_IDLE;
-            if (got != 1)
-                break;
-            if (MB_REPLY[2])
-                down = 0;
-            else if (down < 255)
-                ++down;
-            want = MB_REPLY[1] ? 255 : MB_REPLY[0];
-            if (want && !ns_hold) {
-                request(C_READ, 1, want, 0, 0);
-                st = T_READ;
-                return;
-            }
-            break;
-        case T_READ:
-            st = T_IDLE;
-            if (got == 1) {
-                rlen = MB_RXLEN_HI ? 255 : MB_RXLEN_LO;
-                rpos = 0;
-            } else {
-                garbled = 1;    /* the bytes are gone: the credit goes short */
-            }
-            return;             /* (the bytes first) */
-        case T_WRITE:
-            st = T_IDLE;
-            if (got != 1 && !ns_hold && ++wtries < WRITE_TRIES) {
-                start_write();  /* the same again */
-                return;
-            }
-            if (got != 1)
-                lost = 1;
-            qlen -= tlen;       /* (frames queued meanwhile stay) */
-            memmove(qbuf, qbuf + tlen, qlen);
-            tlen = 0;
-            break;
-        }
-    }
-    if (ns_hold)
-        return;
-    if (qlen) {
-        tlen = qlen;
-        wtries = 0;
-        start_write();
-        return;
-    }
-    got = RTCLOK;
-    if (polled != got) {        /* once a frame at most */
-        polled = got;
-        request(C_STATUS, 0, 0, 0, 0);
-        st = T_STATUS;
-    }
-}
-
-void ns_reset(void)
-{
-    st = T_IDLE;
-    rlen = rpos = 0;
-    dlen = drem = dzero = dbad = 0;
-    qlen = tlen = 0;
-    down = lost = garbled = ns_hold = 0;
-    ns_taken = 0;
-    ns_budget = 255;
-    polled = RTCLOK - 1;
-}
-
-uint8_t ns_quiet(void)
-{
-    return st == T_IDLE;
-}
-
-/* the mailbox's next step, if no bytes wait to be taken apart */
-void ns_idle(void)
-{
-    if (ns_on && rpos >= rlen)
-        step();
-}
-
-/* A 0 by itself: it ends whatever came before. */
-void ns_zero(void)
-{
-    if (qlen < QMAX)
-        qbuf[qlen++] = 0;
-}
-
-/* Send the frame in ns_tbuf (n bytes: type, payload): its Fletcher sum
- * after it, the whole in COBS, a 0 to end it, into the queue. 0: no room
- * now (or the link is gone): nothing of it is queued. */
-uint8_t ns_send(uint8_t n)
-{
-    uint8_t i, one = 0, two = 0, c, code, at, *q;
-    if (!ns_on || n > TMAX || (uint8_t)(qlen + n + 4) > QMAX)
-        return 0;
-    for (i = 0; i < n; ++i) {
-        c = ns_tbuf[i];
-        one += c;
-        if (one < c)
-            ++one;
-        two += one;
-        if (two < one)
-            ++two;
-    }
-    ns_tbuf[n] = one == 255 ? 0 : one;
-    ns_tbuf[n + 1] = two == 255 ? 0 : two;
-    q = qbuf + qlen;
-    at = 0;
-    code = 1;
-    for (i = 0; i < (uint8_t)(n + 2); ++i) {
-        c = ns_tbuf[i];
-        if (c) {
-            q[i + 1] = c;
-            ++code;
-        } else {
-            q[at] = code;
-            at = i + 1;
-            code = 1;
-        }
-    }
-    q[at] = code;
-    q[n + 3] = 0;
-    qlen += n + 4;
-    return 1;
-}
-
-/* the frame's end: its sum checked; its length, or 255 */
-static uint8_t frame_end(void)
-{
-    uint8_t i, n, one = 0, two = 0, c;
-    if (dbad || drem || dlen < 3)
-        return 255;
-    n = dlen - 2;
-    for (i = 0; i < n; ++i) {
-        c = ns_fbuf[i];
-        one += c;
-        if (one < c)
-            ++one;
-        two += one;
-        if (two < one)
-            ++two;
-    }
-    if (one == 255)
-        one = 0;
-    if (two == 255)
-        two = 0;
-    if (one != ns_fbuf[n] || two != ns_fbuf[n + 1])
-        return 255;
-    return n;
-}
-
-/* Bytes up to a frame's end (ns_budget of them at most), the COBS undone
- * as they come: 0 none yet, 255 a bad one, else its length (type and
- * payload) in ns_fbuf. With no bytes waiting, the mailbox's step. */
-uint8_t ns_frame(void)
-{
-    uint8_t c, n, left = ns_budget;
-    if (rpos >= rlen) {
-        if (ns_on)
-            step();
-        if (rpos >= rlen)
-            return 0;
-    }
-    while (rpos < rlen && left) {
-        c = MB_REPLY[rpos++];
-        ++ns_taken;
-        --left;
-        if (!c) {
-            n = dlen || drem || dbad ? frame_end() : 0;
-            dlen = drem = dzero = dbad = 0;
-            if (n)
-                return n;
-            continue;
-        }
-        if (dlen >= FMAX - 1) {
-            dbad = 1;           /* too long: wait for the next 0 */
-            continue;
-        }
-        if (!drem) {
-            if (dzero)
-                ns_fbuf[dlen++] = 0;
-            drem = c - 1;
-            dzero = c < 0xFF;
-        } else {
-            ns_fbuf[dlen++] = c;
-            --drem;
-        }
-    }
-    return 0;
-}
+/* nslink.asm: the steps a race's frame runs */
+extern uint8_t ns_fbuf[];       /* the frame coming in, decoded */
+extern uint8_t ns_tbuf[];       /* the frame going out: type, payload (ns_send adds its sum) */
+extern uint8_t ns_taken;        /* bytes taken apart, mod 256 */
+extern uint8_t ns_budget;       /* ns_frame takes at most this many bytes a call */
+extern uint8_t ns_on, ns_hold, ns_lost, ns_down, ns_garbled;
+void ns_reset(void);
+uint8_t ns_quiet(void);
+void ns_zero(void);
+uint8_t ns_send(uint8_t n) __z88dk_fastcall;
+uint8_t ns_frame(void);
 
 /* all that has come (only the race's loop rations it) */
 uint8_t nst_frame(void)
@@ -321,13 +70,13 @@ uint8_t nst_send(uint8_t n)
 
 uint8_t nst_lost(void)
 {
-    return ns_on && (lost || down >= DOWN_AFTER);
+    return ns_on && (ns_lost || ns_down >= DOWN_AFTER);
 }
 
 uint8_t nst_garbled(void)
 {
-    uint8_t bad = garbled;
-    garbled = 0;
+    uint8_t bad = ns_garbled;
+    ns_garbled = 0;
     return bad;
 }
 

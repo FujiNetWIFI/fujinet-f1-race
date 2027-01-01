@@ -892,7 +892,15 @@ hud_up: ld      a,(_hud_new)
         ld      b,64
         jr      hud_run
 hu_some:
-        bit     0,c
+        bit     0,c             ; the clock's sixtieths, as hundredths
+        jr      z,hu_sec
+        push    bc
+        ld      de,VR_MAPA + $4000 + 2 * 22
+        ld      hl,_hud + 22
+        ld      b,2
+        call    hud_run
+        pop     bc
+hu_sec: bit     3,c             ; its minute and its seconds
         jr      z,hu_sp
         push    bc
         ld      de,VR_MAPA + $4000 + 2 * 17
@@ -901,10 +909,6 @@ hu_some:
         call    hud_run
         ld      de,VR_MAPA + $4000 + 2 * 19
         ld      hl,_hud + 19
-        ld      b,2
-        call    hud_run
-        ld      de,VR_MAPA + $4000 + 2 * 22
-        ld      hl,_hud + 22
         ld      b,2
         call    hud_run
         pop     bc

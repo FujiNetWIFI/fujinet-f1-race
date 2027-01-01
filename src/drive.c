@@ -109,14 +109,17 @@ static void moment(const uint8_t *cars)
     }
     if (ph == PH_QLIGHTS || ph == PH_LIGHTS)
         lit(snap[G_PHASE] & 15);
+    /* (What is shown is kept after the call that shows it: zsdcc makes of
+     * `if (a != b) { b = a; ...` a subtraction and keeps the difference.
+     * tools/z80/subscan.py looks for that in what it wrote.) */
     if (racing && snap[G_LAPS] != shown_lap) {
-        shown_lap = snap[G_LAPS];
         n = phase <= PH_QDONE ? 0 : (uint8_t)SETTING(SET_LAPS);
-        hud_lap(shown_lap < n ? shown_lap + 1 : n, n);
+        hud_lap(snap[G_LAPS] < n ? snap[G_LAPS] + 1 : n, n);
+        shown_lap = snap[G_LAPS];
     }
     if (racing && snap[G_PLACE] != shown_place) {
+        hud_place(snap[G_PLACE], field);
         shown_place = snap[G_PLACE];
-        hud_place(shown_place, field);
     }
     if (racing && !home) {
         /* home: the lap run in qualifying, the laps in the race */
