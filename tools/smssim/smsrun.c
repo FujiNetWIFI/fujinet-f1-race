@@ -600,9 +600,9 @@ int main(int argc, char **argv)
         } else if (!strcmp(cmd, "guard")) {
             printf("guard: %ld of %llu bytes too soon, the least %d cycles\n", guard_hits, guard_bytes, guard_least);
         } else if (!strcmp(cmd, "regs")) {
-            printf("PC %04X SP %04X AF %04X BC %04X DE %04X HL %04X IX %04X IY %04X slot2 %02X/%02X\n",
+            printf("PC %04X SP %04X AF %04X BC %04X DE %04X HL %04X IX %04X IY %04X slot2 %02X/%02X frames=%llu\n",
                    unit.cpu.pc, unit.cpu.sp, unit.cpu.af, unit.cpu.bc, unit.cpu.de, unit.cpu.hl, unit.cpu.ix, unit.cpu.iy,
-                   slot2_ctl(), unit.mainram[0x1FFF]);
+                   slot2_ctl(), unit.mainram[0x1FFF], (unsigned long long)frames);
         } else if (!strcmp(cmd, "echo")) {
             printf("%s", line + 5);
         } else {

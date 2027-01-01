@@ -21,7 +21,9 @@ Two rows of words on a black bar, the sky to line 95, the road from line
   off one side would come back on the other. The left eight pixels are
   masked (the chip does that), and where the road would come back its
   tiles are written as ground, a row of tiles (eight lines) at a time,
-  from the slides of the first and the last of the eight. Where the eight
+  from the slides of the first and the last of the eight. Only the
+  road's own columns of a row are counted: the tiles beside it are ground
+  already. Where the eight
   lines' slides differ, a strip beside the mask, as wide as the difference
   at most, is ground where it should be road or road where it should be
   ground: the model has the same strip.
@@ -41,6 +43,10 @@ Two rows of words on a black bar, the sky to line 95, the road from line
   all, by a count of each band of eight lines. The player's car is a line
   under its row, so that its two rows of sprites fill two bands each and a
   car just in front has room in them.
+- **A far car or thing is one sprite**, and most of what is in sight is
+  far: such a picture's record (its tile, its width) is found when it is
+  looked at, from a table its kind and side of the road has for every row,
+  and it goes into the chip's table by a short way of its own.
 - **Another car's colours are its own**, and the sprites have one palette:
   so each of the four cars shown has an area of sixteen tiles and two
   colours of the palette. When the width a car needs changes, that
@@ -82,7 +88,8 @@ The program's frame (`run.c`):
    (`spr_look`), the link, the words.
 
 The blank writes the sprites' table, a car's tiles, the words that
-changed, the tiles that are cut or come back.
+changed (the clock's digits, the speed, the gear, the place, the lap, the
+lamps: each by itself), the tiles that are cut or come back.
 
 What the slices say is made by runs: a table says which row is the first
 of each slice (and half slice), and a run's bytes are written by a jump
@@ -113,10 +120,13 @@ interrupt puts back what the program had there.
 
 ## The link
 
-`nsbox.c`: the cartridge's mailbox worked a step at a time, never waited
-on in a race (the NES's, in C): a STATUS, a READ of exactly the bytes that
-wait, a WRITE of the frames queued. The bytes are taken apart where they
-lie in the reply's window, 32 a frame in a race.
+`nslink.asm` and `nsbox.c`: the cartridge's mailbox worked a step at a
+time, never waited on in a race (the NES's way): a STATUS, a READ of
+exactly the bytes that wait, a WRITE of the frames queued. The bytes are
+taken apart where they lie in the reply's window, 32 a frame in a race,
+and a moment's cars are put away as it ends. What a race's frame runs is
+assembly; the socket's opening and the appkeys, which are waited for, are
+C.
 
 ## The sound
 
@@ -138,3 +148,62 @@ the blank's.
 | 2 | the throttle (when AUTO GAS is off) | |
 | Pause | AUTO GAS on or off | RETURN |
 | 2 held + Pause, or Reset | leave | back |
+
+## The gates
+
+    tools/smssim/gates.sh            the picture (272 places, every pixel), the car,
+                                     the pace (four cars lapped): 60 Hz and 50 Hz
+    tools/smssim/live.sh             a whole evening against a private server
+                                     (EXTRA: tools/rigs' proxies, for lag and lost bytes;
+                                     SMSRUN_MODEL=sms1pal)
+    tools/smssim/lostroom.sh         the room that begins a race comes spoiled
+    tools/smssim/held.sh             a list with the pad held: steps a second
+    tools/smssim/mamecheck.py        the picture in MAME's console, as a second opinion
+    tools/smssim/prof.py             where a frame's cycles go (smsrun's `prof`; `hist`
+                                     for the code in slot 2's banks)
+
+`smsrun` is FujiNet Go SMS's core (MAME's chip and processor, with the
+cartridge's board), stepped a frame at a time. Its guard counts the bytes
+to the chip's memory that come less than 26 cycles after another while it
+draws (the chip takes one in that time; the colours are not its memory).
+A rig's build with `RIG_MARKS` stamps the chip's line count at each step
+of a frame's work (`rig_m`), and the blank's hand-overs always
+(`mark_go`, `mark_pub`): where a frame's time goes in a live race, whose
+other cars are on the server's clock.
+
+The build looks through the compiler's assembly of every C file for
+zsdcc's lost compare (`if (a != b) { b = a; ...` keeps the difference):
+`tools/z80/subscan.py`. One fails the build.
+
+## What was measured (FujiNet Go SMS's core, and MAME's console; 2027-01-01)
+
+    the picture       272 places, every pixel the model's, at 60 Hz and at 50 Hz;
+                      no byte to the chip's memory it could not take; in MAME 34
+                      places on each of its two consoles, every pixel
+    the car           the scripted drive's sum is the server's (293d)
+    the pace          four cars lapped for 6000 frames on each circuit: 5999 made
+                      at 60 Hz, 6000 at 50 Hz
+    an evening        qualifying, a race, the room, a second race, seven other cars:
+                      60 Hz 98.7%, 99.3%, 99.2% of frames made; 50 Hz 99.9%,
+                      100%, 99.9%
+    ...150 ms of lag, a byte in a hundred frames lost
+                      97.0%, 99.3%, 99.3%; 12 spoiled frames, both races won
+    the lost room     the car is driven
+    a held pad        7.4 steps a second on a list (50 Hz: 7.0)
+    the sound         the engine's note 70 to 80 Hz through first gear, down at
+                      each change, 86 Hz flat out
+
+A frame that is not made in time is shown again: never a torn one. Where
+frames are missed at 60 Hz is the first bend of qualifying, the four or
+eight cars still together: a picture of several sprites costs what a far
+one does several times over, and the bands are full. The evenings were run
+on a computer busy with other work; the other cars are on the server's
+clock, so a console that falls behind sees more of them at once.
+
+Not as the plan's picture has it: the left eight pixels are masked; the
+farthest eleven lines of the road are plain; a car beside the player's or
+just in front of it is not drawn unless its sprites begin on a line that
+is a multiple of eight (the count of sprites is by bands of eight lines,
+and a picture's two rows are both counted in the band they share). No
+Master System cartridge for FujiNet has been built: this is all
+emulation.

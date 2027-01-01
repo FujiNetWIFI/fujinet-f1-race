@@ -22,13 +22,14 @@ each client where the other cars are.
   can pick, and an address that lets its author change it.
 - **Clients** (`src/`): the Atari 400/800/XL/XE (one disk: a 64K XL or XE
   and a 48K 400 or 800 each get their own build from it), the Atari 5200
-  (a 128K Super Cart), the Atari 7800 (a 128K SuperGame) and the NES
-  (MMC3) are here and play: docs/ATARI.md, docs/ATARI5200.md,
-  docs/ATARI7800.md, docs/NES.md. To come: the 2600; Apple II (hi-res,
-  double hi-res) and IIgs; Coleco Adam, ColecoVision and MSX; Color
-  Computer 1, 2 and 3; IBM PC (CGA, PCjr and Tandy, VGA); ZX Spectrum;
-  Intellivision; Master System; Astrocade; Channel F; Arcadia 2001;
-  Odyssey 2; Studio II; Heathkit H89; Challenger 1P.
+  (a 128K Super Cart), the Atari 7800 (a 128K SuperGame), the NES (MMC3)
+  and the Sega Master System (a 128K cartridge) are here and play:
+  docs/ATARI.md, docs/ATARI5200.md, docs/ATARI7800.md, docs/NES.md,
+  docs/SMS.md. To come: the 2600; Apple II (hi-res, double hi-res) and
+  IIgs; Coleco Adam, ColecoVision and MSX; Color Computer 1, 2 and 3; IBM
+  PC (CGA, PCjr and Tandy, VGA); ZX Spectrum; Intellivision; Astrocade;
+  Channel F; Arcadia 2001; Odyssey 2; Studio II; Heathkit H89; Challenger
+  1P.
 
 ## Playing
 
@@ -39,11 +40,13 @@ The server is `fujinet.online:9918`, and the game is in the FujiNet Lobby
     tnfs://apps.irata.online/fujinet-f1/atari5200/f1.a52
     tnfs://apps.irata.online/fujinet-f1/atari7800/f1.a78
     tnfs://apps.irata.online/fujinet-f1/nes/f1.nes
+    tnfs://apps.irata.online/fujinet-f1/sms/f1.sms
 
 A room's host picks the circuit, the laps, how many of the other cars the
 server drives and how well, and whether a qualifying lap sets the grid.
-No FujiNet cartridge for the 7800 or the NES has been built yet: their
-clients have run in emulators only (FujiNet Go Atari 7800 and NES, MAME).
+No FujiNet cartridge for the 7800, the NES or the Master System has been
+built yet: their clients have run in emulators only (FujiNet Go Atari
+7800, NES and SMS, MAME).
 
 The game is our own: the mechanics are the genre's (a road seen from behind
 the car, a qualifying lap, gears), the circuits, the cars, the signs, the
@@ -67,6 +70,7 @@ is slow; a sign or a tree wrecks the car for two and a half seconds.
     make atari5200  r2r/atari5200/f1.a52
     make atari7800  r2r/atari7800/f1.a78
     make nes        r2r/nes/f1.nes
+    make sms        r2r/sms/f1.sms
                     (SERVER=host:port: the server an image asks for with no
                     room from the Lobby; TEST=1: a rig's build with no server)
     make test       the server's tests
