@@ -83,7 +83,7 @@ func places(all []*track.Track) []place {
 			}
 			for j, c := range set {
 				at := (p.slice*256 + p.frac + c[0]*256 + c[1]) % (t.Slices * 256)
-				p.cars = append(p.cars, look.Car{Slice: at / 256, Frac: uint8(at), Lat: c[2], Livery: (n + 3*k + j) % 7 + 1})
+				p.cars = append(p.cars, look.Car{Slice: at / 256, Frac: uint8(at), Lat: c[2], Livery: (n+3*k+j)%7 + 1})
 			}
 			out = append(out, p)
 		}

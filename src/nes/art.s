@@ -9,3 +9,4 @@
         .incbin "ntb.bin"       ; and B
 .segment "ART2"
         .incbin "top.chr"       ; tiles 64 to 255
+        .incbin "spr.chr"       ; the sprites' 4K

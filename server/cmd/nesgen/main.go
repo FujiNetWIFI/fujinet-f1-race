@@ -110,6 +110,7 @@ func main() {
 	seg := flag.String("seg", "RODATA", "the tables' segment")
 	scene := flag.String("scene", "", "write scene.s: the car at slice,fraction,across of the first circuit")
 	testSeg := flag.String("testseg", "RODATA", "the segment of the test build's circuits")
+	sprSeg := flag.String("sprseg", "RACE6", "...of the sprites' tables")
 	flag.Parse()
 	check(os.MkdirAll(*out, 0o755))
 
@@ -331,7 +332,144 @@ func main() {
 	t.bytes("caccel", acc)
 	t.bytes("cturn", turn)
 	t.split("ccent", cent)
+	// ---- the sprites: eight by sixteen, 128 of them (the 4K at $1000) -------------
+	// A cell is two tiles: its sprite's number is twice its place, and one
+	// (bit 0: the sprites' own table). Cells that are the same are one.
+	type cell [128]uint8
+	var cellsAll []cell
+	cellAt := map[cell]int{}
+	cellOf := func(c *look.NesCell, ink func(uint8) uint8) int {
+		var px cell
+		for j := 0; j < 16; j++ {
+			for i := 0; i < 8; i++ {
+				px[j*8+i] = ink(c.At(i, j))
+			}
+		}
+		if n, ok := cellAt[px]; ok {
+			return n
+		}
+		cellAt[px] = len(cellsAll)
+		cellsAll = append(cellsAll, px)
+		return len(cellsAll) - 1
+	}
+	same := func(v uint8) uint8 { return v }
+	other := func(v uint8) uint8 { // a car's livery as its palette's third colour
+		if v == 1 {
+			return 3
+		}
+		return v
+	}
+	// A picture's rows of cells, the top row first: for each row how many
+	// cells, then each cell's place across (its eight pixels' first) and its
+	// sprite. pid = kind * 16 + width, as the 7800 has them; a car's second
+	// sixteen are the same pictures in the other ink.
+	var prow, pnrow, pw, ph []int // a picture's first row, its rows, its pixels across, its lines
+	var rfirst, rn []int          // a row's first cell, its cells
+	var cdx, ctile []int
+	picture := func(p *look.A7Pic, ink func(uint8) uint8) {
+		if p == nil {
+			prow, pnrow, pw, ph = append(prow, 0), append(pnrow, 0), append(pw, 0), append(ph, 0)
+			return
+		}
+		rows := look.NesCells(p, 0, 255, [4]uint8{}, false)
+		prow, pnrow, pw, ph = append(prow, len(rfirst)), append(pnrow, len(rows)), append(pw, p.W), append(ph, p.H)
+		for _, row := range rows {
+			rfirst, rn = append(rfirst, len(cdx)), append(rn, len(row))
+			for n := range row {
+				cdx, ctile = append(cdx, row[n].X), append(ctile, 2*cellOf(&row[n], ink)+1)
+			}
+		}
+	}
+	kinds := []struct {
+		kind int
+		ink  func(uint8) uint8
+	}{{look.A7Car, same}, {look.A7Car, other}, {look.A7Sign, same}, {look.A7Tree, same}, {look.A7Post, same}, {look.A7Arrow, same}}
+	for n, k := range kinds {
+		before := len(cellsAll)
+		sizes := ""
+		for wi := 0; wi < 16; wi++ {
+			was := len(cellsAll)
+			picture(look.NesPic(k.kind, wi), k.ink)
+			if p := look.NesPic(k.kind, wi); p != nil {
+				sizes += fmt.Sprintf(" %dx%d:%d", p.W, p.H, len(cellsAll)-was)
+			}
+		}
+		fmt.Printf("  kind %d: %d cells (%s )\n", n, len(cellsAll)-before, sizes)
+	}
+	ownAt := len(prow) // the player's car: straight, and steered right (left is that turned over)
+	before := len(cellsAll)
+	for steer := 0; steer <= 1; steer++ {
+		picture(look.NesOwn(steer), same)
+	}
+	fmt.Printf("  the player's car: %d cells\n", len(cellsAll)-before)
+	if len(cellsAll) > 128 {
+		check(fmt.Errorf("the sprites are %d cells: their table has 128", len(cellsAll)))
+	}
+	sprChr := make([]byte, 4096)
+	for n, px := range cellsAll {
+		var a, b tile
+		copy(a[:], px[:64])
+		copy(b[:], px[64:])
+		copy(sprChr[n*32:], a.chr())
+		copy(sprChr[n*32+16:], b.chr())
+	}
+	check(os.WriteFile(filepath.Join(*out, "spr.chr"), sprChr, 0o644))
+	fmt.Printf("the sprites: %d cells of 128, in %d rows of %d pictures\n", len(cellsAll), len(rfirst), len(prow))
+	sp := new(table)
+	sp.bytes("pw", pw)
+	sp.bytes("ph", ph)
+	sp.bytes("prow", prow)
+	sp.bytes("pnrow", pnrow)
+	sp.bytes("rfirst", rfirst)
+	sp.bytes("rn", rn)
+	sp.bytes("cdx", cdx)
+	sp.bytes("ctile", ctile)
+	// which width a kind is on a row ($FF: not drawn): class * 56 + row, the
+	// classes a car, a sign, a tree, a post, an arrow
+	var wrow []int
+	for _, kind := range []int{look.A7Car, look.A7Sign, look.A7Tree, look.A7Post, look.A7Arrow} {
+		for r := 0; r < look.NesN; r++ {
+			wrow = append(wrow, look.NesWidth(kind, r)&255)
+		}
+	}
+	sp.bytes("wrow", wrow)
+	// how far from the road's middle a thing stands on a row: at 98 across to
+	// the right, to the left, at 124 right and left (56 each; how far, not
+	// which way: the sum is rounded down either way)
+	var soff []int
+	for _, lat := range []int{98, -98, 124, -124} {
+		for r := 0; r < look.NesN; r++ {
+			off := (lat * look.NesCut(r).HW) >> 6
+			if off < 0 {
+				off = -off
+			}
+			soff = append(soff, off)
+		}
+	}
+	sp.bytes("soff", soff)
+	// the first row no nearer than four times a distance; a quarter of a
+	// number's square (a product is two of them)
+	var rowof, sq []int
+	for d := 0; d < 256; d++ {
+		k := 0
+		for k < look.NesN-1 && int(look.NesView.Z[k]) < 4*d {
+			k++
+		}
+		rowof = append(rowof, k)
+		sq = append(sq, d*d/4)
+	}
+	sp.bytes("rowof", rowof)
+	sp.split("sq", sq)
+	if len(rfirst) > 255 || len(cdx) > 255 {
+		check(fmt.Errorf("%d rows of %d cells: a byte counts them", len(rfirst), len(cdx)))
+	}
 	head := "; GENERATED by cmd/nesgen from the server's own tables (internal/look/nes.go).\n"
+	check(os.WriteFile(filepath.Join(*out, "sprtab.s"), []byte(head+
+		"; A picture is kind*16 + width (a car, the same in its palette's other ink, a sign, a tree, a post, an\n"+
+		"; arrow to the right: to the left is that turned over; then the player's car: straight, steered right). pw, ph: its pixels and\n"+
+		"; lines (pw 0: there is none); prow, pnrow: its rows of sprites, the top first; rfirst, rn: a row's cells;\n"+
+		"; cdx, ctile: a cell's place across in its picture and its sprite. wrow: for a class and a row (class*56\n"+
+		"; + row), which width ($FF: not drawn).\n"+sp.file(*sprSeg)), 0o644))
 	check(os.WriteFile(filepath.Join(*out, "tables.s"), []byte(head+t.file(*seg)), 0o644))
 
 	// the circuits that come with the game, for a build that has no server
@@ -354,6 +492,13 @@ func main() {
 	tb.bytes("_test_tracks", bytesAll)
 	check(os.WriteFile(filepath.Join(*out, "testtrack.s"), []byte(head+tt.file("RODATA")+tb.file(*testSeg)), 0o644))
 
+	row400 := 0 // the first row four slices off and more
+	for k := 0; k < v.N; k++ {
+		if v.Z[k] >= 0x400 {
+			row400 = k
+			break
+		}
+	}
 	var inc strings.Builder
 	inc.WriteString("; GENERATED by cmd/nesgen.\n")
 	for _, e := range []struct {
@@ -362,9 +507,9 @@ func main() {
 	}{{"NES_N", look.NesN}, {"NES_ROAD", look.NesRoad}, {"NES_SKYLO", look.NesSkyLo}, {"NES_WORDS", look.NesWords},
 		{"T_FONT", tFont}, {"T_SKY", tFont + tileSky}, {"T_LAMP_ON", tFont + lampOn}, {"T_LAMP_OFF", tFont + lampOff},
 		{"ROAD_TILES", len(road)}, {"TOP_TILES", len(top)}, {"THEME_LEN", len(cols) / len(track.Themes)},
-		{"OWN_ROW", look.NesOwnRow}, {"OWN_X", look.NesOwnX},
+		{"OWN_ROW", look.NesOwnRow}, {"OWN_X", look.NesOwnX}, {"OWN_PID", ownAt}, {"NES_CARS", look.NesCars},
 		{"VIEW_N", v.N}, {"VIEW_AHEAD", (z[v.N-1]+255)>>8 + 1}, {"LAT_D", int(v.LatD >> 8)}, {"Z_NEAR", z[0]}, {"Z_FAR", z[v.N-1]},
-		{"Z_THINGS", z[look.NesThings]}, {"SPR_LOOK", look.NesLook},
+		{"Z_THINGS", z[look.NesThings]}, {"SPR_LOOK", look.NesLook}, {"ROW_400", row400}, {"OWN_FOOT", look.NesEnd - 1 - 2*look.NesOwnRow},
 		{"CAR_BRAKE", car.Brake}, {"CAR_COAST", car.Coast}, {"CAR_OVER", car.Over}, {"CAR_OFFTOP", car.OffTop},
 		{"CAR_OFFDRAG", car.OffDrag}, {"CAR_WHEEL", car.WheelMax}, {"CAR_WRECK", car.WreckTime}, {"CAR_WRECKV", car.WreckOver},
 		{"CAR_OFFEDGE", car.OffEdge >> 8}, {"CAR_LATMAX", car.LatMax >> 8}} {

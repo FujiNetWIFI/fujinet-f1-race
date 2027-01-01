@@ -13,7 +13,7 @@
 ; the kerb's colour and the dash (a bank of tiles), the ground's band
 ; (which copy of the source line).
 ;
-        .export _road_pre, _road_rows, _road_reset, _road_slices, _shift_new
+        .export _road_pre, _road_rows, _road_reset, _road_slices, _shift_new, rsl, rsh
         .exportzp eyeslice, eyefrac
         .import t_nt, t_ys, t_xs, t_lo, t_bank, tddx
         .importzp _car_slice, _car_frac, _car_lat, _shown
@@ -52,15 +52,10 @@ _shift_new: .res 1      ; how far the sky is slid in the set being made
 hb:     .res 2          ; the heading at the start of slice hbs, 256ths of a bend-slice
 hbs:    .res 2
 lat:    .res 1
+rsl:    .res VIEW_N     ; a row's slide, all sixteen bits of it (sprites.s: where the road's middle is)
+rsh:    .res VIEW_N
 
         .segment "CODE2"
-
-; A zone is the slice's two low bits (counted from the line) doubled, and
-; the half: the kerb is white on a slice's second half, the dash is on
-; every other slice, the ground's band changes every second slice. 8: the
-; line itself (its slice's first half): the road white from edge to edge.
-tzbank: .byte   2, 3, 0, 1, 2, 3, 0, 1, 4, 3, 0, 1, 2, 3, 0, 1
-tzband: .byte   0, 0, 0, 0, $80, $80, $80, $80, 0, 0, 0, 0, $80, $80, $80, $80
 
 ; void road_reset(void): a new circuit
 _road_reset:
@@ -272,6 +267,17 @@ eye:    sec
         rts
 
 ; ---- the rows -----------------------------------------------------------------
+; (A bank of their own at $8000, PRG_ROWS: each row has its own lines of
+; code, and they are most of 8K.)
+        .segment "ROWS6"
+
+; A zone is the slice's two low bits (counted from the line) doubled, and
+; the half: the kerb is white on a slice's second half, the dash is on
+; every other slice, the ground's band changes every second slice. 8: the
+; line itself (its slice's first half): the road white from edge to edge.
+tzbank: .byte   2, 3, 0, 1, 2, 3, 0, 1, 4, 3, 0, 1, 2, 3, 0, 1
+tzband: .byte   0, 0, 0, 0, $80, $80, $80, $80, 0, 0, 0, 0, $80, $80, $80, $80
+
 ; A row is in another half slice than the row under it (A): on another
 ; slice, that slice's bend and its zone's bits; then the zone, as the rows'
 ; stores want it. X is kept.
@@ -345,8 +351,10 @@ same:   sec                     ; the slide: 128 less the middle's pixels
         lda     #128
         sbc     xm
         tay
+        sty     rsl + r
         lda     #0
         sbc     xh
+        sta     rsh + r
         beq     ta
         cmp     #$FF
         beq     tb

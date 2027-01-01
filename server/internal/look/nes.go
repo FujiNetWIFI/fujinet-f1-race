@@ -51,8 +51,8 @@ const (
 	NesOwnX   = (NesW - NesOwnW) / 2
 	NesCars   = 4  // the other cars shown: the nearest four
 	NesOnLine = 8  // sprites the PPU shows on a line
-	NesOAM    = 64 // ...and in all
-	NesThings = 40 // things beside the road are drawn out to this row
+	NesOAM    = 63 // ...and in all that this client uses (a byte counts their bytes)
+	NesThings = 52 // things beside the road are drawn out to this row (nine slices off)
 	NesLook   = 8  // ...and only the first so many from the eye's slice on are looked at
 	NesSprH   = 48 // a picture is no taller than this: three sprites
 )
@@ -119,14 +119,14 @@ func nesDrawing(kind int) (d *Drawing, at32 float64, most int, ink func(uint8) u
 			}
 			return 1
 		}
-	case A7Tree: // (five metres: a taller one is too many sprites)
+	case A7Tree: // (five metres, and no wider than two sprites: the sprites' table is 128)
 		t := TreeArt()
 		d = &Drawing{half: t.half, tall: 5}
 		for _, s := range t.shapes {
 			s.y0, s.y1 = s.y0*5/t.tall, s.y1*5/t.tall
 			d.shapes = append(d.shapes, s)
 		}
-		return d, 2 * d.half * perM, 24, func(cl uint8) uint8 {
+		return d, 2 * d.half * perM, 16, func(cl uint8) uint8 {
 			if cl == CLeaf {
 				return 1
 			}
@@ -141,7 +141,7 @@ func nesDrawing(kind int) (d *Drawing, at32 float64, most int, ink func(uint8) u
 			return 3
 		}
 	case A7Sign:
-		d, most = SignArt(CBoardW), 24
+		d, most = SignArt(CBoardW), 16
 	default:
 		d, most = ArrowArt(), 16
 	}
@@ -155,6 +155,10 @@ func nesDrawing(kind int) (d *Drawing, at32 float64, most int, ink func(uint8) u
 	}
 }
 
+// nesWide is whether pictures are kept at a width: not at the odd ones
+// under eight, nor at fourteen (the sprites' table has 128 places).
+func nesWide(w int) bool { return w != 14 && (w >= 8 || w%2 == 0) }
+
 var nesPics [A7Kinds][]*A7Pic
 
 // NesPic is a kind's picture at width AtWidths[wi] (nil: it is never so
@@ -164,9 +168,15 @@ func NesPic(kind, wi int) *A7Pic {
 		nesPics[kind] = make([]*A7Pic, len(AtWidths))
 		d, _, most, ink := nesDrawing(kind)
 		linesPerM := NesOwnH / 1.16 * 2.5 / NesOwnW
+		if kind == A7ArrowL { // (the arrow's own sprites, turned over)
+			d, _, most, ink = nesDrawing(A7Arrow)
+		}
 		for n, w := range AtWidths {
 			if w > most {
 				break
+			}
+			if !nesWide(w) {
+				continue
 			}
 			h := min(NesSprH, max(1, int(math.Round(d.tall*linesPerM*float64(w)/(2*d.half)))))
 			if kind == A7Car {
@@ -175,9 +185,6 @@ func NesPic(kind, wi int) *A7Pic {
 			sp := d.Raster(float64(w)/(2*d.half), float64(h)/d.tall)
 			if kind == A7Sign {
 				letters(sp, "GO", CBoardW)
-			}
-			if kind == A7ArrowL {
-				sp = sp.Flip()
 			}
 			p := &A7Pic{W: w, H: h, Pix: make([]uint8, w*h)}
 			for i, cl := range sp.Pix {
@@ -205,17 +212,17 @@ func NesWidth(kind, r int) int {
 	if want < 0.5 {
 		return -1
 	}
-	best := 0
+	best := -1
 	for n, w := range AtWidths {
-		if w <= most && math.Abs(float64(w)-want) < math.Abs(float64(AtWidths[best])-want) {
+		if w <= most && nesWide(w) && (best < 0 || math.Abs(float64(w)-want) < math.Abs(float64(AtWidths[best])-want)) {
 			best = n
 		}
 	}
 	return best
 }
 
-// NesOwn is the player's own car, steered left (-1), straight or right:
-// ink 1 its livery, 2 black, 3 white.
+// NesOwn is the player's own car, straight (0) or steered right (left is
+// the same sprites turned over): ink 1 its livery, 2 black, 3 white.
 func NesOwn(steer int) *A7Pic {
 	art := CarArt(0, steer, 0, false)
 	sp := art.Raster(NesOwnW/(2*art.half), float64(NesOwnH)/art.tall)
@@ -239,21 +246,27 @@ type NesCell struct {
 	X, Y   int // its left edge and top line on the screen
 	Pic    *A7Pic
 	PX, PY int      // the picture's pixel at its top left (PY may be under 0: the picture's top is lower)
+	Flip   bool     // turned over, left to right
 	Inks   [4]uint8 // its inks' classes
 }
 
 // NesCells is a picture's sprites, its foot's last line on screen line
-// foot and its left edge at x: the top row first, each from the left;
-// those with nothing in them are none, and so are those whose left edge
-// is off the screen (a sprite cannot begin left of it).
-func NesCells(p *A7Pic, x, foot int, inks [4]uint8) (rows [][]NesCell) {
+// foot and its left edge at x: the top row first, each in the order of
+// the picture's own columns; those with nothing in them are none, and so
+// are those whose left edge is off the screen (a sprite cannot begin left
+// of it). Turned over, a column's sprite is as far from the picture's
+// right edge as it was from its left.
+func NesCells(p *A7Pic, x, foot int, inks [4]uint8, flip bool) (rows [][]NesCell) {
 	nr := (p.H + 15) / 16
 	for r := 0; r < nr; r++ {
 		var row []NesCell
 		py := p.H - 16*(nr-r)
 		for cx := 0; 8*cx < p.W; cx++ {
-			c := NesCell{X: x + 8*cx, Y: foot + 1 - 16*(nr-r), Pic: p, PX: 8 * cx, PY: py, Inks: inks}
-			if c.X < 0 || c.X >= NesW || !c.any() {
+			c := NesCell{X: x + 8*cx, Y: foot + 1 - 16*(nr-r), Pic: p, PX: 8 * cx, PY: py, Flip: flip, Inks: inks}
+			if flip {
+				c.X = x + p.W - 8 - 8*cx
+			}
+			if !c.any() || c.X < 0 || c.X >= NesW {
 				continue
 			}
 			row = append(row, c)
@@ -263,7 +276,20 @@ func NesCells(p *A7Pic, x, foot int, inks [4]uint8) (rows [][]NesCell) {
 	return
 }
 
+// At is the ink of the cell's pixel i across on its line j, as the
+// sprite's tile has it (not turned over).
+func (c *NesCell) At(i, j int) uint8 {
+	x, y := c.PX+i, c.PY+j
+	if x >= c.Pic.W || y < 0 || y >= c.Pic.H {
+		return 0
+	}
+	return c.Pic.Pix[y*c.Pic.W+x]
+}
+
 func (c *NesCell) at(i, j int) uint8 {
+	if c.Flip {
+		i = 7 - i
+	}
 	x, y := c.PX+i, c.PY+j
 	if x >= c.Pic.W || y < 0 || y >= c.Pic.H {
 		return 0
@@ -326,7 +352,11 @@ func NesSprites(sc *Scene) []NesCell {
 		}
 	}
 	foot := func(r int) int { return NesEnd - 1 - 2*r }
-	add(NesCells(NesOwn(st.Me.Steer), NesOwnX, foot(sc.Own), [4]uint8{0, CBody + uint8(st.Me.Livery), CTyre, CHelmet}))
+	own := st.Me.Steer
+	if own < 0 {
+		own = 1
+	}
+	add(NesCells(NesOwn(own), NesOwnX, foot(sc.Own), [4]uint8{0, CBody + uint8(st.Me.Livery), CTyre, CHelmet}, st.Me.Steer < 0))
 
 	type obj struct {
 		kind, wi, x, row int
@@ -354,7 +384,7 @@ func NesSprites(sc *Scene) []NesCell {
 	put := func(list []obj) {
 		sort.SliceStable(list, func(a, b int) bool { return list[a].row < list[b].row })
 		for _, o := range list {
-			add(NesCells(NesPic(o.kind, o.wi), o.x, foot(o.row), o.inks))
+			add(NesCells(NesPic(o.kind, o.wi), o.x, foot(o.row), o.inks, o.kind == A7ArrowL))
 		}
 	}
 	// the others: the nearest four as the server lists them, two to a

@@ -5,13 +5,14 @@
 //	                                   slice, fraction, across) against a screen
 //	                                   tools/nessim/nesrun wrote with `raw`: 240
 //	                                   lines of 256 of the PPU's colours
-//	         [-from LINE] [-sprites=false] [-dump]
+//	         [-cars SEAT:S:F:L,...] [-from LINE] [-sprites=false] [-dump]
 package main
 
 import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	"fujif1/internal/look"
 	"fujif1/tracks"
@@ -47,6 +48,7 @@ func main() {
 	from := flag.Int("from", look.NesWords+16, "the first line looked at (the words are over it)")
 	sprites := flag.Bool("sprites", true, "the sprites are there (false: a build that has none yet)")
 	dump := flag.Bool("dump", false, "print the pixels that differ")
+	cars := flag.String("cars", "", "the other cars, the nearest first: seat:slice:fraction:across, with commas between")
 	flag.Parse()
 	all, err := tracks.All()
 	check(err)
@@ -55,6 +57,17 @@ func main() {
 		check(fmt.Errorf("-scene %q: %v", *scene, err))
 	}
 	st := &look.State{Track: all[0], Me: look.Car{Slice: slice, Frac: uint8(frac), Lat: lat}}
+	if *cars != "" {
+		for _, one := range strings.Split(*cars, ",") {
+			var c look.Car
+			var f int
+			if _, err := fmt.Sscanf(one, "%d:%d:%d:%d", &c.Livery, &c.Slice, &f, &c.Lat); err != nil {
+				check(fmt.Errorf("-cars %q: %v", one, err))
+			}
+			c.Frac = uint8(f)
+			st.Cars = append(st.Cars, c)
+		}
+	}
 	got, err := os.ReadFile(*raw)
 	check(err)
 	if len(got) != look.NesW*look.NesH {

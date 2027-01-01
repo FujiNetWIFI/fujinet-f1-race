@@ -36,6 +36,9 @@ CHR_ROAD  = 0                   ; the road's tiles, six times (gen/nes/road.chr)
 CHR_TOP   = 6                   ; tiles 64 to 255: the letters, the sky (top.chr)
 CHR_SPR   = 12                  ; the sprites' 4K
 
+PRG_RACE  = 3                   ; the banks at $8000 while the race is on: the sprites' code and tables,
+PRG_ROWS  = 4                   ; and the rows' code
+
 DM_OFF    = 0
 DM_TEXT   = 1
 DM_RACE   = 2
@@ -47,6 +50,9 @@ IRQ_WORDS = 24                  ; at the end of line 23: the words are done, the
 IRQ_ARM   = NES_ROAD - 4 - 23 - 1       ; at the end of line 124: it sets one for line 126's end, the loop's
 
 ROWS_SET  = 64                  ; the rows' tables: a set's entries (two sets)
+
+OAM_A     = $0200               ; the sprites' two tables: one on the screen, one being made
+OAM_B     = $0300
 
 TRACK     = $7A00               ; the circuit, a byte a slice: the bend + 7, bit 7 something to hit
 

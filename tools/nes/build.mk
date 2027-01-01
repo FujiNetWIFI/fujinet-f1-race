@@ -26,7 +26,8 @@ CFLAGS += $(XFLAGS)
 AFLAGS += $(patsubst -D%,--asm-define %,$(filter -D%,$(XFLAGS)))
 
 CORE_C := src/nes/nestest.c src/nes/race.c
-CORE_S := src/nes/crt0.s src/nes/art.s src/nes/road.s src/atari/car.s $(GEN)/tables.s $(GEN)/testtrack.s
+CORE_S := src/nes/crt0.s src/nes/art.s src/nes/road.s src/nes/sprites.s src/atari/car.s src/atari/others.s \
+	$(GEN)/tables.s $(GEN)/sprtab.s $(GEN)/testtrack.s
 obj = $(patsubst %,$(B)/%.o,$(1))
 OBJ := $(call obj,$(CORE_C) $(CORE_S))
 HDR := $(wildcard src/*.h src/platform-specific/*.h src/nes/*.h src/nes/*.inc $(GEN)/*.inc)

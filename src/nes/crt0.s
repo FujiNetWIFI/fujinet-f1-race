@@ -32,7 +32,7 @@
 ;
         .export         __STARTUP__ : absolute = 1
         .export         _exit
-        .exportzp       _mmc3_sel, _r6_bank, _nes_region, _disp_mode, _shown, _sky_shift, _pal_new, _made
+        .exportzp       _mmc3_sel, _r6_bank, _nes_region, _disp_mode, _shown, _sky_shift, _pal_new, _made, _oam_made
         .import         _shift_new
         .export         _nes_frames, _oam, _prg_r6, _disp_wait, _pal
         .export         t_nt, t_ys, t_xs, t_lo, t_bank
@@ -66,6 +66,8 @@ _shown:      .res 1             ; the set of the rows' tables on the screen: 0 o
 _sky_shift:  .res 1             ; how far the sky has slid
 _pal_new:    .res 1             ; the palettes have changed: written in the next blank
 _made:       .res 1             ; the other set of the rows' tables is whole: it shows from the next frame
+_oam_made:   .res 1             ; the sprites' table being made (its page); the other is on the screen
+oam_shown:   .res 1
 irq_step:    .res 1
 groups:      .res 1
 nes_count:   .res 2
@@ -77,7 +79,7 @@ _nes_frames: .res 2             ; every vertical blank
 _pal:        .res 32            ; the palettes: the background's four, the sprites' four
 
 .segment "OAM"
-_oam:        .res 256
+_oam:        .res 512           ; (two tables: OAM_A, OAM_B)
 
 ; the rows' tables, a page each: a set's 56 entries from 0 and from ROWS_SET
 .segment "ROWTAB"
@@ -151,9 +153,14 @@ start:
         lda     mmc3_init+6
         sta     _r6_bank
         lda     #$F8            ; the sprites all off the screen
-@ofs:   sta     _oam,x
+@ofs:   sta     OAM_A,x
+        sta     OAM_B,x
         inx
         bne     @ofs
+        lda     #>OAM_A
+        sta     oam_shown
+        lda     #>OAM_B
+        sta     _oam_made
 
 @v2:    bit     PPUSTATUS
         bpl     @v2
@@ -278,6 +285,9 @@ pictures:
         ldx     #CHR_TOP
         lda     #3
         jsr     chr
+        ldx     #CHR_SPR        ; (the sprites follow the top's tiles in the bank)
+        lda     #4
+        jsr     chr
         lda     #SEL_R2         ; (R2: the road's tiles again)
         sta     MMC3_SEL
         lda     #CHR_ROAD
@@ -300,9 +310,22 @@ nmi:    pha
         cmp     #DM_RACE
         bne     @x
         bit     PPUSTATUS
+        lda     _made           ; a frame that is made: its rows, its sky, its sprites
+        beq     @kept
+        lda     _shown
+        eor     #ROWS_SET
+        sta     _shown
+        lda     _shift_new
+        sta     _sky_shift
+        ldx     oam_shown
+        lda     _oam_made
+        sta     oam_shown
+        stx     _oam_made
         lda     #0
+        sta     _made
+@kept:  lda     #0
         sta     OAMADDR
-        lda     #>_oam
+        lda     oam_shown
         sta     OAMDMA
         lda     _pal_new
         beq     @same
@@ -324,16 +347,7 @@ nmi:    pha
         sta     PPUSCROLL
         lda     #MASK_ALL
         sta     PPUMASK
-        lda     _made           ; a frame that is made: its rows, its sky
-        beq     @kept
-        lda     _shown
-        eor     #ROWS_SET
-        sta     _shown
-        lda     _shift_new
-        sta     _sky_shift
-        lda     #0
-        sta     _made
-@kept:  lda     #IRQ_WORDS      ; the first interrupt
+        lda     #IRQ_WORDS      ; the first interrupt
         sta     MMC3_LATCH
         sta     MMC3_RELOAD
         sta     MMC3_IRQOFF
