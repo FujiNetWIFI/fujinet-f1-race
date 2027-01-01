@@ -193,8 +193,8 @@ func main() {
 				out += fmt.Sprintf("poke _o_seat+%d %d\npoke _o_slice_lo+%d %d\npoke _o_slice_hi+%d %d\npoke _o_frac_hi+%d %d\npoke _o_lat+%d %d\n",
 					k, c.Livery, k, c.Slice&255, k, c.Slice>>8, k, c.Frac, k, c.Lat&255)
 			}
-			out += fmt.Sprintf("poke _car_slice %d %d\npoke _car_frac 0 %d\npoke _car_lat 0 %d\npoke _o_n %d\nwait 14\nraw p%03d.raw\n",
-				p.slice&255, p.slice>>8, p.frac, p.lat&255, len(p.cars), n)
+			out += fmt.Sprintf("poke _car_slice %d %d\npoke _car_frac 0 %d\npoke _car_lat 0 %d\npoke _o_n %d\nwait %d\nraw p%03d.raw\n",
+				p.slice&255, p.slice>>8, p.frac, p.lat&255, len(p.cars), 24+30*min(1, len(p.cars)), n)
 			if *model != "" {
 				st := &look.State{Track: all[p.track], Me: look.Car{Slice: p.slice, Frac: uint8(p.frac), Lat: p.lat}, Cars: p.cars}
 				check(os.WriteFile(filepath.Join(*model, fmt.Sprintf("m%03d.raw", n)), want(st, true), 0o644))

@@ -224,6 +224,15 @@ func raceGen(out, head string) {
 	def("ROAD_Y", look.SmsRoad)
 	def("INK_G", inkG)
 	def("OWN_ROW", look.SmsOwnRow)
+	more := spriteGen(out, head)
+	var consts []string
+	for name := range more {
+		consts = append(consts, name)
+	}
+	sort.Strings(consts)
+	for _, name := range consts {
+		def(name, more[name])
+	}
 	check(os.WriteFile(filepath.Join(out, "race.inc"), []byte(inc.String()), 0o644))
 
 	// the background's tiles as runs: where in the chip's memory, how many bytes

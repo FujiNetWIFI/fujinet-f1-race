@@ -67,6 +67,9 @@ extern volatile uint8_t vbi_count;  /* +1 each display frame */
 #elif defined(__NES__)          /* (the nearest four: two sprite palettes of two liveries) */
 #define MAX_CARS  4
 #define SNAP_RATE 6
+#elif defined(__SMS__)          /* (the nearest four: an area of tiles each) */
+#define MAX_CARS  4
+#define SNAP_RATE 6
 #else
 #define MAX_CARS  3
 #define SNAP_RATE 6

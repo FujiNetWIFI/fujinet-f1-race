@@ -31,8 +31,8 @@ INCS := $(G)/z80car.inc $(G)/race.inc
 
 SRC := src/sms/plat.c src/sms/race.c \
 	$(if $(filter 1,$(TEST)),src/test.c $(G)/testtrack.asm) \
-	src/sms/map.asm src/sms/disp.asm src/sms/road.asm src/z80/car.asm \
-	$(G)/tables.asm $(G)/racedata.asm $(G)/loop.asm
+	src/sms/map.asm src/sms/disp.asm src/sms/road.asm src/sms/sprites.asm src/z80/car.asm \
+	$(G)/tables.asm $(G)/racedata.asm $(G)/loop.asm $(G)/sprites.asm
 OBJ := $(patsubst %,$(B)/%.o,$(basename $(SRC)))
 
 # the flags, kept: when they change (XFLAGS), everything builds again
@@ -54,7 +54,7 @@ all: $(R)/f1.sms
 
 $(R)/f1.sms: $(B)/f1.sms tools/sms/mkrom.py
 	@mkdir -p $(R)
-	python3 tools/sms/mkrom.py $(B) $@ $(B)/f1_LOOPA.bin $(B)/f1_LOOPB.bin $(B)/f1_RDATA.bin
+	python3 tools/sms/mkrom.py $(B) $@ $(B)/f1_LOOPA.bin $(B)/f1_LOOPB.bin $(B)/f1_RDATA.bin $(B)/f1_CARS.bin
 	cp $(B)/f1.map $(R)/f1.map
 
 .PHONY: all FORCE

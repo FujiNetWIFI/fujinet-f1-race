@@ -18,12 +18,14 @@
 
 ;   banks 2-   slot 2's, when the program asks (disp.asm): the loop that
 ;              slides the road, four copies in two banks; the race's tiles
-;              and colours
+;              and colours; the other cars' tiles
         SECTION LOOPA
         org     $8000
         SECTION LOOPB
         org     $8000
         SECTION RDATA
+        org     $8000
+        SECTION CARS
         org     $8000
 
         SECTION code_user

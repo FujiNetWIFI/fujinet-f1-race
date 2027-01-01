@@ -42,7 +42,7 @@
         defc    ztab = $DB00            ; a zone's eight bytes (smsgen: theme_zones)
 
         PUBLIC  _road_pre, _road_rows, _road_sums, _road_reset, _road_cuts, _cuts_reset, _shift_new, _cut_buf, set_of
-        PUBLIC  _f_sl, _f_sh, _f_dx, _w_ddx, ztab, set_base
+        PUBLIC  _f_sl, _f_sh, _f_dx, _w_ddx, ztab, set_base, eyeslice, eyefrac
         EXTERN  _car_slice, _car_frac, _car_lat, _road_slices
         EXTERN  _sets, _set_made, _set_place, zinv, zrow, tddx, row_r8, bg_road
 

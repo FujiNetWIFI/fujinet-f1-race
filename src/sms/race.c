@@ -129,7 +129,10 @@ void race_enter(void)
     road_rows();
     road_sums();
     disp_first();
+    spr_reset();
+    spr_look(set_place);
     road_cuts();
+    spr_place();
     disp_pub();
     while (disp_busy())
         ;
@@ -159,8 +162,10 @@ uint8_t race_run(void)
     disp_go();
     if (set_place != 0xFF) {
         road_cuts();
+        spr_place();
         disp_pub();
     }
+    spr_look(set_sum);
     return 0;
 }
 

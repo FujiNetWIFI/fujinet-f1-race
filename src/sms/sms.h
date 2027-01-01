@@ -31,7 +31,11 @@ void disp_first(void);
 uint8_t disp_busy(void);
 void disp_pub(void);
 void disp_reset(void);
-extern uint8_t set_made, set_place;
+extern uint8_t set_made, set_place, set_sum;
+/* sprites.asm */
+void spr_reset(void);
+void spr_look(uint8_t set) __z88dk_fastcall;
+void spr_place(void);
 /* road.asm: the rows */
 void road_reset(void);
 void road_pre(void);

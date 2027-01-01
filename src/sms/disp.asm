@@ -45,21 +45,28 @@
         defc    BANK_LOOPA = 2
         defc    BANK_LOOPB = 3
         defc    BANK_RDATA = 4
+        defc    BANK_CARS = 5
+        defc    SAT_SIZE = 64 + 128 + 1 ; (sprites.asm)
 
         PUBLIC  _disp_init, _disp_race, _disp_on, _disp_off, _disp_go, _disp_first, _disp_busy, _disp_pub, _disp_reset
         PUBLIC  _set_made, _set_place, _sets, loop_out, irq_vec, _slot2_rom, _slot2_ram
         PUBLIC  _frame_count, _vbi_count, _nmi_pal, _sms_pal_probe, _shown_at
         EXTERN  loop0, loop1, loop2, loop3, _f_sl, _f_sh, _f_dx, _shift_new, _cut_buf, ztab
-        EXTERN  bg_runs, bg_tiles, bg_mapa, bg_road, theme_cram, theme_zones, _track_theme, set_of
+        EXTERN  bg_runs, bg_tiles, bg_mapa, bg_road, theme_cram, theme_zones, theme_livery, _track_theme, set_of
+        EXTERN  spr_own, spr_things, _liv_tab, _race_livery, sat_bufs, _sat_made, lk_cr
+        EXTERN  job_state, job_area, job_cell, job_n, job_src
+        PUBLIC  _set_sum
 
         SECTION bss_user
 irq_vec:     defs 3             ; JP to the interrupt's code of the moment
 irq_step:    defs 1             ; which of the frame's line interrupts is next
 dm:          defs 1             ; 1: a race is on the screen
 _set_made:   defs 1             ; the set being made,
-set_sum:     defs 1             ; the one given to the loop for its sums ($FF: none),
+_set_sum:    defs 1             ; the one given to the loop for its sums ($FF: none),
 _set_place:  defs 1             ; the one whose sums are done: its sprites are next ($FF: none)
-pub:         defs 1             ; ...and one handed over, for the blank to show ($FF: none)
+pub:         defs 1             ; ...and one handed over, for the blank to show ($FF: none),
+pub_sat:     defs 1             ; with its table of sprites
+cuts_due:    defs 1
 shown:       defs 1             ; the one on the screen
 live:        defs 1             ; $FF: none has been yet
 go:          defs 1             ; the program's part of the set being made is done: the loop's sums are wanted
@@ -108,10 +115,10 @@ _slot2_ram:
 ; next set is the one to make.
 _disp_go:
         call    given
-        ld      a,(set_sum)
+        ld      a,(_set_sum)
         ld      (_set_place),a
         ld      a,c
-        ld      (set_sum),a
+        ld      (_set_sum),a
         ld      a,1
         ld      (go),a
         ret
@@ -123,7 +130,7 @@ _disp_first:
         ld      a,c
         ld      (_set_place),a
         ld      a,$FF
-        ld      (set_sum),a
+        ld      (_set_sum),a
         ret
 
 ; the set being made is given up (C), its slide of the sky with it; the
@@ -161,6 +168,10 @@ _disp_busy:
 ; void disp_pub(void): the sprites of set_place are made (and the tiles to
 ; cut: road_cuts): it is on the screen from the next blank.
 _disp_pub:
+        ld      a,(_sat_made)
+        ld      (pub_sat),a
+        xor     1
+        ld      (_sat_made),a
         ld      a,(_set_place)
         ld      (pub),a
         ld      a,$FF
@@ -171,7 +182,7 @@ _disp_pub:
 _disp_reset:
         ld      a,$FF
         ld      (pub),a
-        ld      (set_sum),a
+        ld      (_set_sum),a
         ld      (_set_place),a
         ld      (live),a
         xor     a
@@ -271,6 +282,16 @@ dr_maps:
         ld      hl,bg_road
         ld      bc,12 * 64
         call    vcopy
+        ld      hl,T_OWN * 32           ; the player's car, the things
+        call    vaddr
+        ld      hl,spr_own
+        ld      bc,(T_AREA - T_OWN) * 32
+        call    vcopy
+        ld      hl,T_THINGS * 32
+        call    vaddr
+        ld      hl,spr_things
+        ld      bc,SPR_THINGS_LEN
+        call    vcopy
         ld      hl,VR_SAT               ; no sprites: the first's line says the table ends
         call    vaddr
         ld      a,$D0
@@ -322,6 +343,38 @@ dr_th:  ld      e,a
         ld      de,ztab
         ld      bc,72
         ldir
+        ; its liveries: a seat's two colours; and the player's car's own
+        ld      a,(_track_theme)
+        cp      3
+        jr      c,dr_lv
+        xor     a
+dr_lv:  add     a,a
+        add     a,a
+        add     a,a
+        add     a,a
+        ld      e,a
+        ld      d,0
+        ld      hl,theme_livery
+        add     hl,de
+        ld      de,_liv_tab
+        ld      bc,16
+        ldir
+        ld      a,16 + 6
+        out     (VDP_CTRL),a
+        ld      a,$C0
+        out     (VDP_CTRL),a
+        ld      a,(_race_livery)
+        and     7
+        add     a,a
+        ld      e,a
+        ld      d,0
+        ld      hl,_liv_tab
+        add     hl,de
+        ld      a,(hl)
+        out     (VDP_DATA),a
+        inc     hl
+        ld      a,(hl)
+        out     (VDP_DATA),a
         call    _slot2_ram
         call    _disp_reset
         ld      hl,irq_main
@@ -436,7 +489,7 @@ irq_arm:
         or      a
         ld      a,3
         jr      z,arm_set
-        ld      a,(set_sum)
+        ld      a,(_set_sum)
 arm_set:
         ld      e,a
         add     a,a
@@ -574,9 +627,9 @@ irq_frame:
         ld      de,SET_ST
         add     hl,de
         ld      (_shown_at),hl
-        call    cuts_up
-        ld      a,$FF
-        ld      (pub),a
+        call    sat_up
+        ld      a,1
+        ld      (cuts_due),a
 fr_same:
         ld      a,(live)                ; (until a set has been shown there is nothing for the loop to show)
         inc     a
@@ -595,6 +648,16 @@ fr_same:
         ld      hl,cram_top
         ld      bc,$0400 + VDP_DATA
         otir
+        call    job_up
+        ; then the set's tiles, which may be many: a byte every 26 cycles
+        ld      a,(cuts_due)
+        or      a
+        jr      z,fr_clock
+        xor     a
+        ld      (cuts_due),a
+        call    cuts_up
+        ld      a,$FF
+        ld      (pub),a
 fr_clock:
         ld      hl,_vbi_count
         inc     (hl)
@@ -666,4 +729,111 @@ cu_back:
 cu_done:
         ld      hl,0
         ld      (_cut_buf),hl
+        ret
+
+; the shown set's sprites: its table's lines (and the mark that ends
+; them), the places and tiles; the four cars' colours
+sat_up: ld      hl,sat_bufs
+        ld      a,(pub_sat)
+        or      a
+        jr      z,su_1
+        ld      hl,sat_bufs + SAT_SIZE
+su_1:   push    hl
+        ld      de,SAT_SIZE - 1
+        add     hl,de
+        ld      e,(hl)          ; how many
+        xor     a
+        out     (VDP_CTRL),a
+        ld      a,VR_SAT / 256 + $40
+        out     (VDP_CTRL),a
+        pop     hl
+        push    hl
+        ld      a,e
+        cp      64
+        jr      nc,su_2
+        inc     a
+su_2:   ld      b,a
+        ld      c,VDP_DATA
+        otir
+        ld      a,$80
+        out     (VDP_CTRL),a
+        ld      a,VR_SAT / 256 + $40
+        out     (VDP_CTRL),a
+        pop     hl
+        ld      bc,64
+        add     hl,bc
+        ld      a,e
+        add     a,a
+        jr      z,su_3
+        ld      b,a
+        ld      c,VDP_DATA
+        otir
+su_3:   ld      a,16 + 8
+        out     (VDP_CTRL),a
+        ld      a,$C0
+        out     (VDP_CTRL),a
+        ld      a,(shown)
+        call    lk_cr
+        ld      bc,$0800 + VDP_DATA
+        otir
+        ret
+
+; a car's tiles, two sprites of them a blank (sprites.asm: the job), from
+; the image's bank of them into the area that is no one's
+job_up: ld      a,(job_state)
+        dec     a
+        ret     nz
+        ld      hl,MP_CTL
+        ld      (hl),a
+        ld      a,BANK_CARS
+        ld      (MP_SLOT2),a
+        ld      a,(job_area)
+        add     a,a
+        add     a,a
+        add     a,a
+        ld      l,a
+        ld      a,(job_cell)
+        add     a,l
+        add     a,T_AREA / 2
+        ld      l,a
+        ld      h,0
+        add     hl,hl           ; the tile,
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl           ; and its place in the chip's memory
+        call    vaddr
+        ld      a,(job_cell)
+        ld      l,a
+        ld      h,0
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl
+        add     hl,hl
+        ld      de,(job_src)
+        add     hl,de
+        ld      a,(job_n)
+        ld      e,a
+        ld      a,(job_cell)
+        inc     a
+        ld      b,64
+        cp      e
+        jr      nc,ju_1
+        inc     a
+        ld      b,128
+ju_1:   ld      (job_cell),a
+        ld      c,VDP_DATA
+        otir
+        cp      e
+        jr      c,ju_2
+        ld      a,2
+        ld      (job_state),a
+ju_2:   ld      a,(slot2_bank)
+        ld      (MP_SLOT2),a
+        ld      a,(slot2_ctl)
+        ld      hl,MP_CTL
+        ld      (hl),a
         ret
