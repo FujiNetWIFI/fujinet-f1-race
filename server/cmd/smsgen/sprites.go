@@ -198,5 +198,5 @@ func spriteGen(out, head string) map[string]int {
 	check(os.WriteFile(filepath.Join(out, "sprites.asm"), []byte(text), 0o644))
 	_ = strings.Join
 	return map[string]int{"SPR_THINGS_LEN": len(things), "CAR_SLOT_LEN": len(cars[0]), "Z_NEAR": int(v.Z[0]), "Z_THINGS": int(v.Z[look.SmsThings]),
-		"Z_FAR": int(v.Z[look.SmsN-1]), "OWN_FOOT": look.SmsH - 1 - look.SmsOwnRow, "OWN_X": look.SmsOwnX}
+		"Z_FAR": int(v.Z[look.SmsN-1]), "OWN_FOOT": look.SmsOwnFoot, "OWN_X": look.SmsOwnX}
 }

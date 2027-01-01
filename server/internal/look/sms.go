@@ -41,25 +41,26 @@ import (
 // make a ninth on any of its lines is left out whole.
 
 const (
-	SmsW      = 256
-	SmsH      = 192
-	SmsMask   = 8  // the left pixels the chip hides
-	SmsSky2   = 40 // the sky's second blue begins here, and its third
-	SmsSky3   = 64
-	SmsRoad   = 96 // the road's first line
-	SmsN      = 96 // rows of road, a line each
-	SmsGroup  = 4  // lines a map's row of tiles is shown for
-	SmsHills  = 24 // lines of hills over the road
-	SmsCloudY = 44 // the clouds' first line
-	SmsOwnW   = 32 // the player's own car
-	SmsOwnH   = 21
-	SmsOwnX   = (SmsW - SmsOwnW) / 2
-	SmsCars   = 4  // the other cars shown: the nearest four
-	SmsOnLine = 8  // sprites the chip shows on a line
-	SmsSAT    = 64 // ...and in all
-	SmsThings = 88 // things beside the road are drawn out to this row
-	SmsLook   = 8  // ...and only the first so many from the eye's slice on are looked at
-	SmsSprH   = 48 // a picture is no taller than this: three sprites
+	SmsW       = 256
+	SmsH       = 192
+	SmsMask    = 8  // the left pixels the chip hides
+	SmsSky2    = 40 // the sky's second blue begins here, and its third
+	SmsSky3    = 64
+	SmsRoad    = 96 // the road's first line
+	SmsN       = 96 // rows of road, a line each
+	SmsGroup   = 4  // lines a map's row of tiles is shown for
+	SmsHills   = 24 // lines of hills over the road
+	SmsCloudY  = 44 // the clouds' first line
+	SmsOwnW    = 32 // the player's own car
+	SmsOwnH    = 21
+	SmsOwnX    = (SmsW - SmsOwnW) / 2
+	SmsOwnFoot = 183 // its foot's line: a line under its row's, so that its two rows of sprites are two bands of eight lines each, and a car just in front has room in them
+	SmsCars    = 4   // the other cars shown: the nearest four
+	SmsOnLine  = 8   // sprites the chip shows on a line
+	SmsSAT     = 64  // ...and in all
+	SmsThings  = 88  // things beside the road are drawn out to this row
+	SmsLook    = 8   // ...and only the first so many from the eye's slice on are looked at
+	SmsSprH    = 48  // a picture is no taller than this: three sprites
 )
 
 // SmsView is its road: whole pixels of width, and sums a Z80 does in
@@ -462,7 +463,7 @@ func SmsSprites(sc *Scene) []SmsCell {
 		}
 	}
 	foot := func(r int) int { return SmsH - 1 - r }
-	add(SmsCells(SmsOwn(st.Me.Steer), SmsOwnX, foot(sc.Own), CBody+uint8(st.Me.Livery&7), SmsWing(st.Me.Livery), -1))
+	add(SmsCells(SmsOwn(st.Me.Steer), SmsOwnX, SmsOwnFoot, CBody+uint8(st.Me.Livery&7), SmsWing(st.Me.Livery), -1))
 
 	place := func(list *[]SmsObj, slice int, frac uint8, lat, kind int, o SmsObj, most int) {
 		lap := t.Slices * 256

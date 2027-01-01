@@ -34,8 +34,8 @@ const (
 	stSize   = setPairs*pairSize + 6
 	setLand  = 32                               // before a set's stream: where an interrupt's pushes land while the program fills it with its own
 	setSize  = setLand + stSize + look.SmsN + 2 // that, the stream, the rows' pages, two bytes no one reads
-	bodyAt   = 96                         // cycles from a line's interrupt to its part of the loop
-	inkG     = 9                          // the background's colours that change down the road: ground, kerb, dash, road
+	bodyAt   = 96                               // cycles from a line's interrupt to its part of the loop
+	inkG     = 9                                // the background's colours that change down the road: ground, kerb, dash, road
 )
 
 // bgFree is the tiles the background may use, in the order they are given.

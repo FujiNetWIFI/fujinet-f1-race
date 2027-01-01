@@ -66,8 +66,7 @@ line_seen:  defs 1              ; the line across the road is in sight:
 line_n:     defs 1              ; on so many of the colours' events,
 line_hi:    defs 2              ; the nearest of them from here down
 st_end:     defs 2
-cut_l:      defs 24             ; columns of tiles that are ground now, from the left, in each group of four lines,
-cut_r:      defs 24             ; and from the right
+cut_code:   defs 24             ; columns of tiles that are ground now in each group of four lines: so many from the right, or ($80 more) from the left
 cut_at:     defs 2
 cut_g:      defs 1
 cut_new:    defs 2
@@ -712,9 +711,9 @@ rs_row: push    af
 ; ---- the tiles that come round -----------------------------------------------
 ; void cuts_reset(void): the maps are as they were loaded: nothing is cut
 _cuts_reset:
-        ld      hl,cut_l
-        ld      de,cut_l + 1
-        ld      bc,47
+        ld      hl,cut_code
+        ld      de,cut_code + 1
+        ld      bc,23
         ld      (hl),0
         ldir
         ld      hl,0
@@ -745,50 +744,87 @@ _road_cuts:
         pop     iy              ; its rows' top bytes: +0 and -3
         ld      hl,_cut_buf
         ld      (cut_at),hl
-        xor     a
-ct_grp: ld      (cut_g),a
-        ld      b,(iy+0)
-        ld      c,(ix+6)
-        call    ct_cnt
-        ld      h,a
+        exx
+        ld      hl,cut_code
+        ld      b,24
+        exx
+        ; The lesser of the two lines' slides (sixteen bits, signed) is the
+        ; one that says: a line slid further left cuts more from the left,
+        ; one slid less far right fewer from the right.
+ct_grp: ld      d,(iy+0)
+        ld      e,(ix+6)
         ld      b,(iy-3)
         ld      c,(ix+16)
-        call    ct_cnt
-        ld      l,a             ; H, L: what the first and the last line would cut
-        ld      de,0            ; D from the left, E from the right
-        bit     7,(iy+0)
-        jr      z,ct_a
-        ld      d,h
-        bit     7,(iy-3)
-        jr      z,ct_set
-        ld      a,l
-        cp      h
-        jr      c,ct_set
-        ld      d,l
-        jr      ct_set
-ct_a:   bit     7,(iy-3)
-        jr      z,ct_aa
-        ld      d,l
-        jr      ct_set
-ct_aa:  ld      e,h
-        ld      a,l
-        cp      h
-        jr      nc,ct_set
-        ld      e,l
-ct_set: ld      (cut_new),de    ; (the right's, then the left's)
-        ld      a,(cut_g)
-        ld      c,a
-        ld      b,0
-        ld      hl,cut_l
-        add     hl,bc
-        ld      a,(hl)
-        ld      (hl),d
-        ld      (cut_old+1),a
-        ld      bc,24
-        add     hl,bc
-        ld      a,(hl)
-        ld      (hl),e
-        ld      (cut_old),a
+        ld      a,e
+        sub     c
+        ld      a,d
+        sbc     a,b
+        jp      po,ct_nv
+        xor     $80
+ct_nv:  jp      m,ct_de
+        ld      d,b
+        ld      e,c
+ct_de:  ld      a,d             ; what it cuts: so many from the right, or ($80 more) from the left
+        or      a
+        jr      z,ct_r
+        inc     a
+        jr      z,ct_l
+        ld      a,d
+        and     $80
+        or      32
+        jr      ct_c
+ct_r:   ld      a,e
+        rrca
+        rrca
+        rrca
+        and     31
+        jr      ct_c
+ct_l:   ld      a,e
+        rrca
+        rrca
+        rrca
+        and     31
+        neg
+        add     a,$A0
+ct_c:   exx
+        cp      (hl)
+        call    nz,ct_new
+        inc     hl
+        dec     b
+        exx
+        ld      de,16
+        add     ix,de
+        ld      de,-4
+        add     iy,de
+        exx
+        inc     b
+        dec     b
+        exx
+        jr      nz,ct_grp
+        ld      hl,(cut_at)
+        ld      (hl),0
+        inc     hl
+        ld      (hl),0
+        pop     ix
+        ret
+
+; group 24 - B' has another cut than it had: A the new, (HL') the old (the
+; other registers are in, and are kept)
+ct_new: ld      c,(hl)
+        ld      (hl),a
+        push    hl
+        push    bc
+        ld      e,a             ; the new, the old: each as so many from the left, so many from the right
+        ld      a,24
+        sub     b
+        ld      (cut_g),a
+        ld      a,c
+        call    ct_lr
+        ld      (cut_old),hl
+        ld      a,e
+        call    ct_lr
+        ld      (cut_new),hl
+        ex      de,hl           ; (D the left's, E the right's)
         ; first what comes back: on the left, the columns from the new count to the old
         ld      a,(cut_old+1)
         sub     d
@@ -828,51 +864,25 @@ ct_4:   ld      de,(cut_new)
         ld      b,a
         ld      a,e
         sub     b
-        jr      c,ct_next
-        jr      z,ct_next
+        jr      c,ct_5
+        jr      z,ct_5
         ld      b,a
         ld      a,32
         sub     e
         ld      e,b
         or      a
         call    ct_emit
-ct_next:
-        ld      de,16
-        add     ix,de
-        ld      de,-4
-        add     iy,de
-        ld      a,(cut_g)
-        inc     a
-        cp      24
-        jp      c,ct_grp
-        ld      hl,(cut_at)
-        ld      (hl),0
-        inc     hl
-        ld      (hl),0
-        pop     ix
+ct_5:   pop     bc
+        pop     hl
         ret
-
-; A = what a line would cut: its top byte in B, its slide in C
-ct_cnt: ld      a,b
-        or      a
-        jr      z,ct_ca
-        inc     a
-        jr      z,ct_cb
-        ld      a,32
-        ret
-ct_ca:  ld      a,c
-        rrca
-        rrca
-        rrca
-        and     31
-        ret
-ct_cb:  ld      a,c
-        rrca
-        rrca
-        rrca
-        and     31
-        neg
-        add     a,32
+; a cut as H from the left, L from the right
+ct_lr:  ld      h,0
+        ld      l,a
+        bit     7,a
+        ret     z
+        and     $7F
+        ld      h,a
+        ld      l,0
         ret
 
 ; One of the blank's jobs: E tiles from column A of group cut_g's row, what

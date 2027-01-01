@@ -805,6 +805,100 @@ ad_1:   sub     16
         xor     a
         ld      (ad_un),a
         ld      (ad_tot),a
+        ; all of it on the screen (the usual): a row's sprites are all its cells
+        ld      a,(cxx+1)
+        or      a
+        jp      nz,ad_slow
+        ld      a,(cxx)
+        cp      225
+        jp      nc,ad_slow
+        ld      a,(ad_nr)
+        ld      b,a
+        ld      a,(ad_y0)
+        ld      c,a
+af_row: ld      a,(hl)
+        inc     hl
+        or      a
+        jr      z,af_rn
+        ld      e,a
+        add     a,a
+        add     a,l
+        ld      l,a
+        jr      nc,af_1
+        inc     h
+af_1:   ld      a,(ad_tot)
+        add     a,e
+        ld      (ad_tot),a
+        ld      a,c
+        rrca
+        rrca
+        rrca
+        and     31
+        ld      d,a
+        call    ad_band
+        jp      c,ad_fail
+        inc     d
+        call    ad_band
+        jp      c,ad_fail
+        ld      a,c
+        and     7
+        jr      z,af_rn
+        inc     d
+        call    ad_band
+        jp      c,ad_fail
+af_rn:  ld      a,c
+        add     a,16
+        ld      c,a
+        djnz    af_row
+        ld      a,(satn)
+        ld      hl,ad_tot
+        add     a,(hl)
+        cp      65
+        jp      nc,ad_fail
+        ld      (satn),a
+        ld      hl,(ad_rec)
+        ld      a,(ad_nr)
+        ld      b,a
+        ld      a,(ad_y0)
+        dec     a
+        ld      c,a             ; (the chip shows a sprite on the line after the one it is told)
+        ld      a,(cxx)
+        ld      d,a
+        ld      a,(ctile)
+        ld      e,a
+af_r2:  ld      a,(hl)
+        inc     hl
+        or      a
+        jr      z,af_r2n
+        push    bc
+        ld      b,a
+af_c:   ld      a,c
+        exx
+        ld      (de),a
+        inc     de
+        exx
+        ld      a,(hl)
+        inc     hl
+        add     a,d
+        exx
+        ld      (hl),a
+        inc     hl
+        exx
+        ld      a,(hl)
+        inc     hl
+        add     a,e
+        exx
+        ld      (hl),a
+        inc     hl
+        exx
+        djnz    af_c
+        pop     bc
+af_r2n: ld      a,c
+        add     a,16
+        ld      c,a
+        djnz    af_r2
+        ret
+ad_slow:
         ; first: how many sprites each row would be, and the bands they are in
         ld      a,(ad_nr)
         ld      b,a
