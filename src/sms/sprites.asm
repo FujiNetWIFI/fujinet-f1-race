@@ -175,64 +175,126 @@ lk_c1:  ld      b,a
         ld      a,ixl
         cp      b
         jp      nc,lk_cars
-        ld      (cslot),a
-        ld      e,a
+        ld      e,a             ; DE: which car
         ld      d,0
-        ; how far in front of the eye: slices, then 256ths
+        ; how far in front of the eye: slices (109 and more are past the
+        ; farthest row), then 256ths
         ld      hl,_o_slice_lo
         add     hl,de
         ld      c,(hl)
         ld      hl,_o_slice_hi
         add     hl,de
         ld      b,(hl)
+        ld      hl,(eyeslice)
+        ld      a,c
+        sub     l
+        ld      c,a
+        ld      a,b
+        sbc     a,h
+        ld      b,a
+        jr      nc,lk_c2
+        ld      hl,(_road_slices)
+        add     hl,bc
+        ld      b,h
+        ld      c,l
+lk_c2:  ld      a,b
+        or      a
+        jp      nz,lk_cn
+        ld      a,c
+        cp      109
+        jp      nc,lk_cn
+        ld      b,a
         ld      hl,_o_frac_hi
         add     hl,de
         ld      a,(hl)
-        push    af
-        ld      hl,_o_lat
-        add     hl,de
-        ld      a,(hl)
-        ld      (cm),a          ; (its place across, for now)
-        ld      h,b
-        ld      l,c
-        ld      de,(eyeslice)
-        or      a
-        sbc     hl,de
-        jr      nc,lk_c2
-        ld      de,(_road_slices)
-        add     hl,de
-lk_c2:  pop     af
-        inc     h
-        dec     h
-        jr      nz,lk_cn        ; (more than 255 slices on)
-        ld      h,l
+        ld      hl,eyefrac
+        sub     (hl)
         ld      l,a
-        ld      a,(eyefrac)
-        ld      e,a
-        ld      d,0
+        jr      nc,lk_c3
+        dec     b
+        jp      m,lk_cn         ; behind the eye
+lk_c3:  ld      h,b             ; HL: 256ths on
+        ld      a,h
         or      a
-        sbc     hl,de
-        jr      c,lk_cn         ; behind the eye
-        call    pl_row
-        jr      c,lk_cn
-        ; across: its place times the row's half width, over 64
-        ld      a,(crow)
-        ld      e,a
-        ld      d,0
-        ld      hl,sp_hw
-        add     hl,de
-        ld      e,(hl)
-        ld      a,(cm)
-        call    mul64
-        ld      (cm),hl
-        ld      a,(cslot)
-        ld      e,a
-        ld      d,0
+        jr      nz,lk_c4
+        ld      a,l
+        cp      Z_NEAR
+        jp      c,lk_cn         ; nearer than the nearest row
+        xor     a
+lk_c4:  cp      6
+        jr      nc,lk_c5
+        ld      bc,zinv - 1     ; its row: the first as far off as it
+        add     hl,bc
+        ld      c,(hl)
+        jr      lk_c7
+        ; the far rows: from the first whose distance's top byte is this
+        ; one's, the first whose distance is this or more
+lk_c5:  push    de
+        ex      de,hl           ; DE: the distance
+        ld      l,d
+        ld      h,0
+        ld      bc,sp_zfar
+        add     hl,bc
+        ld      c,(hl)
+        ld      l,c
+        ld      h,0
+        add     hl,hl
+        ld      a,c
+        ld      bc,zrow
+        add     hl,bc
+        ld      c,a
+lk_c6:  ld      a,(hl)
+        inc     hl
+        sub     e
+        ld      a,(hl)
+        inc     hl
+        sbc     a,d
+        jr      nc,lk_c6a
+        inc     c
+        jr      lk_c6
+lk_c6a: pop     de
+lk_c7:  ld      b,0             ; C the row: a car's width there
+        ld      hl,sp_wide
+        add     hl,bc
+        ld      a,(hl)
+        cp      $FF
+        jr      z,lk_cn         ; too small to draw
         ld      hl,want_wi
         add     hl,de
-        ld      a,(cwi)
         ld      (hl),a
-        call    lk_put
+        ; into the list: a car, its row, its width
+        ld      hl,(lk_at)
+        ld      (hl),b          ; (0: a car)
+        inc     hl
+        ld      (hl),c
+        inc     hl
+        ld      (hl),a
+        inc     hl
+        push    hl
+        ; across: its place times the row's half width, over 64
+        ld      hl,sp_hw
+        add     hl,bc
+        ld      a,(hl)
+        ld      hl,_o_lat
+        add     hl,de
+        ld      c,(hl)
+        push    de
+        ld      e,a
+        ld      a,c
+        call    mul64
+        pop     de
+        ld      b,h
+        ld      c,l
+        pop     hl
+        ld      (hl),c
+        inc     hl
+        ld      (hl),b
+        inc     hl
+        ld      (hl),e          ; which car
+        inc     hl
+        ld      (lk_at),hl
+        ld      hl,lk_n
+        inc     (hl)
 lk_cn:  inc     ixl
         jp      lk_car
 lk_cars:
