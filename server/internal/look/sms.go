@@ -26,12 +26,13 @@ import (
 // The map is as wide as the screen and comes round: what is slid off one
 // side would come back on the other. So the left eight pixels are masked
 // (the chip does that), and where the road would come back its tiles are
-// written as ground: a tile is eight pixels, and there are two maps, one
-// shown on the upper four lines of every row of tiles and one on the
-// lower, so tiles are cut for four lines at a time, from the slides of the
-// first and the last of them. Where the four lines' slides differ, a strip
-// beside the mask, as wide as the difference at most, is ground where it
-// should be road or road where it should be ground.
+// written as ground: a tile is eight pixels square, so tiles are cut for
+// eight lines at a time, from the slides of the first and the last of
+// them. Where the eight lines' slides differ, a strip beside the mask, as
+// wide as the difference at most, is ground where it should be road or
+// road where it should be ground. (Two maps, one for each four lines of a
+// row of tiles, would halve the strip: the program has not the time to
+// work out twice as many cuts sixty times a second.)
 //
 // Over the road: the sky in three blues, hills in two ranges, clouds, all
 // slid with the heading; and the words on two rows of tiles that stay
@@ -48,7 +49,7 @@ const (
 	SmsSky3    = 64
 	SmsRoad    = 96 // the road's first line
 	SmsN       = 96 // rows of road, a line each
-	SmsGroup   = 4  // lines a map's row of tiles is shown for
+	SmsGroup   = 8  // lines a row of tiles is: what is cut is cut for all of them
 	SmsHills   = 24 // lines of hills over the road
 	SmsCloudY  = 44 // the clouds' first line
 	SmsOwnW    = 32 // the player's own car
@@ -122,8 +123,8 @@ func smsCount(d int) (n int, left bool) {
 	return 32, true
 }
 
-// SmsCuts is the columns of tiles that are ground in each group of four
-// lines, the top group first: so many from the left, so many from the
+// SmsCuts is the columns of tiles that are ground in each row of tiles'
+// eight lines, the top group first: so many from the left, so many from the
 // right. They are made from the group's first and last lines: if either is
 // slid left, the larger of what those would cut from the left; if not, the
 // smaller of what the two would cut from the right.
@@ -662,7 +663,7 @@ func init() {
 	add(&Machine{
 		Name: "sms", Title: "Sega Master System", W: SmsW, H: SmsH, Aspect: 8.0 / 7, FPS: 60,
 		Note: "A straight road in the tile map, a line of it for each row, slid sideways line by line by a timed loop; the ground's band, the kerb and the dash are colour writes while the beam is off the picture, every second line. " +
-			"The map comes round, so the left eight pixels are masked and the tiles that would come back are written as ground, four lines at a time: a strip a few pixels wide beside the mask can be wrong. " +
+			"The map comes round, so the left eight pixels are masked and the tiles that would come back are written as ground, a row of tiles at a time: a strip a few pixels wide beside the mask can be wrong. " +
 			"Cars and the things beside the road are sprites in fifteen colours, eight to a line: what would make a ninth is left out whole. The nearest four of the other cars, each in its two colours. No hills.",
 		Draw: func(st *State) *image.RGBA {
 			th := ThemeOf(st.Track.Theme)

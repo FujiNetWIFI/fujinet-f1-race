@@ -86,10 +86,26 @@ func spriteGen(out, head string) map[string]int {
 		}
 		return
 	}
-	// the player's car: straight, right, left
-	var own []int
+	// the player's car: straight, right, left; and its eight sprites as
+	// they go into the table: their lines (the chip is told the line
+	// before), then each one's place and tile
+	var own, ownSAT []int
 	for n, steer := range []int{0, 1, -1} {
 		own = append(own, len(recs)&255, len(recs)>>8)
+		cells := look.SmsCells(look.SmsOwn(steer), look.SmsOwnX, look.SmsOwnFoot, 0, 0, -1)
+		var ys, xs []int
+		k := 0
+		for _, row := range cells {
+			for _, c := range row {
+				ys = append(ys, c.Y-1)
+				xs = append(xs, c.X, tOwn+16*n+2*k)
+				k++
+			}
+		}
+		if k != 8 || (look.SmsOwnFoot+1)%8 != 0 {
+			check(fmt.Errorf("the player's car: %d sprites, its foot on line %d (src/sms/sprites.asm has eight, in four whole bands)", k, look.SmsOwnFoot))
+		}
+		ownSAT = append(append(ownSAT, ys...), xs...)
 		for _, c := range record(look.SmsOwn(steer), func(k int) int { return tOwn + 16*n + 2*k }) {
 			art = append(art, cellTiles(&c, sOwnBody, sOwnWing)...)
 		}
@@ -151,6 +167,7 @@ func spriteGen(out, head string) map[string]int {
 
 	tab.bytes("sp_recs", recs)
 	tab.bytes("sp_own", own)
+	tab.bytes("sp_ownsat", ownSAT)
 	// a kind's record at each width (0: none), and its width on each row ($FF: too small)
 	classes := []int{look.A7Car, look.A7Sign, look.A7Tree, look.A7Post, look.A7Arrow, look.A7ArrowL}
 	var ptr, wide []int
@@ -198,5 +215,5 @@ func spriteGen(out, head string) map[string]int {
 	check(os.WriteFile(filepath.Join(out, "sprites.asm"), []byte(text), 0o644))
 	_ = strings.Join
 	return map[string]int{"SPR_THINGS_LEN": len(things), "CAR_SLOT_LEN": len(cars[0]), "Z_NEAR": int(v.Z[0]), "Z_THINGS": int(v.Z[look.SmsThings]),
-		"Z_FAR": int(v.Z[look.SmsN-1]), "OWN_FOOT": look.SmsOwnFoot, "OWN_X": look.SmsOwnX}
+		"Z_FAR": int(v.Z[look.SmsN-1]), "OWN_FOOT": look.SmsOwnFoot, "OWN_BAND": (look.SmsOwnFoot + 1 - 32) >> 3, "OWN_X": look.SmsOwnX}
 }

@@ -38,7 +38,7 @@
         PUBLIC  _spr_reset, _spr_look, _spr_place, _sat_made, sat_bufs, lk_sets, _liv_tab
         PUBLIC  job_state, job_area, job_cell, job_n, job_src, lk_cr
         EXTERN  _set_place, set_of, row_r8, zinv, zrow
-        EXTERN  sp_recs, sp_own, sp_ptr, sp_wide, sp_w, sp_hw, sp_r98, sp_l98, sp_r124, sp_l124, car_at, car_cells
+        EXTERN  sp_ownsat, sp_recs, sp_own, sp_ptr, sp_wide, sp_w, sp_hw, sp_r98, sp_l98, sp_r124, sp_l124, car_at, car_cells
         EXTERN  _car_wheel, _o_n, _o_seat, _o_slice_lo, _o_slice_hi, _o_frac_hi, _o_lat
         EXTERN  _things, _thing_n, _road_slices, eyeslice, eyefrac
 
@@ -622,44 +622,59 @@ _spr_place:
         pop     af
         call    lk_of
         call    jobs
-        ; the table: the lines, then the places and tiles
-        ld      hl,sat_bufs
-        ld      a,(_sat_made)
-        or      a
-        jr      z,sp_1
-        ld      hl,sat_bufs + SAT_SIZE
-sp_1:   push    hl
-        exx
-        pop     de
-        ld      hl,64
-        add     hl,de
-        exx
+        ; the bands: none has a sprite, but the player's car's four
         ld      hl,bands
         ld      b,27
         xor     a
-        ld      (satn),a
 sp_2:   ld      (hl),a
         inc     hl
         djnz    sp_2
-        ; the player's car
-        ld      a,(iy+0)
-        add     a,a
-        ld      e,a
-        ld      d,0
-        ld      hl,sp_own
-        add     hl,de
-        ld      e,(hl)
+        ld      hl,bands + OWN_BAND
+        ld      a,4
+        ld      (hl),a
         inc     hl
-        ld      d,(hl)
-        ld      hl,sp_recs
-        add     hl,de
-        ld      de,OWN_X
-        ld      (cxx),de
-        ld      a,OWN_FOOT
-        ld      (cfoot),a
-        xor     a
-        ld      (ctile),a
-        call    add
+        ld      (hl),a
+        inc     hl
+        ld      (hl),a
+        inc     hl
+        ld      (hl),a
+        ld      a,8
+        ld      (satn),a
+        ; The table: the lines, then the places and tiles. The player's car
+        ; is the same eight sprites every frame, for a pose, ready-made
+        ; (smsgen: sp_ownsat, 24 bytes a pose).
+        ld      de,sat_bufs
+        ld      a,(_sat_made)
+        or      a
+        jr      z,sp_1
+        ld      de,sat_bufs + SAT_SIZE
+sp_1:   ld      (ad_rec),de
+        ld      a,(iy+0)
+        ld      l,a
+        add     a,a
+        add     a,l
+        add     a,a
+        add     a,a
+        add     a,a
+        ld      l,a
+        ld      h,0
+        ld      bc,sp_ownsat
+        add     hl,bc
+        ld      bc,8
+        ldir
+        push    de              ; (the lines, on from the car's)
+        ex      de,hl
+        ld      hl,(ad_rec)
+        ld      bc,64
+        add     hl,bc
+        ex      de,hl
+        ld      bc,16
+        ldir
+        push    de              ; (the places and tiles, on)
+        exx
+        pop     hl
+        pop     de
+        exx
         ; the list
         ld      a,(iy+1)
         or      a
@@ -816,6 +831,7 @@ ad_1:   sub     16
         ld      b,a
         ld      a,(ad_y0)
         ld      c,a
+        ld      d,0             ; rows whose bands are counted
 af_row: ld      a,(hl)
         inc     hl
         or      a
@@ -826,35 +842,112 @@ af_row: ld      a,(hl)
         ld      l,a
         jr      nc,af_1
         inc     h
-af_1:   ld      a,(ad_tot)
+af_1:   push    hl
+        ld      a,(ad_tot)
         add     a,e
         ld      (ad_tot),a
+        call    af_band         ; the band its top line is in; the next; and a third if it is not on a band's first line
+        ld      a,(hl)
+        add     a,e
+        cp      9
+        jr      nc,af_n0
+        ld      (hl),a
+        inc     hl
+        ld      a,(hl)
+        add     a,e
+        cp      9
+        jr      nc,af_n1
+        ld      (hl),a
+        ld      a,c
+        and     7
+        jr      z,af_2
+        inc     hl
+        ld      a,(hl)
+        add     a,e
+        cp      9
+        jr      nc,af_n2
+        ld      (hl),a
+af_2:   pop     hl
+af_rn:  inc     d
+        ld      a,c
+        add     a,16
+        ld      c,a
+        djnz    af_row
+        jr      af_ok
+        ; a band would have a ninth: this row's bands back, then those of
+        ; the rows before it
+af_n2:  dec     hl
+        ld      a,(hl)
+        sub     e
+        ld      (hl),a
+af_n1:  dec     hl
+        ld      a,(hl)
+        sub     e
+        ld      (hl),a
+af_n0:  pop     hl
+        ld      a,d
+        or      a
+        ret     z
+        ld      b,a
+        ld      hl,(ad_rec)
+        ld      a,(ad_y0)
+        ld      c,a
+af_u:   ld      a,(hl)
+        inc     hl
+        or      a
+        jr      z,af_un
+        ld      e,a
+        add     a,a
+        add     a,l
+        ld      l,a
+        jr      nc,af_u1
+        inc     h
+af_u1:  push    hl
+        call    af_band
+        ld      a,(hl)
+        sub     e
+        ld      (hl),a
+        inc     hl
+        ld      a,(hl)
+        sub     e
+        ld      (hl),a
+        ld      a,c
+        and     7
+        jr      z,af_u2
+        inc     hl
+        ld      a,(hl)
+        sub     e
+        ld      (hl),a
+af_u2:  pop     hl
+af_un:  ld      a,c
+        add     a,16
+        ld      c,a
+        djnz    af_u
+        ret
+; HL = the band line C is in
+af_band:
         ld      a,c
         rrca
         rrca
         rrca
         and     31
-        ld      d,a
-        call    ad_band
-        jp      c,ad_fail
-        inc     d
-        call    ad_band
-        jp      c,ad_fail
-        ld      a,c
-        and     7
-        jr      z,af_rn
-        inc     d
-        call    ad_band
-        jp      c,ad_fail
-af_rn:  ld      a,c
-        add     a,16
-        ld      c,a
-        djnz    af_row
+        ld      hl,bands
+        add     a,l
+        ld      l,a
+        ret     nc
+        inc     h
+        ret
+af_ok:
         ld      a,(satn)
         ld      hl,ad_tot
         add     a,(hl)
         cp      65
-        jp      nc,ad_fail
+        jr      c,af_room
+        ld      a,(ad_nr)       ; (no room in the table: every row's bands back)
+        ld      d,a
+        push    hl
+        jr      af_n0
+af_room:
         ld      (satn),a
         ld      hl,(ad_rec)
         ld      a,(ad_nr)

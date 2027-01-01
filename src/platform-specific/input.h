@@ -27,12 +27,18 @@
 #elif defined(__NES__)
 #define TXT_ESC    "SELECT"
 #define TXT_RETURN "START"
+#elif defined(__SMS__)
+#define TXT_ESC    "2+PAUSE"
+#define TXT_RETURN "PAUSE"
 #else
 #define TXT_ESC    "ESC"
 #define TXT_RETURN "RETURN"
 #endif
 #if defined(__NES__)
 #define TXT_FIRE   "A"
+#define TXT_STICK  "PAD"
+#elif defined(__SMS__)
+#define TXT_FIRE   "1"
 #define TXT_STICK  "PAD"
 #else
 #define TXT_FIRE   "FIRE"

@@ -36,6 +36,17 @@ extern uint8_t set_made, set_place, set_sum;
 void spr_reset(void);
 void spr_look(uint8_t set) __z88dk_fastcall;
 void spr_place(void);
+/* run.c, race.c: the words over the race (disp.asm writes them in the blank) */
+void run_init(void);
+void run_pose(void);
+void snd_pitch(void);
+void disp_text(void);
+extern uint8_t hud[64], hud_new;
+#define HUD_CLOCK 1
+#define HUD_SPEED 2
+#define HUD_GEAR  4
+#define HUD_ALL   0x80
+#define CAR_LATMAX 127          /* (gen/sms/z80car.inc) */
 /* road.asm: the rows */
 void road_reset(void);
 void road_pre(void);

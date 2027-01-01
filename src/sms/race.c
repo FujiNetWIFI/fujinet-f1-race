@@ -98,22 +98,107 @@ uint8_t track_end(void)
     for (gn = 0; gn < thing_n; ++gn)            /* what can be hit: beside the road, and no grandstand */
         if ((things[gn][2] & 0x30) && (things[gn][2] & 7) != 3)
             TRACK[things[gn][0] | (uint16_t)things[gn][1] << 8] |= 0x80;
-    memcpy(TRACK + at, TRACK, VIEW_AHEAD);      /* (a row never looks round the table's end) */
+    memcpy(TRACK + at, TRACK, 64);      /* (nothing looks far round the table's end) */
     return 1;
 }
 
 /* ---- the picture ---- */
 uint16_t road_slices;
-uint8_t race_ctl, race_steps, race_touched, race_hold, run_every;
-uint8_t o_n;
-uint8_t o_seat[MAX_CARS], o_flags[MAX_CARS];
-uint8_t o_slice_lo[MAX_CARS], o_slice_hi[MAX_CARS];
-uint8_t o_frac_lo[MAX_CARS], o_frac_hi[MAX_CARS];
-uint8_t o_speed_lo[MAX_CARS], o_speed_hi[MAX_CARS];
-int8_t o_lat[MAX_CARS], o_wheel[MAX_CARS];
+uint8_t hud[64], hud_new;
 
 void race_init(void)
 {
+    run_init();
+}
+
+/* ---- the words over the picture: two rows of 32 tiles, on a black bar ----
+ *    LAP 1/5     TIME 0'00"00   5TH/8
+ *    245 KM/H     *****         GEAR 1
+ * They are kept in hud[] as letters (1 and 2: a lamp lit, a lamp out) and
+ * written to the map in the blank (disp.asm: all 64 when hud_new is
+ * HUD_ALL; the clock's digits, the speed's or the gear's alone when run.c
+ * has marked them).
+ */
+static uint8_t lit_n = 7;       /* the lamps: 0 to 5 red, 6 out, 7 none (a word there, or nothing) */
+
+static void words(uint8_t row, uint8_t col, const char *s)
+{
+    uint8_t *d = hud + row * 32 + col;
+    uint8_t c;
+    while ((c = (uint8_t)*s++) != 0)
+        *d++ = c;
+    hud_new = HUD_ALL;
+}
+
+void hud_enter(void)
+{
+    memset(hud, ' ', 64);
+    words(0, 12, "TIME 0'00\"00");
+    words(1, 3, "0 KM/H");
+    words(1, 25, "GEAR 1");
+    lit_n = 7;
+}
+
+void hud_lap(uint8_t lap, uint8_t of)
+{
+    uint8_t *d = hud + 1;
+    if (!of) {
+        words(0, 1, "QUALIFYING");
+        return;
+    }
+    words(0, 1, "LAP       ");
+    d += 4;
+    if (lap >= 10)
+        *d++ = '0' + lap / 10;
+    *d++ = '0' + lap % 10;
+    *d++ = '/';
+    if (of >= 10)
+        *d++ = '0' + of / 10;
+    *d = '0' + of % 10;
+}
+
+void hud_place(uint8_t place, uint8_t of)
+{
+    static const char suffix[] = "STNDRDTH";
+    uint8_t *d = hud + 26, k;
+    hud_new = HUD_ALL;
+    if (!place) {
+        memset(d, ' ', 5);
+        return;
+    }
+    k = place > 3 ? 6 : (place - 1) * 2;
+    d[0] = '0' + place;
+    d[1] = suffix[k];
+    d[2] = suffix[k + 1];
+    d[3] = '/';
+    d[4] = '0' + of;
+}
+
+/* The start's lamps: five in the middle of the second row, the lit ones
+ * red, the rest grey. They go out: there is no green. */
+void hud_lamps(uint8_t lit)
+{
+    if (lit == lit_n)
+        return;
+    memset(hud + 32 + 10, ' ', 14);
+    if (lit < 6) {
+        memset(hud + 32 + 14, 2, 5);
+        memset(hud + 32 + 14, 1, lit);
+    }
+    lit_n = lit;
+    hud_new = HUD_ALL;
+}
+
+void hud_say(const char *s)
+{
+    uint8_t n;
+    lit_n = 7;
+    memset(hud + 32 + 10, ' ', 14);
+    hud_new = HUD_ALL;
+    if (s) {
+        n = strlen(s);
+        words(1, 10 + (14 - n) / 2, s);
+    }
 }
 
 /* The race's screen: the chip's memory as a race has it, then a first
@@ -123,16 +208,17 @@ void race_enter(void)
 {
     disp_off();
     disp_race();
+    run_pose();
     road_reset();
     cuts_reset();
+    spr_reset();
     road_pre();
     road_rows();
     road_sums();
     disp_first();
-    spr_reset();
     spr_look(set_place);
-    road_cuts();
     spr_place();
+    road_cuts();
     disp_pub();
     while (disp_busy())
         ;
@@ -142,45 +228,7 @@ void race_enter(void)
 void race_leave(void)
 {
     disp_off();
-}
-
-/* A frame. */
-uint8_t race_run(void)
-{
-    uint8_t n;
-    while (disp_busy())
-        ;
-    n = plat_ticks();
-    race_steps = 0;
-    if (!race_hold && (race_ctl & RACE_GO))
-        for (; n; --n) {
-            car_step();
-            ++race_steps;
-        }
-    road_pre();
-    road_rows();
-    disp_go();
-    if (set_place != 0xFF) {
-        road_cuts();
-        spr_place();
-        disp_pub();
-    }
-    spr_look(set_sum);
-    return 0;
-}
-
-void snd_init(void)
-{
-}
-
-void snd_race(uint8_t on)
-{
-    (void)on;
-}
-
-void snd_cue(uint8_t cue)
-{
-    (void)cue;
+    disp_text();
 }
 
 void calib(void)

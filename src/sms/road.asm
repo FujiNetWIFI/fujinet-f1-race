@@ -44,7 +44,8 @@
         PUBLIC  _road_pre, _road_rows, _road_sums, _road_reset, _road_cuts, _cuts_reset, _shift_new, _cut_buf, set_of
         PUBLIC  _f_sl, _f_sh, _f_dx, _w_ddx, ztab, set_base, eyeslice, eyefrac
         EXTERN  _car_slice, _car_frac, _car_lat, _road_slices
-        EXTERN  _sets, _set_made, _set_place, zinv, zrow, tddx, row_r8, bg_road
+        EXTERN  _sets, _set_made, _set_place, zinv, zrow, tddx, row_r8, bg_road, cut_groups
+        PUBLIC  cut_code, ct_new
 
         SECTION bss_user
 eyeslice:   defs 2
@@ -66,12 +67,12 @@ line_seen:  defs 1              ; the line across the road is in sight:
 line_n:     defs 1              ; on so many of the colours' events,
 line_hi:    defs 2              ; the nearest of them from here down
 st_end:     defs 2
-cut_code:   defs 24             ; columns of tiles that are ground now in each group of four lines: so many from the right, or ($80 more) from the left
+cut_code:   defs GROUPS             ; columns of tiles that are ground now in each row of tiles: so many from the right, or ($80 more) from the left
 cut_at:     defs 2
 cut_g:      defs 1
 cut_new:    defs 2
 cut_old:    defs 2
-_cut_buf:   defs 48 * 5 + 2     ; what the blank is to write: where (0: the end), how many tiles, from where (0: ground)
+_cut_buf:   defs 2 * GROUPS * 5 + 2     ; what the blank is to write: where (0: the end), how many tiles, from where (0: ground)
             defs 32             ; (where an interrupt's pushes land)
 _w_ddx:     defs 2 * ROAD_N     ; a row's bend: what the lean gains on it
 
@@ -360,24 +361,7 @@ _road_rows:
         ld      b,a
         ; rows 94 to FAR_W, one by one: (the eye's fraction + the row's
         ; distance) >> 8 slices on from the eye's
-        ld      ix,zrow + 2 * (ROAD_N - 2)
-        ld      iyl,ROAD_N - 1 - FAR_W
-wf_far: ld      a,(ix+0)
-        add     a,c
-        ld      a,(ix+1)
-        adc     a,0
-        add     a,a
-        add     a,b
-        ld      l,a
-        ld      h,s_ddx / 256
-        ld      e,(hl)
-        inc     h
-        ld      d,(hl)
-        push    de
-        dec     ix
-        dec     ix
-        dec     iyl
-        jr      nz,wf_far
+        INCLUDE "wfar.inc"
         ; the rest by runs: slice m on from the eye's begins on row
         ; zinv[256 m - 1 - the eye's fraction], and the eye's own on row 0
         ld      iyh,FAR_W
@@ -508,53 +492,7 @@ ef_next:
         exx
         ; the far six: rows FAR_E, FAR_E + 2, ... 95, each on a half slice
         ; of its own: (the eye's fraction + the row's distance) >> 7 on
-        ld      ix,zrow + 2 * FAR_E
-        ld      iyl,(ROAD_N - FAR_E + 1) / 2
-ef_far: ld      a,(eyefrac)
-        add     a,(ix+0)
-        ld      l,a
-        ld      a,(ix+1)
-        adc     a,0
-        ld      h,a
-        add     hl,hl
-        ld      a,(ring0)
-        add     a,h
-        ld      l,a
-        ld      h,s_zone / 256
-        ld      a,(hl)
-        cp      ZONE_LINE
-        jr      nz,ef_fz
-        ld      hl,line_seen
-        ld      a,(hl)
-        or      a
-        jr      nz,ef_fl
-        inc     (hl)
-        ld      (line_hi),sp
-ef_fl:  ld      hl,line_n
-        inc     (hl)
-        ld      a,ZONE_LINE
-ef_fz:  ld      l,a
-        ld      h,ztab / 256
-        ld      a,(hl)
-        inc     l
-        ld      e,(hl)
-        inc     l
-        ld      d,(hl)
-        inc     l
-        ld      b,(hl)
-        ld      h,a
-        push    bc
-        push    de
-        push    hl
-        inc     ix
-        inc     ix
-        inc     ix
-        inc     ix
-        dec     iyl
-        jr      z,ef_done
-        dec     sp
-        dec     sp
-        jr      ef_far
+        INCLUDE "efar.inc"
 ef_done:
         ld      sp,(fill_sp)
         pop     ix
@@ -713,7 +651,7 @@ rs_row: push    af
 _cuts_reset:
         ld      hl,cut_code
         ld      de,cut_code + 1
-        ld      bc,23
+        ld      bc,GROUPS - 1
         ld      (hl),0
         ldir
         ld      hl,0
@@ -721,7 +659,7 @@ _cuts_reset:
         ret
 
 ; void road_cuts(void): for the set whose sums are done (set_place): the
-; columns of tiles to be ground in each group of four lines, from its
+; columns of tiles to be ground in each row of tiles' eight lines, from its
 ; first and last lines' slides, and what the blank must write to make the
 ; maps so (cut_buf). A line slid right (its top byte 0) would cut slide/8
 ; columns from the right; slid left ($FF), 32 less that from the left; gone
@@ -744,63 +682,11 @@ _road_cuts:
         pop     iy              ; its rows' top bytes: +0 and -3
         ld      hl,_cut_buf
         ld      (cut_at),hl
-        exx
-        ld      hl,cut_code
-        ld      b,24
-        exx
-        ; The lesser of the two lines' slides (sixteen bits, signed) is the
-        ; one that says: a line slid further left cuts more from the left,
-        ; one slid less far right fewer from the right.
-ct_grp: ld      d,(iy+0)
-        ld      e,(ix+6)
-        ld      b,(iy-3)
-        ld      c,(ix+16)
-        ld      a,e
-        sub     c
-        ld      a,d
-        sbc     a,b
-        jp      po,ct_nv
-        xor     $80
-ct_nv:  jp      m,ct_de
-        ld      d,b
-        ld      e,c
-ct_de:  ld      a,d             ; what it cuts: so many from the right, or ($80 more) from the left
-        or      a
-        jr      z,ct_r
-        inc     a
-        jr      z,ct_l
-        ld      a,d
-        and     $80
-        or      32
-        jr      ct_c
-ct_r:   ld      a,e
-        rrca
-        rrca
-        rrca
-        and     31
-        jr      ct_c
-ct_l:   ld      a,e
-        rrca
-        rrca
-        rrca
-        and     31
-        neg
-        add     a,$A0
-ct_c:   exx
-        cp      (hl)
-        call    nz,ct_new
-        inc     hl
-        dec     b
-        exx
-        ld      de,16
-        add     ix,de
-        ld      de,-4
-        add     iy,de
-        exx
-        inc     b
-        dec     b
-        exx
-        jr      nz,ct_grp
+        ; The lesser of a group's two lines' slides (sixteen bits, signed)
+        ; is the one that says: a line slid further left cuts more from the
+        ; left, one slid less far right fewer from the right. (smsgen
+        ; writes the 24 groups' code, each with its own places: cuts.asm.)
+        call    cut_groups
         ld      hl,(cut_at)
         ld      (hl),0
         inc     hl
@@ -808,17 +694,54 @@ ct_c:   exx
         pop     ix
         ret
 
-; group 24 - B' has another cut than it had: A the new, (HL') the old (the
-; other registers are in, and are kept)
-ct_new: ld      c,(hl)
-        ld      (hl),a
-        push    hl
-        push    bc
-        ld      e,a             ; the new, the old: each as so many from the left, so many from the right
-        ld      a,24
-        sub     b
-        ld      (cut_g),a
+; group C has another cut than it had: A the new, (HL) the old
+ct_new: ld      e,a             ; the new, the old: each as so many from the left, so many from the right
         ld      a,c
+        ld      (cut_g),a
+        ; The usual: both from the right, or both from the left: a column
+        ; or two more, or fewer.
+        ld      a,(hl)
+        xor     e
+        jp      m,ct_both
+        ld      a,(hl)
+        ld      (hl),e
+        bit     7,e
+        jr      nz,ct_fl
+        sub     e               ; from the right: old less new
+        jr      c,ct_frg
+        ld      d,a             ; fewer: so many come back, from column 32 less the old
+        add     a,e
+        ld      e,d
+        neg
+        add     a,32
+        scf
+        jp      ct_emit
+ct_frg: neg                     ; more: ground from column 32 less the new
+        ld      d,a
+        ld      a,32
+        sub     e
+        ld      e,d
+        or      a
+        jp      ct_emit
+ct_fl:  res     7,e             ; from the left
+        and     $7F
+        sub     e               ; old less new
+        jr      c,ct_flg
+        ld      d,a             ; fewer: they come back, from the new count's column
+        ld      a,e
+        ld      e,d
+        scf
+        jp      ct_emit
+ct_flg: neg                     ; more: ground from the old count's column
+        ld      d,a
+        ld      a,e
+        sub     d
+        ld      e,d
+        or      a
+        jp      ct_emit
+ct_both:
+        ld      a,(hl)
+        ld      (hl),e
         call    ct_lr
         ld      (cut_old),hl
         ld      a,e
@@ -871,10 +794,8 @@ ct_4:   ld      de,(cut_new)
         sub     e
         ld      e,b
         or      a
-        call    ct_emit
-ct_5:   pop     bc
-        pop     hl
-        ret
+        jp      ct_emit
+ct_5:   ret
 ; a cut as H from the left, L from the right
 ct_lr:  ld      h,0
         ld      l,a
@@ -920,9 +841,7 @@ ct_emit:
         jr      ct_done
 ct_back:
         push    hl
-        ld      a,(cut_g)
-        and     $FE             ; the row of tiles: 64 bytes of bg_road each
-        rrca
+        ld      a,(cut_g)       ; the row of tiles: 64 bytes of bg_road each
         ld      l,a
         ld      h,0
         add     hl,hl
@@ -944,11 +863,8 @@ ct_done:
         inc     hl
         ld      (cut_at),hl
         ret
-; a group's row of tiles: the upper four lines' in map A, the lower four's in map B
+; a group's row of tiles in the map
 ct_rows:
-        defw    VR_MAPA + $4000 + 12 * 64, VR_MAPB + $4000 + 12 * 64, VR_MAPA + $4000 + 13 * 64, VR_MAPB + $4000 + 13 * 64
-        defw    VR_MAPA + $4000 + 14 * 64, VR_MAPB + $4000 + 14 * 64, VR_MAPA + $4000 + 15 * 64, VR_MAPB + $4000 + 15 * 64
-        defw    VR_MAPA + $4000 + 16 * 64, VR_MAPB + $4000 + 16 * 64, VR_MAPA + $4000 + 17 * 64, VR_MAPB + $4000 + 17 * 64
-        defw    VR_MAPA + $4000 + 18 * 64, VR_MAPB + $4000 + 18 * 64, VR_MAPA + $4000 + 19 * 64, VR_MAPB + $4000 + 19 * 64
-        defw    VR_MAPA + $4000 + 20 * 64, VR_MAPB + $4000 + 20 * 64, VR_MAPA + $4000 + 21 * 64, VR_MAPB + $4000 + 21 * 64
-        defw    VR_MAPA + $4000 + 22 * 64, VR_MAPB + $4000 + 22 * 64, VR_MAPA + $4000 + 23 * 64, VR_MAPB + $4000 + 23 * 64
+        defw    VR_MAPA + $4000 + 12 * 64, VR_MAPA + $4000 + 13 * 64, VR_MAPA + $4000 + 14 * 64, VR_MAPA + $4000 + 15 * 64
+        defw    VR_MAPA + $4000 + 16 * 64, VR_MAPA + $4000 + 17 * 64, VR_MAPA + $4000 + 18 * 64, VR_MAPA + $4000 + 19 * 64
+        defw    VR_MAPA + $4000 + 20 * 64, VR_MAPA + $4000 + 21 * 64, VR_MAPA + $4000 + 22 * 64, VR_MAPA + $4000 + 23 * 64

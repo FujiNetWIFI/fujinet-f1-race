@@ -36,6 +36,13 @@ extern uint8_t auto_gas;
 #define TWO_BUTTONS
 #define TXT_GAS_BUTTON "GAS: B"
 extern uint8_t auto_gas;
+#elif defined(__SMS__)
+#define NAME_WHEEL
+/* The pad's 2 is the throttle, unless it is left to itself (Pause:
+ * src/sms/run.c). */
+#define TWO_BUTTONS
+#define TXT_GAS_BUTTON "GAS: BUTTON 2"
+extern uint8_t auto_gas;
 #elif defined(__ATARI7800__)
 #define NAME_WHEEL
 /* The 7800's second button is the throttle, unless it is left to itself

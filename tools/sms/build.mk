@@ -27,12 +27,12 @@ LDFLAGS := $(TARGET) -compiler=sdcc -m -create-app \
 	-pragma-define:CLIB_FOPEN_MAX=0 -pragma-redirect:fputc_cons=l_ret
 .DEFAULT_GOAL := all
 HDRS := $(wildcard src/*.h src/platform-specific/*.h src/sms/*.h) gen/server.h
-INCS := $(G)/z80car.inc $(G)/race.inc
+INCS := $(G)/z80car.inc $(G)/race.inc $(G)/wfar.inc $(G)/efar.inc
 
-SRC := src/sms/plat.c src/sms/race.c \
+SRC := src/sms/plat.c src/sms/race.c src/sms/run.c \
 	$(if $(filter 1,$(TEST)),src/test.c $(G)/testtrack.asm) \
-	src/sms/map.asm src/sms/disp.asm src/sms/road.asm src/sms/sprites.asm src/z80/car.asm \
-	$(G)/tables.asm $(G)/racedata.asm $(G)/loop.asm $(G)/sprites.asm
+	src/sms/map.asm src/sms/disp.asm src/sms/road.asm src/sms/sprites.asm src/sms/snd.asm src/z80/car.asm src/z80/others.asm \
+	$(G)/tables.asm $(G)/racedata.asm $(G)/loop.asm $(G)/sprites.asm $(G)/cuts.asm
 OBJ := $(patsubst %,$(B)/%.o,$(basename $(SRC)))
 
 # the flags, kept: when they change (XFLAGS), everything builds again

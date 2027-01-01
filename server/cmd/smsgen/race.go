@@ -129,7 +129,7 @@ func raceGen(out, head string) {
 	black := set.name(solid(0))
 	ground := set.name(solid(inkG))
 	// the words' letters: white on black, a tile each
-	const chars = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ/:.-"
+	const chars = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ/:.-'\""
 	var font []int
 	for _, ch := range chars {
 		c := look.NewCanvas(8, 8)
@@ -222,6 +222,7 @@ func raceGen(out, head string) {
 	def("SET_SIZE", setSize)
 	def("ROAD_N", look.SmsN)
 	def("ROAD_Y", look.SmsRoad)
+	def("GROUPS", look.SmsN/look.SmsGroup)
 	def("INK_G", inkG)
 	def("OWN_ROW", look.SmsOwnRow)
 	more := spriteGen(out, head)
@@ -256,7 +257,6 @@ func raceGen(out, head string) {
 		}
 		fontTab = append(fontTab, font[n]&255, font[n]>>8)
 	}
-	d.bytes("hud_font", fontTab)
 
 	// the colours: a theme's 32, then what each zone of the road writes.
 	// A zone is the slice's two low bits doubled, and its half; 8 is the
@@ -320,6 +320,7 @@ func raceGen(out, head string) {
 		zinv = append(zinv, sort.Search(v.N, func(k int) bool { return int(v.Z[k]) >= dist }))
 	}
 	var f table
+	f.bytes("hud_font", fontTab)
 	f.bytes("zinv_pre", make([]int, 128))
 	f.bytes("zinv", zinv)
 	// the far rows, which are a slice or more apart: their distances
@@ -349,6 +350,62 @@ func raceGen(out, head string) {
 		check(fmt.Errorf("the road's numbers are not the ones src/sms/road.asm has: %d, %d", v.LatX, v.LatD))
 	}
 	loopGen(out, head)
+	cutsGen(out, head)
+	farGen(out, head)
+}
+
+// farGen writes the parts of road_rows that are a row at a time, each row
+// with its own distance: the bends of rows 94 down to 87 (wfar.inc), and
+// the colours of rows 85 to 95, every second one (efar.inc). They are
+// included in the middle of road_rows: the stack pointer is in a table
+// there, so nothing is called.
+func farGen(out, head string) {
+	v := look.SmsView
+	var w, e strings.Builder
+	w.WriteString(head)
+	e.WriteString(head)
+	for k := look.SmsN - 2; k >= 87; k-- {
+		fmt.Fprintf(&w, "        ld      a,c\n        add     a,%d\n        ld      a,%d\n        adc     a,0\n        add     a,a\n        add     a,b\n"+
+			"        ld      l,a\n        ld      h,s_ddx / 256\n        ld      e,(hl)\n        inc     h\n        ld      d,(hl)\n        push    de\n", int(v.Z[k])&255, int(v.Z[k])>>8)
+	}
+	for k := 85; k < look.SmsN; k += 2 {
+		fmt.Fprintf(&e, "        ld      a,(eyefrac)\n        add     a,%d\n        ld      l,a\n        ld      a,%d\n        adc     a,0\n        ld      h,a\n        add     hl,hl\n"+
+			"        ld      a,(ring0)\n        add     a,h\n        ld      l,a\n        ld      h,s_zone / 256\n        ld      a,(hl)\n        cp      ZONE_LINE\n        jr      nz,ef%dz\n", int(v.Z[k])&255, int(v.Z[k])>>8, k)
+		fmt.Fprintf(&e, "        ld      hl,line_seen\n        ld      a,(hl)\n        or      a\n        jr      nz,ef%dl\n        inc     (hl)\n        ld      (line_hi),sp\nef%dl:  ld      hl,line_n\n        inc     (hl)\n        ld      a,ZONE_LINE\n", k, k)
+		fmt.Fprintf(&e, "ef%dz:  ld      l,a\n        ld      h,ztab / 256\n        ld      a,(hl)\n        inc     l\n        ld      e,(hl)\n        inc     l\n        ld      d,(hl)\n        inc     l\n        ld      b,(hl)\n        ld      h,a\n"+
+			"        push    bc\n        push    de\n        push    hl\n", k)
+		if k+2 < look.SmsN {
+			e.WriteString("        dec     sp\n        dec     sp\n")
+		}
+	}
+	check(os.WriteFile(filepath.Join(out, "wfar.inc"), []byte(w.String()), 0o644))
+	check(os.WriteFile(filepath.Join(out, "efar.inc"), []byte(e.String()), 0o644))
+}
+
+// cutsGen writes road_cuts' middle: each group of four lines' slides read
+// where they are in the set (IX its stream, moved on every seven groups;
+// IY its rows' top bytes, the farthest row's), the lesser of the first
+// line's and the last's, what that cuts, and the group's job if it is not
+// what the maps have (src/sms/road.asm: ct_new).
+func cutsGen(out, head string) {
+	var b strings.Builder
+	b.WriteString(head + "        PUBLIC  cut_groups\n        EXTERN  cut_code, ct_new\n        SECTION code_user\ncut_groups:\n")
+	const pitch = 4 * look.SmsGroup // a group's bytes of the stream: four a line
+	const per = 96 / pitch          // groups to a place of IX: the last's second slide is a group's bytes on
+	for g := 0; g < look.SmsN/look.SmsGroup; g++ {
+		if g > 0 && g%per == 0 {
+			fmt.Fprintf(&b, "        ld      de,%d\n        add     ix,de\n", pitch*per)
+		}
+		at := pitch * (g % per)
+		fmt.Fprintf(&b, "        ld      d,(iy%+d)\n        ld      e,(ix+%d)\n        ld      b,(iy%+d)\n        ld      c,(ix+%d)\n", -look.SmsGroup*g, at+6, -look.SmsGroup*g-look.SmsGroup+1, at+pitch)
+		fmt.Fprintf(&b, "        ld      a,e\n        sub     c\n        ld      a,d\n        sbc     a,b\n        jp      po,cg%da\n        xor     $80\ncg%da:  jp      m,cg%db\n        ld      d,b\n        ld      e,c\n", g, g, g)
+		fmt.Fprintf(&b, "cg%db:  ld      a,d\n        or      a\n        jr      z,cg%dr\n        inc     a\n        jr      z,cg%dl\n        ld      a,d\n        and     $80\n        or      32\n        jr      cg%dc\n", g, g, g, g)
+		fmt.Fprintf(&b, "cg%dr:  ld      a,e\n        rrca\n        rrca\n        rrca\n        and     31\n        jr      cg%dc\n", g, g)
+		fmt.Fprintf(&b, "cg%dl:  ld      a,e\n        rrca\n        rrca\n        rrca\n        and     31\n        neg\n        add     a,$A0\n", g)
+		fmt.Fprintf(&b, "cg%dc:  ld      hl,cut_code+%d\n        cp      (hl)\n        ld      c,%d\n        call    nz,ct_new\n", g, g, g)
+	}
+	b.WriteString("        ret\n")
+	check(os.WriteFile(filepath.Join(out, "cuts.asm"), []byte(b.String()), 0o644))
 }
 
 // r8At is where line y's slide is in a set (from the set's start).
@@ -402,7 +459,7 @@ func loopGen(out, head string) {
 			b.WriteString(even)
 			b.WriteString(sum1(set, 2*j) + sum2(set, 2*j))
 			b.WriteString("        pop     hl\n        out     (c),l\n        out     (c),b\n")
-			two := j >= 2 && j%2 == 0
+			two := false // (one map: nothing to change down the road; the cycles are the same)
 			// which map the line after next is shown from: the upper four
 			// lines of a row of tiles from A, the lower from B
 			if two {

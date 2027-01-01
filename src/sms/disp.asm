@@ -11,9 +11,8 @@
 ; on shows as a dot there. So from the line before the road's first to its
 ; last the processor is in a loop of exactly 228 cycles a line, in step
 ; with the beam: it writes each line's slide while the line before is
-; drawn, the three colours that change (every second line) in those 39
-; cycles, and which of the two maps is shown (every fourth line) there
-; too. In step means: an interrupt 44 lines down sets the line counter to
+; drawn, and the three colours that change (every second line) in those 39
+; cycles. In step means: an interrupt 44 lines down sets the line counter to
 ; every line; the one before line 89 saves the registers and sets the
 ; loop's up (two lines and a half of work), then sleeps (HALT) for the
 ; next, which finds the processor at rest, three cycles of doubt at most;
@@ -55,6 +54,8 @@
         EXTERN  bg_runs, bg_tiles, bg_mapa, bg_road, theme_cram, theme_zones, theme_livery, _track_theme, set_of
         EXTERN  spr_own, spr_things, _liv_tab, _race_livery, sat_bufs, _sat_made, lk_cr
         EXTERN  job_state, job_area, job_cell, job_n, job_src
+        EXTERN  _hud, _hud_new, hud_font, snd_frame
+        PUBLIC  _disp_text
         PUBLIC  _set_sum
 
         SECTION bss_user
@@ -237,7 +238,7 @@ d_r1:   di
         ret
 
 ; void disp_race(void): with the display off, the chip's memory as a race
-; has it: the background's tiles, the two maps, the colours of the
+; has it: the background's tiles, the map, the colours of the
 ; circuit's theme; nothing cut, no sprites. The frame's interrupt does the
 ; race's work from here on.
 _disp_race:
@@ -276,11 +277,6 @@ dr_maps:
         call    vaddr
         ld      hl,bg_mapa
         ld      bc,24 * 64
-        call    vcopy
-        ld      hl,VR_MAPB + 12 * 64
-        call    vaddr
-        ld      hl,bg_road
-        ld      bc,12 * 64
         call    vcopy
         ld      hl,T_OWN * 32           ; the player's car, the things
         call    vaddr
@@ -649,6 +645,7 @@ fr_same:
         ld      bc,$0400 + VDP_DATA
         otir
         call    job_up
+        call    hud_up
         ; then the set's tiles, which may be many: a byte every 26 cycles
         ld      a,(cuts_due)
         or      a
@@ -659,6 +656,7 @@ fr_same:
         ld      a,$FF
         ld      (pub),a
 fr_clock:
+        call    snd_frame
         ld      hl,_vbi_count
         inc     (hl)
         ld      hl,(_frame_count)
@@ -836,4 +834,94 @@ ju_2:   ld      a,(slot2_bank)
         ld      a,(slot2_ctl)
         ld      hl,MP_CTL
         ld      (hl),a
+        ret
+
+; void disp_text(void): the race's screen is over: the blank has only the
+; clock and the sound to see to
+_disp_text:
+        xor     a
+        ld      (dm),a
+        ret
+
+; the words over the race that have changed (race.c, run.c: hud): all 64
+; tiles of them, or the clock's digits, the speed's, the gear's
+hud_up: ld      a,(_hud_new)
+        or      a
+        ret     z
+        ld      c,a
+        xor     a
+        ld      (_hud_new),a
+        bit     7,c
+        jr      z,hu_some
+        ld      de,VR_MAPA + $4000
+        ld      hl,_hud
+        ld      b,64
+        jr      hud_run
+hu_some:
+        bit     0,c
+        jr      z,hu_sp
+        push    bc
+        ld      de,VR_MAPA + $4000 + 2 * 17
+        ld      hl,_hud + 17
+        ld      b,1
+        call    hud_run
+        ld      de,VR_MAPA + $4000 + 2 * 19
+        ld      hl,_hud + 19
+        ld      b,2
+        call    hud_run
+        ld      de,VR_MAPA + $4000 + 2 * 22
+        ld      hl,_hud + 22
+        ld      b,2
+        call    hud_run
+        pop     bc
+hu_sp:  bit     1,c
+        jr      z,hu_gr
+        push    bc
+        ld      de,VR_MAPA + $4000 + 2 * 33
+        ld      hl,_hud + 33
+        ld      b,3
+        call    hud_run
+        pop     bc
+hu_gr:  bit     2,c
+        ret     z
+        ld      de,VR_MAPA + $4000 + 2 * 62
+        ld      hl,_hud + 62
+        ld      b,1
+; B letters from HL into the map at DE: a letter's tile from the font's
+; table; 1 and 2 are a lamp lit and a lamp out
+hud_run:
+        ld      a,e
+        out     (VDP_CTRL),a
+        ld      a,d
+        out     (VDP_CTRL),a
+hr_1:   ld      a,(hl)
+        inc     hl
+        cp      32
+        jr      c,hr_lamp
+        push    hl
+        sub     32
+        and     63
+        add     a,a
+        ld      e,a
+        ld      d,0
+        ld      hl,hud_font
+        add     hl,de
+        ld      a,(hl)
+        out     (VDP_DATA),a
+        inc     hl
+        ld      a,(hl)
+        out     (VDP_DATA),a
+        pop     hl
+        djnz    hr_1
+        ret
+hr_lamp:
+        cp      1
+        ld      a,T_LAMP1 & 255
+        jr      z,hr_2
+        ld      a,T_LAMP0 & 255
+hr_2:   out     (VDP_DATA),a
+        ld      a,T_LAMP0 / 256
+        nop
+        out     (VDP_DATA),a
+        djnz    hr_1
         ret
