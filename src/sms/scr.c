@@ -30,16 +30,12 @@
 __sfr __at 0xBE VDP_DATA;
 __sfr __at 0xBF VDP_CTRL;
 
-extern const uint8_t txt_font[];        /* gen/sms, in the cars' bank: 64 letters, eight bytes each */
 extern const uint8_t txt_cram[];        /* the screen's colour, white, dim; the eight seats' bars */
 
 #define MAP   0x3800
 #define F_BAR 1
 #define F_DIM 5
 #define F_INV 6
-
-static const uint8_t f_paper[7] = { 0, 1, 2, 4, 8, 0, 15 };
-static const uint8_t f_ink[7] = { 15, 15, 15, 15, 15, 7, 0 };
 
 uint8_t scr_loaded;             /* the letters are in the chip's memory (the race takes it: race.c) */
 static uint8_t row_form[SCR_ROWS], row_pal[SCR_ROWS];
@@ -57,23 +53,12 @@ static void vread(uint16_t a)
     VDP_CTRL = (uint8_t)(a >> 8);
 }
 
-/* the seven forms of the letters */
+/* the seven forms of the letters (disp.asm) */
+void scr_letters(void);
 static void letters(void)
 {
-    uint8_t f, p, g, ink, paper;
-    uint16_t n;
-    const uint8_t *s;
     slot2_rom(BANK_CARS);
-    vwrite(0);
-    for (f = 0; f < 7; ++f) {
-        ink = f_ink[f];
-        paper = f_paper[f];
-        for (s = txt_font, n = 64 * 8; n; --n, ++s) {
-            g = *s;
-            for (p = 1; p != 16; p <<= 1)
-                VDP_DATA = ((ink & p) ? g : 0) | ((paper & p) ? (uint8_t)~g : 0);
-        }
-    }
+    scr_letters();
     slot2_ram();
 }
 

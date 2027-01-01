@@ -959,3 +959,69 @@ hr_2:   out     (VDP_DATA),a
         out     (VDP_DATA),a
         djnz    hr_1
         ret
+
+; void scr_letters(void): the screens' letters into the chip's memory, from
+; its first tile: seven forms of the 64 (scr.c says what each is for). A
+; form's ink and its paper are which of a tile's four planes get a letter's
+; byte (D), which its other bits (E), which all (L) and which none (H).
+; The screen is off while they load, and the cars' bank (the letters are in
+; it) is in slot 2: scr.c.
+MACRO   SLFORM form, p0, p1, p2, p3
+form:   exx
+        ld      a,(hl)
+        inc     hl
+        exx
+        ld      d,a
+        cpl
+        ld      e,a
+        out     (c),p0
+        out     (c),p1
+        out     (c),p2
+        out     (c),p3
+        djnz    form
+        ret
+ENDM
+        PUBLIC  _scr_letters
+        EXTERN  _txt_font
+_scr_letters:
+        di
+        xor     a
+        out     (VDP_CTRL),a
+        ld      a,$40
+        out     (VDP_CTRL),a
+        ei
+        ld      c,VDP_DATA
+        ld      hl,$00FF
+        call    sl_top
+        call    sl_0
+        call    sl_0
+        call    sl_top
+        call    sl_1
+        call    sl_1
+        call    sl_top
+        call    sl_2
+        call    sl_2
+        call    sl_top
+        call    sl_3
+        call    sl_3
+        call    sl_top
+        call    sl_4
+        call    sl_4
+        call    sl_top
+        call    sl_5
+        call    sl_5
+        call    sl_top
+        call    sl_6
+        jp      sl_6
+sl_top: exx                     ; (the letters again; 256 bytes twice)
+        ld      hl,_txt_font
+        exx
+        ld      b,0
+        ret
+        SLFORM  sl_0, d, d, d, d        ; white on the screen's colour
+        SLFORM  sl_1, l, d, d, d        ; white on a bar of colour 1,
+        SLFORM  sl_2, d, l, d, d        ; 2,
+        SLFORM  sl_3, d, d, l, d        ; 4,
+        SLFORM  sl_4, d, d, d, l        ; 8
+        SLFORM  sl_5, d, d, d, h        ; dim (colour 7) on the screen's
+        SLFORM  sl_6, e, e, e, e        ; the screen's colour on white
