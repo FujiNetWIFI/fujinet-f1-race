@@ -254,7 +254,8 @@ _prg_r6:
 ; with something better to do looks at disp_ready itself first.)
 _disp_made:
         lda     _disp_ready
-        bpl     _disp_made
+        cmp     #$FF            ; (a set is 0, 64 or 128: not the sign)
+        bne     _disp_made
         lda     _set_made       ; its slide of the sky goes with it
         asl     a
         rol     a
@@ -421,7 +422,8 @@ nmi:    pha
 @other: jmp     @x
 @race:  bit     PPUSTATUS
         lda     _disp_ready     ; a frame that is made: its rows, its sky, its sprites
-        bmi     @kept
+        cmp     #$FF
+        beq     @kept
         sta     _shown
         asl     a
         rol     a

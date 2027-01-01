@@ -360,7 +360,8 @@ drive:  jsr     stick
         ; one made before it has not had its turn yet (this frame was quick),
         ; that is waited for: the link has its turn meanwhile.
 @d:     lda     _disp_ready
-        bmi     @made
+        cmp     #$FF
+        beq     @made
         inc     _run_spare      ; (the rigs': turns of this wait are a frame's time to spare)
         bne     @idle
         inc     _run_spare+1
