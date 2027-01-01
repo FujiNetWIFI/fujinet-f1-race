@@ -1,6 +1,6 @@
 # FujiNet F1 Racer
 
-.PHONY: test f1d web look run vet editor-test gen-atari atari gen-atari48 atari48 gen-atari5200 atari5200 gen-atari7800 atari7800 gen-nes nes gen-sms sms FORCE
+.PHONY: test f1d web look run vet editor-test gen-atari atari gen-atari48 atari48 gen-atari5200 atari5200 gen-atari7800 atari7800 gen-nes nes gen-sms sms atari2600 FORCE
 
 FUJINET_LIB = 5.1.0
 PYTHON ?= python3
@@ -104,5 +104,16 @@ gen-sms: gen/server.h
 	cd server && go run ./cmd/smsgen -o ../gen/sms
 sms: gen-sms
 	tools/z80/z88dk $(MAKE) -f tools/sms/build.mk $(if $(TEST),TEST=$(TEST)) $(if $(XFLAGS),XFLAGS="$(XFLAGS)")
+
+# The Atari 2600 (src/atari2600), for the FujiNet 2600 cartridge: 32K in
+# banks of 2K, for an NTSC console and for a PAL one (Macroassembler AS, in
+# ~/asl: tools/a26/spike.sh; the kernels are written by tools/a26/mkroad.py,
+# the tables are the server's own, server/cmd/vcsgen).
+atari2600: gen/server.h
+	mkdir -p r2r/atari2600
+	LINKED=1 SERVER=$$(cat gen/server) OUT=build/a26 tools/a26/spike.sh
+	LINKED=1 PAL=1 SERVER=$$(cat gen/server) OUT=build/a26pal tools/a26/spike.sh
+	cp build/a26/spike.bin r2r/atari2600/f1.bin
+	cp build/a26pal/spike.bin r2r/atari2600/f1-pal.bin
 
 FORCE:

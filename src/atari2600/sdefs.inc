@@ -217,10 +217,51 @@ NF_TRACK EQU    $04             ; the circuit is held
 NF_HOST EQU     $02             ; we are the host
 NF_GO   EQU     $01             ; the lamps have gone green
 
-GNDA    EQU     $C6             ; the ground's two greens,
-GNDB    EQU     GNDA+2
 TAR     EQU     $06             ; the road's grey
-SKY     EQU     $9A
+; ---------------- the television ----------------
+; A PAL console's frame is 312 lines, fifty a second, and its colours are
+; others. SKYS, GNDS: by the circuit's theme (day, dusk, desert); the
+; ground's darker green, and one: the kernel adds a band's bit to it.
+        IFDEF   PAL
+VBTIM   EQU     70              ; the race: the blank, ticks of 64 cycles,
+OSTIM   EQU     60              ;   the overscan
+K36VB   EQU     57              ; the screens of words
+K36OS   EQU     63
+REPT1   EQU     20              ; a direction held: after so many frames,
+REPT2   EQU     5               ;   and then every so many
+TENTH   EQU     5               ; frames
+C_HILITE EQU    $2E
+C_HEAD  EQU     $BA
+C_STRIP EQU     $62
+C_OWN   EQU     $64
+C_BAR   EQU     $B2
+SKYS    MACRO
+        DB      $B8,$66,$9A
+        ENDM
+GNDS    MACRO
+        DB      $57,$35,$29
+        ENDM
+        ELSE
+VBTIM   EQU     41
+OSTIM   EQU     30
+K36VB   EQU     26
+K36OS   EQU     35
+REPT1   EQU     24
+REPT2   EQU     6
+TENTH   EQU     6
+C_HILITE EQU    $1E
+C_HEAD  EQU     $9C
+C_STRIP EQU     $42
+C_OWN   EQU     $44
+C_BAR   EQU     $82
+SKYS    MACRO
+        DB      $9A,$48,$9E
+        ENDM
+GNDS    MACRO
+        DB      $C7,$D5,$2B
+        ENDM
+        ENDIF
+C_TEXT  EQU     $0E
 
 
 ; page 1's end: 88 bytes no pointer of the kernel reads

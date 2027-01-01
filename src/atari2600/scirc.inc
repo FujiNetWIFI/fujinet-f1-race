@@ -2,6 +2,9 @@
 ; into the cartridge's path buffers and page 1 (win.inc reads it there).
 ; In the projection's bank, which no frame without a race has a use for.
 BKSELF  EQU     BKPROJ
+        IFNDEF  RUNMAX
+RUNMAX  EQU     128             ; (a rig's may be fewer)
+        ENDIF
         INCLUDE "poll.inc"
         INCLUDE "get.inc"
 CPIECE: ldx     FSS
@@ -94,7 +97,7 @@ FP2:    lda     TAT
         ora     #$80
         sta     DUE
         lda     OUTR
-        cmp     #129
+        cmp     #RUNMAX+1
         bcs     FP9
         jsr     TDONE
         lda     NF
@@ -127,8 +130,15 @@ FEED:   ldx     STG
         cpx     #6
         bcs     FE1
         sta     GRP-2,x
-FE1:    cpx     #8              ; (its name)
+FE1:    cpx     #1              ; (its theme: into the top bits of its name's first two)
+        bne     FE1B
+        sta     CURB
+FE1B:   cpx     #8              ; (its name)
         bcc     FE1A
+        lsr     CURB
+        bcc     FE1C
+        ora     #$80
+FE1C:
         sta     FNRSEL+FH_BSL
         txa
         clc

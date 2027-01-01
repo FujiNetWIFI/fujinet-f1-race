@@ -1,5 +1,5 @@
 ; lvars.inc -- the link's cells while no race is on: the rows' of the road.
-PIECE   EQU     64              ; bytes of the circuit asked for at once
+PIECE   EQU     128             ; bytes of the circuit asked for at once
 LV      EQU     ROWX
 TAT     EQU     LV              ; the circuit: the next byte wanted (two),
 TLEN    EQU     LV+2            ;   how many it has,

@@ -27,3 +27,4 @@ tools/a78sim/gorun78
 tools/nessim/nesrun
 tools/smssim/smsrun
 tools/a26sim/vprobe
+tools/a26sim/vprobe-lag

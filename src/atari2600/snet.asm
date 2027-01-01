@@ -350,6 +350,18 @@ SI5:    sec
         lda     LQUIET          ; (and every two seconds of saying nothing)
         cmp     #120
         bcc     SI7
+        lda     SNW             ; (still calling, and the bytes taken said since:
+        cmp     #SN_MSG         ;   the hello was lost. Not before: the server may
+        bne     SI6             ;   have only its answer held back, and hangs up on
+        lda     MSGN            ;   a second one)
+        bne     SI6
+        lda     LGO
+        cmp     #2
+        bne     SI6
+        lda     LCRED
+        cmp     LCSNT
+        bne     SI6
+        jmp     HELLO
 SI6:    lda     #C_CREDIT
         sta     RAW
         lda     LCRED
@@ -375,7 +387,9 @@ SI7:    lda     TLEN            ; a piece that has not come: again
         lda     NF
         ora     #NF_PIECE
         sta     NF
-        bne     SI4
+        lda     #120            ; (what we have taken first: if a word of that was lost
+        sta     LQUIET          ;   the server holds the piece back, and asking for
+        bne     SI6             ;   it alone would put the next such word off for ever)
 SI8:    jmp     POSTST
 DID:    and     NF
         sta     NF
@@ -463,7 +477,10 @@ SU1:    lda     T3
 SU2:    rts
 
 ; HELLO -- too long for RAW: its bytes as they are asked for, twice
-HELLO:  lda     #0
+HELLO:  ldx     LCRED           ; (the next quiet word is of the bytes taken)
+        dex
+        stx     LCSNT
+        lda     #0
         sta     LQUIET
         sta     T1
         sta     T3

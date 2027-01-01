@@ -3,10 +3,6 @@ U1      EQU     XH
 U2      EQU     DL
 TV      EQU     PTR             ; (three) a time, hundredths
 U3      EQU     SHARE+7
-C_TEXT  EQU     $0E
-C_HILITE EQU    $1E
-C_HEAD  EQU     $9C
-C_DIM   EQU     $06
 ROWS0   EQU     3               ; the list's first row, the board's
 RBEG:   sta     FNRSEL+FH_TROW
         lda     #0

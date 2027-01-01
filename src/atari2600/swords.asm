@@ -13,7 +13,6 @@
         INCLUDE "tail.inc"
 K36P1X  EQU     64              ; the 36-column kernel's player 1,
 K36MX   EQU     143             ;   and its missiles (the other parity: 4 on)
-OSTIM   EQU     30
 
         ORG     $1000
         jmp     LETTER
@@ -165,7 +164,7 @@ LETTER: lda     NF              ; the clock runs from the green (off the line:
 LTC:    inc     CLKF
         lda     CLKF
         and     #7
-        cmp     #6
+        cmp     #TENTH
         bne     LT2
         lda     CLKF            ; a tenth on
         and     #$F8
@@ -203,14 +202,19 @@ LT1:    sta     CLKS
         sta     LTURN
 LT2:    jsr     TLEFT
         cmp     #4
-        bcc     LT2A            ; (no time: they go on as they are)
-        jsr     SOUND
+        bcs     FAR4
+        jmp     LT9B
+FAR4:
+        lda     MFRAME          ; the sound and a letter, or a letter and the sound
+        lsr     a
+        bcs     LT2A
+        jsr     SNDT
 LT2A:   jsr     TLEFT
         cmp     #8
         bcc     LT3
         jsr     KMH
 LT3:    jsr     TLEFT
-        cmp     #5
+        cmp     #6
         bcc     LTNO
         lda     MENT            ; (the window had the frame's blit)
         cmp     #ENBUSY
@@ -221,6 +225,7 @@ LT3:    jsr     TLEFT
         lsr     a
         bcs     LTG
         lda     MFRAME
+        lsr     a
         and     #7
         cmp     #5
         bcs     LTP
@@ -243,6 +248,7 @@ LTG:    lda     PLACE           ;   then they are wiped, one in two of the lette
         and     #$F0
         beq     LTP
         lda     MFRAME
+        lsr     a
         lsr     a
         bcs     LTP
         lda     PLACE
@@ -420,7 +426,15 @@ LTS:    sta     FNRSEL+FH_BSL
         sta     FNRSEL+FH_BSH
         lda     #FB_TCELL
         sta     FNRSEL+FH_BGO
-LT9:    lda     #ENFRAME
+LT9:
+        IFDEF   LINKED
+        lda     MFRAME
+        lsr     a
+        bcc     LT9A
+        jsr     SNDT
+LT9A:
+        ENDIF
+LT9B:   lda     #ENFRAME
         sta     MENT
         lda     #BKBOOT
         jmp     MGOTO
@@ -487,7 +501,12 @@ LREST:  DB      3,0,3,1,3,2,3,7,3,4,3,5,3,6,13,14
 ; and the lamps are at: there is no cell for a tune. Voice 0 is the engine:
 ; its pitch is the speed as a part of its gear's best. Voice 1: a wreck, the
 ; lamps, the green, the grass, the kerb, the tyres, the first of them there is.
+SNDT:   jsr     TLEFT           ; (it takes four ticks, and the way home one)
+        cmp     #6
+        bcs     SOUND
+        rts
 SOUND:  lda     MFRAME
+        lsr     a
         lsr     a
         bcs     SV1
         ldx     #0

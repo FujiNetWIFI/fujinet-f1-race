@@ -23,8 +23,18 @@ SW1:    ldx     NSTATE          ; the ticks the next step takes, and the way hom
         iny
 SW2:    bit     TIMINT
         bmi     WNT
+        lda     MFRAME          ; (more than one of them, in a frame whose letter
+        and     WBLT            ;   comes before its sound: that much is left)
+        lsr     a
         lda     INTIM
-        cmp     WNEED,y
+        bcc     SW3
+        IFDEF   PAL             ; (there the other frames have time for all of it)
+        bcs     WNT
+        ELSE
+        sbc     #8
+        bcc     WNT
+        ENDIF
+SW3:    cmp     WNEED,y
         bcc     WNT
         cmp     #$40            ; (run out between the two looks: this one took the
         bcs     WNL             ;   latch the frame waits for, so it is put back)
@@ -32,8 +42,12 @@ SW2:    bit     TIMINT
         bcs     WN0             ; (the cartridge has something of ours to do)
         ldx     NSTATE          ; more of our own, if there is the time
         cpx     #$10
-        bcs     SW1
-        bit     WBLT
+        bcc     SW4
+        lda     WBLT            ; (bit 0: one is done)
+        ora     #1
+        sta     WBLT
+        bne     SW1
+SW4:    bit     WBLT
         bmi     WN0
         lda     #ENFRAME
         bne     WN1
@@ -65,7 +79,7 @@ WN0:    lda     #ENBUSY
 WN1:    sta     MENT
         lda     #BKWORDS
         jmp     MGOTO
-WNEED:  DB      9,9,10,8,9,10,7,7,8,9    ; (tools/a26/cost.sh: a step and the way home)
+WNEED:  DB      10,10,11,9,10,11,8,8,9,10    ; (tools/a26/cost.sh: a step and the way home)
 DSTART:
         INCLUDE "win.inc"
         IFDEF   LINKED

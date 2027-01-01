@@ -16,18 +16,10 @@ BKSELF  EQU     BKSCR
 KGO     EQU     MGOTO+3         ; the same switch, the stack left alone
 K36P1X  EQU     64
 K36MX   EQU     143
-K36VB   EQU     26              ; the blank, the overscan, ticks,
-K36OS   EQU     35
 K36KP   EQU     9               ;   and the kernel's set-up
 BPIC    EQU     237             ; a black picture
-C_TEXT  EQU     $0E
-C_HILITE EQU    $1E
-C_HEAD  EQU     $9C
-C_STRIP EQU     $42
 LSTP    EQU     XL              ; (two)
 LINK    EQU     DL              ; a row's ink
-REPT1   EQU     24              ; a direction held: after so many frames,
-REPT2   EQU     6               ;   and then every so many
 
 CU_TICK EQU     1
 CU_GO   EQU     4
@@ -297,6 +289,9 @@ PA1:    lda     SCRL-1,x
         sta     LSTP+1
         lda     #0              ; the first row's strip
         ldx     #C_STRIP
+        jsr     KBG
+        lda     #K36BAR         ; the cursor's bar
+        ldx     #C_BAR
         jsr     KBG
 PA2:    ldy     #0
         lda     (LSTP),y        ; the row ($FF: no more)

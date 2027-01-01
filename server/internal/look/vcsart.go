@@ -206,6 +206,17 @@ type vcsRun struct {
 	at    *int
 }
 
+// VcsPAL puts the pictures' colours into a PAL console's: the nearest it has.
+func VcsPAL() {
+	to := map[uint8]uint8{0x44: 0x64, 0x84: 0xD2, 0x1C: 0x2C, 0xC4: 0x54, 0x28: 0x48, 0x5A: 0x88, 0x64: 0xA4, 0xA8: 0x96, 0x42: 0x62, 0xC2: 0x32}
+	for n, c := range VcsLiveries {
+		VcsLiveries[n] = to[c]
+	}
+	for n, c := range VcsThingColour[1:] {
+		VcsThingColour[n+1] = to[c]
+	}
+}
+
 // vcsPack finds the places of some runs in page[lo:hi], so that no run is
 // read but by its own pointers, and no pointer's reading leaves the page.
 func vcsPack(page []uint8, lo, hi int, runs []vcsRun) {

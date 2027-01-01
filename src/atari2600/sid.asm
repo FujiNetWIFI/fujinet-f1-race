@@ -553,11 +553,11 @@ RB2:    txa
         jmp     ROWUP
 ; a table that came: rev, phase, how many; of each, in order: its seat (bit 7:
 ; home), laps done, best lap, the whole of it
-FTABLE: lda     SN
+FTABLE: lda     SN              ; (one comes on joining a room too)
         cmp     #SN_BOARD
-        beq     FAR5
-        jmp     FT9
-FAR5:
+        beq     FTA
+        rts
+FTA:
         jsr     GET
         jsr     GET
         sta     UTM

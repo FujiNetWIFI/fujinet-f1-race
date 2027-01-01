@@ -10,7 +10,16 @@
         jmp     WORK
 DSTART:
 WORK:
+        IFNDEF  PAL
         inc     MFRAME
+        ELSE
+        ldx     MFRAME          ; (kept under 80: fives are looked for in it)
+        inx
+        cpx     #80
+        bcc     WO1
+        ldx     #0
+WO1:    stx     MFRAME
+        ENDIF
         IFNDEF  LINKED
         bit     SHAPE           ; (a rig's: it stays where it is put)
         bpl     OV5
@@ -137,7 +146,26 @@ OV12:   clc                     ; the next thing's
         bcc     OV10
         inc     TOFF
 OV10:   stx     OROW1
-WKDONE: lda     #BKWIN          ; then the window, a letter of the words, and the boot bank's frame
+WKDONE:
+        IFDEF   PAL             ; fifty frames, sixty steps: every fifth does two
+        lda     NF
+        and     #NF_ACT         ; (a race has no other use for it)
+        bne     WD2
+        lda     MFRAME
+        sec
+WD1:    sbc     #5
+        bcs     WD1
+        cmp     #-5&255
+        bne     WD3
+        lda     NF
+        ora     #NF_ACT
+        sta     NF
+        jmp     OV6
+WD2:    eor     NF
+        sta     NF
+WD3:
+        ENDIF
+        lda     #BKWIN          ; then the window, a letter of the words, and the boot bank's frame
         jmp     MGOTO
 ; STICK -- what the stick and its button say: left and right steer, up is
 ; a gear down and down a gear up, a push each; the button brakes, and the

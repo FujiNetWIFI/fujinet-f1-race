@@ -95,7 +95,8 @@ IN9:    lda     #1
         sta     MTMP
         lda     #FB_K36
         sta     FNRSEL+FH_BGO
-IN10:   lda     FNBGEN
+IN10:   jsr     BPOLL
+        lda     FNBGEN
         cmp     MTMP
         beq     IN10
         IFNDEF  LINKED
@@ -137,7 +138,14 @@ BPO2:   lda     #2
         sta     VSYNC
         sta     WSYNC
         sta     WSYNC
+        IFDEF   PAL
+        REPT    10
+        sta     WSYNC
+        ENDM
+        lda     #22             ; (296 lines)
+        ELSE
         lda     #19             ; (256 lines)
+        ENDIF
         sta     T1024T
 BPO9:   pla
         ENDIF
@@ -165,7 +173,8 @@ IN12:   lda     WORDS,x
         sta     MTMP
         lda     #$0E
         sta     FNRSEL+FH_TEND
-IN13:   lda     FNBTXG
+IN13:   jsr     BPOLL
+        lda     FNBTXG
         eor     MTMP
         bpl     IN13
         lda     #13
@@ -273,7 +282,8 @@ LD2:    lda     (PTR),y
         bne     LD2
         rts
 ; LANDED -- the blit is done: FNBGEN is not Y
-LANDED: cpy     FNBGEN
+LANDED: jsr     BPOLL           ; (the real cartridge takes its time)
+        cpy     FNBGEN
         beq     LANDED
         rts
 

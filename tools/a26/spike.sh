@@ -7,10 +7,10 @@ cd "$(dirname "$0")/../.."
 ROOT=$PWD
 AS=$HOME/asl/asl P2BIN=$HOME/asl/p2bin
 OUT=${OUT:-build/a26-spike}
-DEFS="${LINKED:+-D LINKED=1} ${RIGAUTO:+-D RIGAUTO=1}"
+DEFS="${LINKED:+-D LINKED=1} ${RIGAUTO:+-D RIGAUTO=1} ${PAL:+-D PAL=1} ${RUNMAX:+-D RUNMAX=$RUNMAX}"
 SRC=src/atari2600
 mkdir -p "$OUT"
-( cd server && go run ./cmd/vcsgen "$ROOT/$OUT" )
+( cd server && go run ./cmd/vcsgen "$ROOT/$OUT" ${PAL:+-pal} )
 python3 tools/a26/mkroad.py "$OUT"
 # the protocol's constants; the server the link's build asks for (SERVER)
 python3 - "$OUT" "${SERVER:-127.0.0.1:9918}" <<'PY'

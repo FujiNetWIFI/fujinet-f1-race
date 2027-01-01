@@ -5,7 +5,9 @@
 # a real server. The tokens are vprobe's (rN: N frames at the television's
 # rate; KFN: the button held). Uses build/a26-live/spike.bin (LINKED=1
 # OUT=build/a26-live tools/a26/spike.sh). EXTRA: run in the namespace
-# first. RT: the FujiNet's runtime (libfujinet.so, data, fnconfig.ini).
+# first. LAG=INIT,STEP,JOB: the cartridge takes the real one's time, in 6507
+# cycles (tools/a26sim/mklag.py; the likely one: LAG=3500,260,40); LAGTXN=MS
+# a transaction, LAGOPEN=MS more to open the connection. KEEP=1: the last run's name and room. RT: the FujiNet's runtime (libfujinet.so, data, fnconfig.ini).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=$(realpath -m "$1"); shift
@@ -16,7 +18,16 @@ mkdir -p "$OUT"
 FN=$(mktemp -d "$OUT/fn.XXXXXX")
 ln -s "$RT/data" "$FN/data"; ln -s "$RT/libfujinet.so" "$FN/libfujinet.so"; cp "$RT/fnconfig.ini" "$FN/"
 mkdir -p "$FN/SD/FujiNet"
-export HERE OUT ROM FN EXTRA=${EXTRA:-}
+# (the name and the room kept by the last run: KEEP=1 leaves them)
+[ -n "${KEEP:-}" ] || rm -f "$OUT"/data/fujinet/SD/FujiNet/000101{00,16}.key
+PROBE=$HERE/tools/a26sim/vprobe
+if [ -n "${LAG:-}${LAGTXN:-}${LAGOPEN:-}" ]; then
+    PROBE=$PROBE-lag
+    IFS=, read -r FNLAG_INIT FNLAG_STEP FNLAG_JOB <<< "${LAG:-0,0,0}"
+    export FNLAG_INIT FNLAG_STEP FNLAG_JOB FNLAG_TXN=${LAGTXN:-0} FNLAG_OPEN=${LAGOPEN:-0}
+    [ -x "$PROBE" ] || LAG=1 "$HERE/tools/a26sim/build.sh" >/dev/null
+fi
+export PROBE HERE OUT ROM FN EXTRA=${EXTRA:-}
 exec unshare -rn bash -c '
     ip link set lo up
     "$OUT/f1d" -stream :9918 > "$OUT/server.log" 2>&1 & srv=$!
@@ -25,5 +36,5 @@ exec unshare -rn bash -c '
     for i in $(seq 40); do ss -ltn | grep -q ":9918 " && break; sleep 0.25; done
     if [ -n "$EXTRA" ]; then bash -c "$EXTRA" > "$OUT/extra.log" 2>&1 & extra=$!; fi
     SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy FUJINET_LIB_DIR="$FN" timeout "${SECS:-90}" \
-        "$HERE/tools/a26sim/vprobe" "$OUT" "$ROM" "$FN/libfujinet.so" "$FN" -- "$@" > "$OUT/probe.txt" 2>&1
+        "$PROBE" "$OUT" "$ROM" "$FN/libfujinet.so" "$FN" -- "$@" > "$OUT/probe.txt" 2>&1
 ' rig "$@"

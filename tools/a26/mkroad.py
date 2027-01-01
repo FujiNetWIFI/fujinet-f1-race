@@ -56,7 +56,7 @@ GROUPS = (2, 2, 2, 2, 2, 2, 3, 3, 2, 2, 2)
 # What else stands on the road is above row FREE, where the two are set down
 # again: player 1 on row FREE's first line, player 0 on the next row's.
 FREE, OWN = 16, 18
-WHITE, BODY, HELMET, TYRE = 0x0E, 0x44, 0x1C, 0x02
+WHITE, BODY, HELMET, TYRE = 0x0E, 0x44, 0x2C if os.environ.get("PAL") else 0x1C, 0x02
 OWN_BODY = (0x18, 0xFF, 0x99, 0xBD, 0x3C, 0x7E, 0x7E, 0xFF, 0xFF)   # two lines each
 OWN_TYRES = {20: 0xC3, 21: 0xC3, 22: 0xC3}                          # a row each
 OWN_C0 = {17: HELMET, 18: WHITE, 19: BODY, 20: BODY, 21: BODY}      # from a row's third line on
@@ -146,10 +146,12 @@ def walk(name, code, start=0, whole=True):
     return lines
 
 
-def load(ptr, known):
+def load(ptr, known, short=False):
     """Five cycles: a byte through a pointer by Y, or one that is known."""
     if known is None:
         return [ins("lda     (%s),y" % ptr, 5)]
+    if short:
+        return [ins("lda     #$%02X" % known, 2)]
     if known == BODY:       # (sboot.asm puts it there: a wreck flashes)
         return [ins("lda     MTMP", 3), ins("nop", 2)]
     return [ins("lda     #$%02X" % known, 2), ins("bit     MTMP", 3)]
@@ -187,11 +189,11 @@ def kernel(w):
     banks, part = [], []
     for k in range(ROWS):
         wk, code = w[k], []
-        top = [ins("lda     #GNDB", 2), ins("sta     COLUBK", 3, "BK", "the horizon's line"),
+        top = [ins("sta     COLUBK", 3, "BK", "the horizon's line: the lighter green, in A"),
                ins("lda     #TAR", 2), ins("sta     COLUPF", 3, "INK")]
         show = [ins("lda     GTMP1", 3), ins("sta     GRP1", 3, "GRP")]
-        band = [ins("asl     BAND+%d" % (k // 8), 5, None, "its band"), ins("lda     #GNDA+1", 2), ins("adc     #0", 2)]
-        code += line(wk, show if k else top, load("C1P", own(OWN_C1, k, WHITE)) + [ins("sta     CTMP1", 3)], hold=band,
+        band = [ins("asl     BAND+%d" % (k // 8), 5, None, "its band"), ins("lda     MENT", 3, None, "(sboot.asm's: the ground)"), ins("adc     #0", 2)]
+        code += line(wk, show if k else top, load("C1P", own(OWN_C1, k, WHITE), k in (FREE, FREE + 1)) + [ins("sta     CTMP1", 3)], hold=band,
                      strobe={FREE: "RESP1", FREE + 1: "RESP0"}.get(k))
         code += line(wk, [ins("sta     COLUBK", 3, "BK"), ins("lda     CTMP1", 3), ins("sta     COLUP1", 3, "GRP")],
                      [ins("iny", 2)] + load("P0P", shape0(2 * k + 1)) + [ins("sta     GRP0", 3)] +

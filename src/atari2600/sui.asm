@@ -657,6 +657,7 @@ RTRK:   lda     NF
         bne     RR8
 RT1:    ldx     #0
 RT2:    lda     TRKNM,x
+        and     #$7F
         jsr     CHU
         inx
         cpx     #TRACK_NAME

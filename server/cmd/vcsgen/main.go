@@ -95,6 +95,9 @@ func main() {
 	save("kerbs.inc")
 	// what stands on the road: the sizes by row, the pointers, the circuit's
 	// things in the order of their slices (slice, picture and colour, across)
+	if len(os.Args) > 2 && os.Args[2] == "-pal" {
+		look.VcsPAL()
+	}
 	art := look.VcsPages(0)
 	var hx, csize, tsize, half, zoom, limit []int
 	for k := range w {

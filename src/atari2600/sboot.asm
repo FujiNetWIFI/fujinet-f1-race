@@ -27,6 +27,8 @@ POS1:   sbc     #15
         DB      $9D,HMP0,$00    ; sta HMP0,x, absolute: its fifth cycle
         sta     RESP0,x
 WAIT12: rts                     ; (jsr WAIT12: twelve cycles)
+TSKY:   SKYS
+TGND:   GNDS
         IF      (POS1>>8) <> ((POS1+3)>>8)
         ERROR   "POS's loop crosses a page"
         ENDIF
@@ -68,14 +70,25 @@ START:  lda     MENT
         jmp     SKY2
 ST0:    cmp     #ENSKY3
         bne     ST00
-        ldx     #$44            ; the car's own colour, where the kernel looks for it:
+        ldx     #C_OWN          ; the car's own colour, where the kernel looks for it:
         lda     CWRECK          ;   red, or a wreck's
         beq     ST0A
-        ldx     #$1E
+        ldx     #C_HILITE
         and     #4
         bne     ST0A
         ldx     #$04
 ST0A:   stx     MTMP
+        ldx     #0              ; and the ground's (MENT is no one's till the words)
+        IFDEF   LINKED
+        bit     TRKNM
+        bpl     ST0B
+        inx
+ST0B:   bit     TRKNM+1
+        bpl     ST0C
+        ldx     #2
+        ENDIF
+ST0C:   lda     TGND,x
+        sta     MENT
         jmp     SKYW
 ST00:   cmp     #ENOVER
         bne     ST01
@@ -124,7 +137,7 @@ FRAME:  lda     #2
         sta     WSYNC
         lda     #0
         sta     VSYNC
-        lda     #41             ; the blank: 36 lines
+        lda     #VBTIM
         sta     TIM64T
         ; The rows: the road's sums, the nearest first, most of them in the
         ; blank and the rest in the sky's lines; then the kerbs, from the
@@ -139,13 +152,23 @@ VB3:    sty     PR0
         ldx     #ROWS-1
         lda     #SPLIT
         jsr     SUMTO
+        ldx     #0              ; the circuit's theme (in the top bits of its name's
+        IFDEF   LINKED
+        bit     TRKNM           ;   first two letters)
+        bpl     VB0
+        inx
+VB0:   bit     TRKNM+1
+        bpl     VB0A
+        ldx     #2
+        ENDIF
+VB0A:
 VB1:    nop                     ; (tools/a26/margins.sh looks at the timer here)
 VB1L:   bit     TIMINT
         bpl     VB1L
         sta     WSYNC
         lda     #0
         sta     VBLANK
-        lda     #SKY
+        lda     TSKY,x
         sta     COLUBK
         lda     #0              ; what the kernel begins with
         sta     GRP0
@@ -215,9 +238,9 @@ SKYL:   sta     WSYNC
         sta     HMCLR           ; 31 (a motion is not touched while HMOVE's clocks run)
         jsr     WAIT12          ; 43
         jsr     WAIT12          ; 55
-        bit     MTMP            ; 58
-        nop                     ; 60
-        nop                     ; 62
+        clc                     ; 57
+        lda     MENT            ; 60: the horizon's line: the lighter
+        adc     #1              ; 62
         nop                     ; 64
         nop                     ; 66
         jmp     KFIRST          ; 76: the road's first row, on its cycle 0

@@ -16,6 +16,22 @@ RS0:    lda     NF
         bne     RS1
         dec     GREEN
 RS1:    ldx     NSTATE
+        lda     MFRAME          ; (a frame in so many is a letter's whatever the road
+        and     #LTEVERY-1      ;   and the line want, if nothing is out)
+        cmp     #1
+        bne     RS2
+        cpx     #0
+        beq     RSN
+        cpx     #$10
+        bcc     RS2
+RSN:    clc
+        rts
+        IFDEF   PAL
+LTEVERY EQU     4
+        ELSE
+LTEVERY EQU     8
+        ENDIF
+RS2:    cpx     #0
         bne     FAR1
         jmp     RIDLE
 FAR1:
@@ -95,6 +111,8 @@ RE0:    cmp     #0
         rts
 RE1:    cpx     #NS_READ
         beq     FAR2
+        lda     #WENT
+        sta     LTMO
         jmp     RBUSY
 FAR2:
         lda     #0
@@ -126,11 +144,17 @@ RIA:    lda     WFLG
         cmp     #31
         bcs     RI2
 RI1:    jmp     WINSTEP
-RI2:    lda     LQUIET
+; (after a word of ours the count may go, and then there is a look at the
+; socket before another word: a slow line would have us talk and never listen)
+RI2:    lda     LTMO
+        cmp     #WENT
+        beq     RI3
+        lda     LQUIET
         cmp     #9
         bcc     RI3
         jmp     RSAY1           ; our word
-RI3:    sec
+RI3:
+        sec
         lda     LCRED
         sbc     LCSNT
         ldx     #0
@@ -146,7 +170,9 @@ RI3:    sec
         dec     QUIET
         stx     GREEN
         bcs     RCRED
-RI3A:
+RI3A:   lda     LTMO
+        cmp     #WENT
+        beq     RI4
         inc     LTMO
         lda     LTMO
         lsr     a
@@ -222,6 +248,7 @@ RC6:    lda     DL
         jsr     GO
         sec
         rts
+WENT    EQU     $FE             ; (LTMO, nothing out)
 WBLT    EQU     PTR+1           ; (and) bit 7: the frame's blit is used
 QUIET   EQU     PTR             ; (the overscan's scratch: bit 7, a quiet credit)
 
@@ -400,11 +427,13 @@ RD1:    ldy     RPOS
         sta     LTMO
         lda     REND            ; (half of one, which TCP may do: no; and with two
         sbc     RPOS            ;   or more here this one is old: over it)
+        inc     RPOS
         cmp     #16
         bcc     RD9
         cmp     #40
-        bcs     RDX
-        inc     RPOS
+        bcc     FAR3
+        jmp     RSKIP
+FAR3:
         ldx     #4
         jsr     TAKE
         lda     BUF
@@ -434,10 +463,14 @@ RD1B:   lda     BUF+3
         lsr     a
         lsr     a
         lsr     a
-        sta     PHASE
         tax
         lda     PHGOES,x        ; 0 the race is off; 1 the lamps; 2 it is on
+        bne     RD1C
+        cpx     PHASE           ; (off: two that say so, for one may be spoiled)
+        stx     PHASE
         beq     RDOFF
+        bne     RDX
+RD1C:   stx     PHASE
         cmp     #2
         bne     RDN
         lda     NF              ; (their last moments never came, if they did not)
@@ -523,22 +556,41 @@ RD4:    ldx     #5              ; where it is, all in one frame
         sta     OLAT
         lda     BUF+4
         sta     OSPD
-        jmp     RDX             ; (the sums and the zero: three bytes more)
-; RSKIP -- on to the frame's zero, sixteen bytes at the most
-RSKIP:  ldx     #16
+        sec                     ; (the sums and the zero: three bytes more; and is
+        lda     REND            ;   there another behind it?)
+        sbc     RPOS
+        cmp     #19
+        bcc     FAR5
+        jmp     RDX
+FAR5:
+        bcs     FAR4
+        jmp     RD9
+FAR4:
+; RSKIP -- on to the frame's zero, from block to block (LTMO: what is left of
+; the one RPOS is in, and one), six of them at the most
+RSKIP:  ldx     #6
         ldy     RPOS
-SK1:    cpy     REND
+SK1:    tya
+        clc
+        adc     LTMO
+        bcs     SK8
+        tay
+        dey
+        cpy     REND
         bcs     SK8
         lda     FNRPLY,y
-        iny
-        cmp     #0
         beq     SK7
+        sta     LTMO
+        iny
         dex
         bne     SK1
         sty     RPOS
+        lda     #NS_SKIP
+        sta     NSTATE
         clc
         rts
-SK7:    sty     RPOS
+SK7:    iny
+        sty     RPOS
         lda     #NS_D1
         sta     NSTATE
         clc
