@@ -523,7 +523,7 @@ func NesWordsOn(c *Canvas, st *State) {
 		lap = "QUALIFYING"
 	}
 	put(0, 1, lap)
-	put(0, 10, "TIME "+Clock(st.Time, false))
+	put(0, 12, "TIME "+Clock(st.Time, false))
 	place := fmt.Sprintf("%s/%d", Ordinal(st.Place), st.Of)
 	put(0, 31-len(place), place)
 	put(1, 1, fmt.Sprintf("%3d KM/H", st.Speed))

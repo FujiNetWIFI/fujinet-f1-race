@@ -80,6 +80,7 @@ TRACK     = $7A00               ; the circuit, a byte a slice: the bend + 7, bit
         .segment "CODE2"
 .endmacro
 .macro  FARX    name
+        .export name
 .endmacro
 .macro  FARI    name
 .endmacro

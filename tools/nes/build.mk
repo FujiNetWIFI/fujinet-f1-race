@@ -16,7 +16,7 @@ else
   R := r2r/nes
 endif
 
-CFLAGS := -t nes -Os -Cl -O --cpu 6502 -I src -I src/platform-specific -I src/nes -I gen -I $(GEN)
+CFLAGS := -t nes -Os -Cl -O --cpu 6502 -I src -I src/platform-specific -I src/nes -I src/atari -I gen -I $(GEN)
 AFLAGS := -t nes --asm-include-dir src/nes --asm-include-dir $(GEN) --bin-include-dir $(GEN)
 ifeq ($(TEST),1)
   CFLAGS += -DTEST_BUILD -DTEST_NO_NET
@@ -25,9 +25,13 @@ endif
 CFLAGS += $(XFLAGS)
 AFLAGS += $(patsubst -D%,--asm-define %,$(filter -D%,$(XFLAGS)))
 
-CORE_C := src/nes/nestest.c src/nes/race.c
-CORE_S := src/nes/crt0.s src/nes/art.s src/nes/road.s src/nes/sprites.s src/atari/car.s src/atari/others.s \
-	$(GEN)/tables.s $(GEN)/sprtab.s $(GEN)/testtrack.s
+CORE_C := src/nes/race.c src/nes/plat.c
+CORE_S := src/nes/crt0.s src/nes/art.s src/nes/road.s src/nes/sprites.s src/nes/run.s src/nes/snd.s \
+	src/atari/car.s src/atari/others.s $(GEN)/tables.s $(GEN)/sprtab.s
+ifeq ($(TEST),1)
+  CORE_C += src/test.c
+  CORE_S += src/nes/calib.s $(GEN)/testtrack.s
+endif
 obj = $(patsubst %,$(B)/%.o,$(1))
 OBJ := $(call obj,$(CORE_C) $(CORE_S))
 HDR := $(wildcard src/*.h src/platform-specific/*.h src/nes/*.h src/nes/*.inc $(GEN)/*.inc)

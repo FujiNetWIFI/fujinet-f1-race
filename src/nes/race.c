@@ -9,7 +9,13 @@
 #include "plat.h"
 
 void road_reset(void);          /* road.s */
-extern const uint8_t tcolours[], tlivery[];     /* gen/nes/tables.s */
+void road_pre(void);
+void road_rows(void);
+void run_init(void);            /* run.s */
+void run_pose(void);
+void spr_reset(void);           /* sprites.s */
+void spr_frame(void);
+extern const uint8_t tcolours[], tlivery[], thud[];     /* gen/nes/tables.s */
 
 #define TRACK ((uint8_t *)TRACK_ADDR)
 #define THEME_LEN 19
@@ -120,4 +126,123 @@ uint8_t track_end(void)
     road_theme(track_theme);
     road_reset();
     return 1;
+}
+
+void race_init(void)
+{
+    run_init();
+}
+
+/* ---- the words over the picture: two rows of 32 tiles, on the sky ----
+ *    LAP 1/5     TIME 0'00"00   5TH/8
+ *    245 KM/H     *****         GEAR 1
+ * They are kept in hud[] and written to the name table in the vertical
+ * blank (crt0.s: all 64 when hud_new is 2, the clock's digits alone when
+ * run.s has set it to 1). A letter's tile is its code and 32.
+ */
+static uint8_t lit_n = 7;       /* the lamps: 0 to 5 red, 6 out, 7 none (a word there, or nothing) */
+
+static void words(uint8_t row, uint8_t col, const char *s)
+{
+    uint8_t *d = hud + row * 32 + col;
+    uint8_t c;
+    while ((c = (uint8_t)*s++) != 0)
+        *d++ = TILE(c);
+    hud_new = 2;
+}
+
+void hud_enter(void)
+{
+    memset(hud, TILE(' '), 64);
+    words(0, 12, "TIME 0'00\"00");
+    words(1, 3, "0 KM/H");
+    words(1, 25, "GEAR 1");
+    lit_n = 7;
+}
+
+void __fastcall__ hud_lap(uint8_t lap, uint8_t of)
+{
+    uint8_t *d = hud + 1;
+    if (!of) {
+        words(0, 1, "QUALIFYING");
+        return;
+    }
+    words(0, 1, "LAP       ");
+    d += 4;
+    if (lap >= 10)
+        *d++ = TILE('0') + lap / 10;
+    *d++ = TILE('0') + lap % 10;
+    *d++ = TILE('/');
+    if (of >= 10)
+        *d++ = TILE('0') + of / 10;
+    *d = TILE('0') + of % 10;
+}
+
+void __fastcall__ hud_place(uint8_t place, uint8_t of)
+{
+    static const char suffix[] = "STNDRDTH";
+    uint8_t *d = hud + 26, k;
+    hud_new = 2;
+    if (!place) {
+        memset(d, TILE(' '), 5);
+        return;
+    }
+    k = place > 3 ? 6 : (place - 1) * 2;
+    d[0] = TILE('0') + place;
+    d[1] = TILE(suffix[k]);
+    d[2] = TILE(suffix[k + 1]);
+    d[3] = TILE('/');
+    d[4] = TILE('0') + of;
+}
+
+/* The start's lamps: five in the middle of the second row, the lit ones
+ * red, the rest the road's grey. They go out: there is no green. */
+void __fastcall__ hud_lamps(uint8_t lit)
+{
+    if (lit == lit_n)
+        return;
+    memset(hud + 32 + 10, TILE(' '), 14);
+    if (lit < 6) {
+        memset(hud + 32 + 14, thud[1], 5);
+        memset(hud + 32 + 14, thud[0], lit);
+    }
+    lit_n = lit;
+    hud_new = 2;
+}
+
+void __fastcall__ hud_say(const char *s)
+{
+    uint8_t n;
+    lit_n = 7;
+    memset(hud + 32 + 10, TILE(' '), 14);
+    hud_new = 2;
+    if (s) {
+        n = strlen(s);
+        words(1, 10 + (14 - n) / 2, s);
+    }
+}
+
+void race_enter(void)
+{
+    disp_mode = 0;
+    disp_wait();                /* (the blank turns the display off) */
+    disp_reset();
+    road_theme(track_theme);    /* the race's colours (the player's car: by race_livery) */
+    prg_r6(3);
+    spr_reset();
+    run_pose();
+    road_reset();
+    road_pre();                 /* a first picture */
+    prg_r6(4);
+    road_rows();
+    prg_r6(3);
+    spr_frame();
+    disp_made();
+    disp_mode = 2;
+}
+
+void race_leave(void)
+{
+    disp_mode = 0;
+    disp_wait();
 }

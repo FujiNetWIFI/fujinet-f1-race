@@ -22,8 +22,11 @@ extern uint8_t disp_mode, pal_new, hud_new, pad, nes_region;
 extern uint8_t pal[32];
 extern uint8_t hud[64];         /* the words over the race: two rows of tiles */
 extern volatile uint16_t nes_frames;
+extern volatile uint8_t tick_all;       /* sixtieths of a second */
+#pragma zpsym("tick_all")
 void disp_wait(void);
 void disp_made(void);
+void disp_reset(void);
 void __fastcall__ prg_r6(uint8_t bank);
 
 #define PAD_A      0x80

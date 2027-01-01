@@ -24,6 +24,9 @@
 #elif defined(__ATARI7800__)
 #define TXT_ESC    "RESET"
 #define TXT_RETURN "BUTTON 2"
+#elif defined(__NES__)
+#define TXT_ESC    "SELECT"
+#define TXT_RETURN "START"
 #else
 #define TXT_ESC    "ESC"
 #define TXT_RETURN "RETURN"

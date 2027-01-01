@@ -25,6 +25,13 @@ uint8_t plat_hz(void);          /* 50 or 60: the display's frames a second */
 #define TWO_BUTTONS
 #define TXT_GAS_BUTTON "GAS: TOP BUTTON"
 extern uint8_t auto_gas;
+#elif defined(__NES__)
+#define NAME_WHEEL
+/* The pad's B is the throttle, unless it is left to itself (START:
+ * src/nes/run.s). */
+#define TWO_BUTTONS
+#define TXT_GAS_BUTTON "GAS: B"
+extern uint8_t auto_gas;
 #elif defined(__ATARI7800__)
 #define NAME_WHEEL
 /* The 7800's second button is the throttle, unless it is left to itself
@@ -36,7 +43,9 @@ extern uint8_t auto_gas;
 extern volatile uint8_t vbi_count;  /* +1 each display frame */
 
 /* what HELLO says this machine is (server/internal/proto) */
-#if defined(__ATARI7800__)
+#if defined(__NES__)
+#define PLAT_ID   19
+#elif defined(__ATARI7800__)
 #define PLAT_ID   4
 #elif defined(__ATARI5200__)
 #define PLAT_ID   2
@@ -50,6 +59,9 @@ extern volatile uint8_t vbi_count;  /* +1 each display frame */
 #define PLAT_CAPS CAP_BOARDS
 #if defined(__ATARI7800__)
 #define MAX_CARS  7
+#define SNAP_RATE 6
+#elif defined(__NES__)          /* (the nearest four: two sprite palettes of two liveries) */
+#define MAX_CARS  4
 #define SNAP_RATE 6
 #else
 #define MAX_CARS  3

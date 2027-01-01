@@ -281,6 +281,7 @@ func main() {
 		liv = append(liv, int(day[int(look.CBody)+n]))
 	}
 	t.bytes("_tlivery", liv)
+	t.bytes("_thud", []int{tFont + lampOn, tFont + lampOff}) // the lamps' tiles: lit, and not
 	// a row's source line, for each of the ground's bands: the rows from the
 	// top of the road down, as the loop takes them
 	var ya, yb []int

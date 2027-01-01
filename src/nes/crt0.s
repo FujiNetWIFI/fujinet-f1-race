@@ -40,7 +40,8 @@
         .export         _exit
         .exportzp       _mmc3_sel, _r6_bank, _nes_region, _disp_mode, _shown, _sky_shift, _pal_new, _oam_made
         .exportzp       _set_made, _disp_ready, _pad, _hud_new
-        .export         _disp_made, _race_ticks, _hud
+        .import         _snd_vbi
+        .export         _disp_made, _disp_reset, _race_ticks, _hud, _tick_all
         .import         _shift_new
         .export         _nes_frames, _oam, _prg_r6, _disp_wait, _pal
         .export         t_nt, t_ys, t_xs, t_lo, t_bank
@@ -80,6 +81,7 @@ oam_shown:   .res 1
 _pad:        .res 1             ; the controller: PAD_*
 _hud_new:    .res 1             ; the words have changed: 1 the clock's digits, 2 and over all of them
 tick_all:    .res 1             ; sixtieths of a second, counted by the blank
+_tick_all = tick_all
 tick_seen:   .res 1
 pal5:        .res 1             ; (50 Hz: frames to the fifth, which is two sixtieths)
 irq_step:    .res 1
@@ -279,6 +281,20 @@ _disp_made:
         sta     _oam_made
         rts
 
+; void disp_reset(void): with the display off: nothing is made or waiting
+_disp_reset:
+        lda     #$FF
+        sta     _disp_ready
+        lda     #0
+        sta     _shown
+        lda     #ROWS_SET
+        sta     _set_made
+        lda     #>OAM_A
+        sta     oam_shown
+        lda     #>OAM_A + 1
+        sta     _oam_made
+        rts
+
 ; uint8_t race_ticks(void): sixtieths of a second since it was last asked
 _race_ticks:
         lda     tick_all
@@ -289,7 +305,10 @@ _race_ticks:
         adc     tick_seen
         sta     tick_seen
         pla
-        ldx     #0
+        cmp     #7              ; (six at most: a stall is let go)
+        bcc     @few
+        lda     #6
+@few:   ldx     #0
         rts
 
 ; void disp_wait(void): until the next vertical blank has been and gone
@@ -395,7 +414,11 @@ nmi:    pha
         lda     _disp_mode
         cmp     #DM_RACE
         beq     @race
-        jmp     @x
+        cmp     #DM_OFF         ; the display off: nothing is drawn
+        bne     @other
+        sta     PPUMASK
+        sta     MMC3_IRQOFF
+@other: jmp     @x
 @race:  bit     PPUSTATUS
         lda     _disp_ready     ; a frame that is made: its rows, its sky, its sprites
         bmi     @kept
@@ -437,13 +460,13 @@ nmi:    pha
         bcs     @all
         lda     #$20            ; the clock's seven
         sta     PPUADDR
-        lda     #$20 + 15
+        lda     #$20 + 17
         sta     PPUADDR
-        ldx     #15
+        ldx     #17
 @clk:   lda     _hud,x
         sta     PPUDATA
         inx
-        cpx     #22
+        cpx     #24
         bne     @clk
         beq     @wdone          ; (always)
 @all:   lda     #$20
@@ -472,7 +495,8 @@ nmi:    pha
         sta     MMC3_IRQON
         lda     #0
         sta     irq_step
-@x:     lda     _mmc3_sel
+@x:     jsr     _snd_vbi
+        lda     _mmc3_sel
         sta     MMC3_SEL
         pla
         tay
