@@ -38,12 +38,22 @@ CARSTEP:
         cmp     #3
         bcs     C_NU
         inc     CGEAR
+        IFDEF   LINKED
+        lda     #LT_GEAR
+        ora     LTURN
+        sta     LTURN
+        ENDIF
 C_NU:    lda     INFLG
         and     #IN_DOWN
         beq     C_ND
         lda     CGEAR
         beq     C_ND
         dec     CGEAR
+        IFDEF   LINKED
+        lda     #LT_GEAR
+        ora     LTURN
+        sta     LTURN
+        ENDIF
 C_ND:    ; the wheel: 3 a step toward the stick, 4 when that is back toward the middle
         ldx     #3
         lda     INSTR
@@ -311,6 +321,11 @@ C_S:
         sta     CSLICE
         sta     CSLICE+1
         inc     CLAPS
+        IFDEF   LINKED
+        lda     #LT_LAP
+        ora     LTURN
+        sta     LTURN
+        ENDIF
 C_X:     rts
 
         INCLUDE "cartab.inc"

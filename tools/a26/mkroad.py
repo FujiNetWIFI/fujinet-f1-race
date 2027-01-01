@@ -150,6 +150,8 @@ def load(ptr, known):
     """Five cycles: a byte through a pointer by Y, or one that is known."""
     if known is None:
         return [ins("lda     (%s),y" % ptr, 5)]
+    if known == BODY:       # (sboot.asm puts it there: a wreck flashes)
+        return [ins("lda     MTMP", 3), ins("nop", 2)]
     return [ins("lda     #$%02X" % known, 2), ins("bit     MTMP", 3)]
 
 

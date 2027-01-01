@@ -149,14 +149,154 @@ KBACK:  sta     WSYNC
         lda     #BKBOOT
         jmp     MGOTO
 
-; LETTER -- the clock on; then one letter of the words, by the frame's
-; number: sixteen frames to all of them, the speed's and the clock's last
-; twice. A letter is a blit of the cartridge's: one a frame is what it can
+        IFDEF   LINKED
+; LETTER -- the clock on; then one letter of the words: the first of those
+; that have changed (LTURN), or, if none has, one by the frame's number, the
+; tenths mostly. A letter is a blit of the cartridge's: one a frame is what
+; it can take, and none while a transaction is out.
+LETTER: lda     NF              ; the clock runs from the green (off the line:
+        lsr     a               ;   from the start's line)
+        bcs     LTC
+        lda     CLAPS
+        bne     LTC
+        sta     CLKS            ; (held at nought)
+        sta     CLKMT
+        beq     LT2
+LTC:    inc     CLKF
+        lda     CLKF
+        and     #7
+        cmp     #6
+        bne     LT2
+        lda     CLKF            ; a tenth on
+        and     #$F8
+        sta     CLKF
+        inc     CLKMT
+        lda     CLKMT
+        and     #$0F
+        cmp     #10
+        bne     LT2
+        lda     CLKMT
+        and     #$F0
+        sta     CLKMT
+        ldx     #LT_SEC
+        sed
+        clc
+        lda     CLKS
+        adc     #1
+        cld
+        bit     L0F
+        bne     LT1
+        ldx     #LT_SEC+LT_SEC10
+        cmp     #$60
+        bne     LT1
+        lda     CLKF            ; (bit 3: the minutes' digit)
+        ora     #8
+        sta     CLKF
+        clc
+        lda     CLKMT
+        adc     #$10
+        sta     CLKMT
+        lda     #0
+LT1:    sta     CLKS
+        txa
+        ora     LTURN
+        sta     LTURN
+LT2:    jsr     TLEFT
+        cmp     #4
+        bcc     LT2A            ; (no time: they go on as they are)
+        jsr     SOUND
+LT2A:   jsr     TLEFT
+        cmp     #8
+        bcc     LT3
+        jsr     KMH
+LT3:    jsr     TLEFT
+        cmp     #5
+        bcc     LTNO
+        lda     MENT            ; (the window had the frame's blit)
+        cmp     #ENBUSY
+        beq     LTNO
+        lda     PHASE
+        beq     LTP
+        lda     NF              ; the lamps: while they hold the car a lamp a frame
+        lsr     a
+        bcs     LTG
+        lda     MFRAME
+        and     #7
+        cmp     #5
+        bcs     LTP
+        tay
+        adc     #R13+13
+        sta     FNRSEL+FH_BDL
+        lda     PLACE
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        sta     XL
+        lda     #'.'
+        cpy     XL
+        bcs     LTM
+        lda     #'*'
+        bne     LTM
+LTNO:   jmp     LT9
+LTG:    lda     PLACE           ;   then they are wiped, one in two of the letters
+        and     #$F0
+        beq     LTP
+        lda     MFRAME
+        lsr     a
+        bcs     LTP
+        lda     PLACE
+        sbc     #$0F            ; (the carry is clear: less $10)
+        sta     PLACE
+        lsr     a
+        lsr     a
+        lsr     a
+        lsr     a
+        clc
+        adc     #R13+13
+        sta     FNRSEL+FH_BDL
+        lda     #' '
+LTM:    ldx     #1
+        stx     FNRSEL+FH_BDH
+        bne     LTS
+LTP:    ldx     #0              ; the first that has changed
+        lda     LTURN
+        beq     LTQ
+LTP1:   lsr     a
+        bcs     LTP2
+        inx
+        bne     LTP1
+LTP2:   lda     LBITS,x
+        eor     LTURN
+        sta     LTURN
+        lda     LWHICH,x
+        bpl     LTR
+LTQ:    lda     CLKF            ; the minutes'
+        and     #8
+        beq     LTQ1
+        eor     CLKF
+        sta     CLKF
+        ldx     #7
+        bne     LTR1
+LTQ1:   lda     MFRAME          ; none: all of them in turn
+        lsr     a
+        and     #15
+        tax
+        lda     LREST,x
+LTR:    tax
+LTR1:
+        ELSE
+; LETTER -- the clock on; then one letter of the words, in turn (the rig's:
+; by the frame's number): sixteen to all of them, the speed's and the
+; clock's last twice. A letter is a blit of the cartridge's: one a frame is what it can
 ; always take.
 LETTER: lda     NF              ; the clock runs from the green (off the line:
         lsr     a               ;   from the start's line)
         bcs     LTC
         lda     CLAPS
+        bne     LTC
+        sta     CLKS            ; (held at nought)
+        sta     CLKMT
         beq     LT2
 LTC:
         inc     CLKF
@@ -252,6 +392,7 @@ LTL:    txa
 LTM:    ldx     #1
         stx     FNRSEL+FH_BDH
         bne     LTS
+        ENDIF
 LTW:
         lda     WCELL,x
         sta     FNRSEL+FH_BDL
@@ -293,6 +434,30 @@ KMH:    lda     CSPEED+1
         asl     a
         rol     DL
         ldy     DL
+        IFDEF   LINKED
+        lda     KMHT,y
+        eor     KMHB
+        beq     KM3
+        ldx     #LT_KM10
+        cmp     #$10
+        bcs     KM1
+        ldx     #LT_KM1
+        bne     KM2
+KM1:    and     #$0F
+        beq     KM2
+        ldx     #LT_KM10+LT_KM1
+KM2:    txa
+        ora     LTURN
+        sta     LTURN
+KM3:    lda     CLKF
+        eor     KMHH,y
+        and     #$F0
+        beq     KM4
+        lda     #LT_KM100
+        ora     LTURN
+        sta     LTURN
+KM4:
+        ENDIF
         lda     KMHT,y
         sta     KMHB
         lda     CLKF
@@ -300,6 +465,140 @@ KMH:    lda     CSPEED+1
         ora     KMHH,y
         sta     CLKF
         rts
+        IFDEF   LINKED
+; TLEFT -- A = the overscan's ticks left, nought if it has run out
+TLEFT:  bit     TIMINT
+        bmi     TI0
+        lda     INTIM
+        cmp     #$40
+        bcs     TI1
+        rts
+TI1:    lda     #1              ; (run out between the two looks, which took the
+        sta     TIM1T           ;   latch: put back)
+TI0:    lda     #0
+        rts
+L0F:    DB      $0F
+LBITS:  DB      1,2,4,8,16,32,64,128
+LWHICH: DB      4,13,14,5,1,6,0,2       ; (as LT_*: of the tables below)
+LREST:  DB      3,0,3,1,3,2,3,7,3,4,3,5,3,6,13,14
+        ENDIF
+        IFDEF   LINKED
+; SOUND -- the race's two voices, a frame each by turns, from what the car
+; and the lamps are at: there is no cell for a tune. Voice 0 is the engine:
+; its pitch is the speed as a part of its gear's best. Voice 1: a wreck, the
+; lamps, the green, the grass, the kerb, the tyres, the first of them there is.
+SOUND:  lda     MFRAME
+        lsr     a
+        bcs     SV1
+        ldx     #0
+        lda     CWRECK
+        bne     SE2
+        ldx     #7
+        bit     INPT4
+        bmi     SE1
+        ldx     #4              ; (the brake)
+SE1:    ldy     CGEAR
+        lda     ENGB,y
+        clc
+        adc     CSPEED+1
+        tay
+        lda     ENGF,y
+        sta     AUDF0
+        lda     #1
+        sta     AUDC0
+SE2:    stx     AUDV0
+        rts
+SV1:    lda     CWRECK
+        beq     SV2
+        lsr     a
+        lsr     a
+        lsr     a
+        tax
+        eor     #31
+        tay
+        txa
+        lsr     a
+        clc
+        adc     #2
+        ldx     #8
+        bne     SVX
+SV2:    lda     NF
+        lsr     a
+        bcs     SV4
+        lda     GREEN           ; the lamps, thirty of it apart: a note as each comes on
+        cmp     #181
+        bcs     SVQ
+        cmp     #55
+        bcc     SVQ
+SV3:    sbc     #30
+        bcs     SV3
+        cmp     #-5&255
+        bcc     SVQ
+        ldy     #11
+        bne     SVN
+SV4:    lda     CLKS            ; the green: half a second
+        bne     SV5
+        lda     CLKMT
+        cmp     #5
+        bcs     SV5
+        ldy     #5
+SVN:    ldx     #12
+        lda     #10
+        bne     SVX
+SV5:    lda     CSPEED+1        ; (too slow for any of these)
+        cmp     #6
+        bcc     SVQ
+        lda     CLAT+1
+        bpl     SV6
+        eor     #$FF
+SV6:    cmp     #72
+        bcs     SVG
+        cmp     #60
+        bcs     SVK
+        lda     CSPEED+1        ; the wheel hard over, at speed
+        cmp     #28
+        bcc     SVQ
+        lda     CWHEEL
+        bpl     SV7
+        eor     #$FF
+SV7:    cmp     #30
+        bcc     SVQ
+        lda     MFRAME          ; a squeal, a little unsteady
+        lsr     a
+        and     #1
+        adc     #5              ; (the carry is set: an odd frame)
+        tay
+        ldx     #4
+        txa
+        bne     SVX
+SVG:    ldy     #31             ; the grass: a hiss
+        ldx     #8
+        lda     #4
+        bne     SVX
+SVK:    lda     MFRAME          ; the kerb: a thump every eighth frame
+        and     #6
+        bne     SVQ
+        ldy     #7
+        ldx     #6
+        lda     #8
+SVX:    sty     AUDF1
+        stx     AUDC1
+        sta     AUDV1
+        rts
+SVQ:    lda     #0
+        sta     AUDV1
+        rts
+ENGB:   DB      0,50,100,150
+ENGF:                           ; AUDF, by the gear and CSPEED's high byte
+        DB      31,29,28,27,26,24,23,22,21,20,18,17,16,13,13,13,13,12,12,12,12,12,12,12,12
+        DB      12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12
+        DB      31,30,29,29,28,27,27,26,25,25,24,23,23,22,21,21,20,19,19,18,17,16,16,15,14
+        DB      14,14,14,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12
+        DB      31,30,30,29,29,28,28,28,27,27,26,26,25,25,24,24,23,23,23,22,22,21,21,20,20
+        DB      19,19,18,18,17,17,17,16,16,15,15,14,14,14,14,12,12,12,12,12,12,12,12,12,12
+        DB      31,30,30,30,29,29,29,28,28,28,27,27,27,26,26,25,25,25,24,24,24,23,23,23,22
+        DB      22,21,21,21,20,20,20,19,19,19,18,18,18,17,17,16,16,16,15,15,15,14,14,14,14
+        ENDIF
 ; the letters' places (past 256); the cells of their digits, and whether a
 ; digit is its cell's high half
 WCELL:  DB      R13+3,R13+4,R13+5,R12+30,R13+25,R12+28,R12+27,R12+25

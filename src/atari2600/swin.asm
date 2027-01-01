@@ -65,7 +65,7 @@ WN0:    lda     #ENBUSY
 WN1:    sta     MENT
         lda     #BKWORDS
         jmp     MGOTO
-WNEED:  DB      9,8,9,8,8,10,7,7,8,8    ; (tools/a26/cost.sh: a step and the way home)
+WNEED:  DB      9,9,10,8,9,10,7,7,8,9    ; (tools/a26/cost.sh: a step and the way home)
 DSTART:
         INCLUDE "win.inc"
         IFDEF   LINKED

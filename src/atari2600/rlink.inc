@@ -115,7 +115,11 @@ RE2:    sta     REND
 ; nothing out, nothing in hand: the window, if it is behind; our word; the
 ; bytes taken; and then by turns a letter of the words and a look at the
 ; socket
-RIDLE:  lda     WFLG
+RIDLE:  lda     SWCHB           ; RESET: out of it (snet.asm NBACK looks too)
+        lsr     a
+        bcs     RIA
+        jmp     RLEAVE
+RIA:    lda     WFLG
         and     #7
         bne     RI1
         lda     WAHEAD
@@ -412,7 +416,10 @@ RD1:    ldy     RPOS
         lda     #0
         sta     GREEN
 RD1A:
-        lda     BUF+3           ; the lamps
+        lda     NF              ; the lamps (past the green its count is of those to be
+        lsr     a               ;   wiped: swords.asm)
+        bcs     RD1B
+        lda     BUF+3
         asl     a
         asl     a
         asl     a
@@ -422,7 +429,7 @@ RD1A:
         and     #15
         ora     XH
         sta     PLACE
-        lda     BUF+3
+RD1B:   lda     BUF+3
         lsr     a
         lsr     a
         lsr     a
@@ -434,8 +441,13 @@ RD1A:
         cmp     #2
         bne     RDN
         lda     NF              ; (their last moments never came, if they did not)
-        ora     #NF_GO
-        sta     NF
+        lsr     a
+        bcs     RDN
+        inc     NF
+        lda     PLACE
+        and     #$0F
+        ora     #$50
+        sta     PLACE
 RDN:    inc     NSTATE
         clc
         rts
@@ -453,13 +465,16 @@ RD9:    lda     #0
         rts
 RD2:    ldx     #6              ; the lamps' count, our clock, our place
         jsr     TAKE
-        lda     PLACE
-        and     #$F0
-        sta     PLACE
         lda     BUF+5
+        eor     PLACE
         and     #15
-        ora     PLACE
+        beq     RD2A
+        eor     PLACE
         sta     PLACE
+        lda     #LT_PLC
+        ora     LTURN
+        sta     LTURN
+RD2A:
         lda     NF
         lsr     a
         bcs     RDN

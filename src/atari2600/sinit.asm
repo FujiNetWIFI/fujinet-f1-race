@@ -18,13 +18,24 @@ INR:
 ISEEK:  jsr     SEEK
         IFDEF   LINKED
         jsr     BLAST
+        lda     #0              ; (the clock: the stack has been in it)
+        sta     CLKF
+        sta     CLKS
+        sta     CLKMT
+        sta     KMHB
         ENDIF
         lda     #ENFRAME
         sta     MENT
         lda     #BKBOOT
         jmp     MGOTO
 DSTART:
-IN0:    lda     #PAGES&255
+IN0:    IFDEF   LINKED
+        lda     #2              ; (black, and frames, from the first)
+        sta     VBLANK
+        lda     #1
+        sta     TIM1T
+        ENDIF
+        lda     #PAGES&255
         sta     PTR
         lda     #PAGES>>8
         sta     PTR+1
@@ -39,7 +50,8 @@ IN1:    ldy     #0
         lda     (PTR),y
         sta     KEND            ;   how many, and whether they are all the same
         iny
-IN2:    lda     (PTR),y
+IN2:    jsr     BPOLL
+        lda     (PTR),y
         sta     FNRSEL+FH_BSL
         ldx     K1
         stx     FNRSEL+FH_BDL
@@ -86,11 +98,13 @@ IN9:    lda     #1
 IN10:   lda     FNBGEN
         cmp     MTMP
         beq     IN10
+        IFNDEF  LINKED
         jsr     LABELS
-        IFDEF   LINKED          ; (the link's build: the circuit is the server's)
-        lda     #ENCOLD
+        ELSE                    ; (the link's build: the circuit is the server's)
+        jsr     BLAST
+        lda     #ENID
         sta     MENT
-        lda     #BKNET
+        lda     #BKID
         jmp     MGOTO
         ENDIF
         jsr     LOAD
@@ -113,16 +127,16 @@ BPOLL:  IFDEF   LINKED
         bcs     BPO2
 BPO1:   bit     TIMINT
         bpl     BPO1
-BPO2:   sta     WSYNC
+BPO2:   lda     #2
         sta     WSYNC
-        sta     WSYNC
-        lda     #2
         sta     VSYNC
         sta     WSYNC
         sta     WSYNC
         sta     WSYNC
         lda     #0
         sta     VSYNC
+        sta     WSYNC
+        sta     WSYNC
         lda     #19             ; (256 lines)
         sta     T1024T
 BPO9:   pla
@@ -131,7 +145,6 @@ BPO9:   pla
         IFDEF   LINKED
 BLAST:  bit     TIMINT          ; the last of them: out, and a frame begins
         bpl     BLAST
-        sta     WSYNC
         lda     #1              ; (the boot bank's overscan wait)
         sta     TIM1T
         rts
@@ -160,16 +173,7 @@ IN13:   lda     FNBTXG
         bne     IN11
         rts
 ; the race begins: its two rows of words, the eye, the window from there
-IRACE:  IFDEF   LINKED
-        lda     #2              ; (the picture of a frame without a race is just
-        sta     VBLANK          ;   over: what is left of it)
-        ldx     #6
-IRW:    sta     WSYNC
-        dex
-        bne     IRW
-        lda     #4
-        sta     T1024T
-        ENDIF
+IRACE:
         jsr     LABELS
         sec                     ; (what was read and not come to is taken: the
         lda     REND            ;   server counts it)
@@ -181,20 +185,17 @@ IRW:    sta     WSYNC
         sta     RPOS
         sta     REND
         ldx     #CLAPS-CSPEED   ; the car at rest (where it is, is the server's word)
-        lda     CLAT+1
-        pha
         lda     #0
 IR1:    sta     CSPEED,x
         dex
         bpl     IR1
         sta     CFRAC
-        sta     CLKF
-        sta     CLKS
-        sta     CLKMT
         sta     OSPD
         sta     LTMO
-        pla
-        sta     CLAT+1
+        sta     AUDV0
+        sta     AUDV1
+        lda     #$FF            ; (all the words' letters)
+        sta     LTURN
         lda     #$7F            ; (no other car yet)
         sta     OSLICE+1
         lda     NF

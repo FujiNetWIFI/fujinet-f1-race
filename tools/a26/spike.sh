@@ -22,7 +22,7 @@ for line in open("src/proto.h"):
         v = hit.group(2)
         out.append("%s EQU %s" % (hit.group(1), ord(v[1]) if v[0] == "'" else v))
 open(sys.argv[1] + "/proto.inc", "w").write("\n".join(out) + "\n")
-open(sys.argv[1] + "/endpoint.inc", "w").write('SPEC:   DB      "N:TCP://%s/",0\n' % sys.argv[2])
+open(sys.argv[1] + "/endpoint.inc", "w").write('DEFHOST: DB     "%s/",0\n' % sys.argv[2])
 PY
 assemble() {   # NAME
     ( cd "$SRC" && "$AS" -q -L -olist "$ROOT/$OUT/$1.lst" -o "$ROOT/$OUT/$1.p" -i . -i "$ROOT/$OUT" $DEFS "$1.asm" )
@@ -30,13 +30,13 @@ assemble() {   # NAME
 assemble smtail
 python3 tools/a26/mktail.py "$OUT/smtail.lst" KFIRST,KNEXT1,KNEXT2,KNEXT3,KNEXT4,KDONE,K36LE0,K36LE1 > "$OUT/tail.inc"
 parts=()
-for b in sboot sroad0 sroad1 sroad2 sroad3 sroad4 sinit swork stest sproj swords swin snet stext sstub; do
+TST=stest; [ -n "${LINKED:-}" ] && TST=sid      # (the rig's drive, or the keys)
+for b in sboot sroad0 sroad1 sroad2 sroad3 sroad4 sinit swork $TST sproj swords swin snet sscr sui; do
     assemble "$b"
     python3 tools/a26/checkbanks.py "$OUT/$b.lst" $((0x1800)) "$b"
     "$P2BIN" "$OUT/$b.p" "$OUT/$b.bin" -r '$1000-$17FF' -l 0 >/dev/null
 done
-parts=("$OUT/sboot.bin" "$OUT/sroad0.bin" "$OUT/sroad1.bin" "$OUT/sroad2.bin" "$OUT/sroad3.bin" "$OUT/sroad4.bin" "$OUT/sinit.bin" "$OUT/swork.bin" "$OUT/stest.bin" "$OUT/sproj.bin" "$OUT/swords.bin" "$OUT/swin.bin" "$OUT/snet.bin" "$OUT/stext.bin")
-for n in $(seq 14 14); do parts+=("$OUT/sstub.bin"); done
+parts=("$OUT/sboot.bin" "$OUT/sroad0.bin" "$OUT/sroad1.bin" "$OUT/sroad2.bin" "$OUT/sroad3.bin" "$OUT/sroad4.bin" "$OUT/sinit.bin" "$OUT/swork.bin" "$OUT/$TST.bin" "$OUT/sproj.bin" "$OUT/swords.bin" "$OUT/swin.bin" "$OUT/snet.bin" "$OUT/sscr.bin" "$OUT/sui.bin")
 "$P2BIN" "$OUT/smtail.p" "$OUT/smtail.bin" -r '$1800-$1FFF' -l 0 >/dev/null
 cat "${parts[@]}" "$OUT/smtail.bin" > "$OUT/spike.bin"
 size=$(stat -c%s "$OUT/spike.bin")

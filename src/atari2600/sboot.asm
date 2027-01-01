@@ -68,6 +68,14 @@ START:  lda     MENT
         jmp     SKY2
 ST0:    cmp     #ENSKY3
         bne     ST00
+        ldx     #$44            ; the car's own colour, where the kernel looks for it:
+        lda     CWRECK          ;   red, or a wreck's
+        beq     ST0A
+        ldx     #$1E
+        and     #4
+        bne     ST0A
+        ldx     #$04
+ST0A:   stx     MTMP
         jmp     SKYW
 ST00:   cmp     #ENOVER
         bne     ST01
@@ -221,6 +229,7 @@ OVER:
         lda     #BKNET
         jmp     MGOTO
 OVN:
+        IFNDEF  LINKED
         lda     SHAPE           ; (the rig's drive)
         cmp     #$C0
         bne     OVS
@@ -234,6 +243,7 @@ OVS:    cmp     #$60            ; (...the eye put somewhere else: the window fro
         sta     MENT
         lda     #BKINIT
         jmp     MGOTO
+        ENDIF
 OV0:    lda     #BKWORK         ; the overscan's work (swork.asm), which comes back at OV1
         jmp     MGOTO
 OV1:

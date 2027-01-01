@@ -11,11 +11,13 @@
 DSTART:
 WORK:
         inc     MFRAME
+        IFNDEF  LINKED
         bit     SHAPE           ; (a rig's: it stays where it is put)
         bpl     OV5
         jmp     WKDONE
 OV5:    bvc     OV6
         jmp     OV7
+        ENDIF
 OV6:    jsr     STICK
         lda     PHASE           ; (off the line: no lamps)
         beq     OVGO
@@ -31,7 +33,11 @@ OV6:    jsr     STICK
         bcc     OVG2
         dec     GREEN
 OVG2:   jmp     OV2A
-OVG1:   inc     NF              ; (NF_GO; GREEN is the link's from here: rlink.inc)
+OVG1:   lda     PLACE           ; (the lamps are to be wiped: five)
+        and     #$0F
+        ora     #$50
+        sta     PLACE
+        inc     NF              ; (NF_GO; GREEN is the link's from here: rlink.inc)
 OVGO:
         IFDEF   RIGAUTO
         jsr     HANDS

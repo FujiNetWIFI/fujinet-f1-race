@@ -1,88 +1,43 @@
-; snet.asm -- the link to f1d, and the frames while no race is on: a black
-; picture, whose time is the link's, over the two rows of words.
+; snet.asm -- the link to f1d while no race is on. MAIN goes round: a step
+; of the link, then the screens' logic (sui.asm); the frames go on by POLL
+; (poll.inc), which everything that takes long calls.
 ;
 ; The cartridge does one transaction at a time (FujiNet Golf's rules, in its
-; net.asm): what is asked for is posted, and looked at once a frame until it
-; is done; a READ's bytes stay in the reply's window till the next is posted,
-; so every frame in them is done with first. A frame that came in two halves
-; is lost, and asked for again.
+; net.asm): what is asked for is posted, and looked at until it is done; a
+; READ's bytes stay in the reply's window till the next is posted, so every
+; frame in them is done with first. It takes rows of words and blits only
+; while no transaction is out: the screens' logic says when it has some
+; (NF2_HOLD), and nothing new is posted.
         CPU     6502
         INCLUDE "vcs.inc"
         INCLUDE "fujinet.inc"
         INCLUDE "sdefs.inc"
         INCLUDE "tail.inc"
         INCLUDE "proto.inc"
-
-PIECE   EQU     32              ; bytes of the circuit asked for at once
-        ; no road is made while these frames are on: its rows' bytes are ours
-LV      EQU     ROWX
-TAT     EQU     LV              ; the circuit: the next byte wanted (two),
-TLEN    EQU     LV+2            ;   how many it has,
-TSUM    EQU     LV+4            ;   their sums as the room gives them,
-TS      EQU     LV+6            ;   and as they are come to
-STG     EQU     LV+8            ; the loader: what is coming (0 head, 1 runs, 2 things, 3 the rest)
-GN      EQU     LV+9            ;   bytes of it had
-GRP     EQU     LV+10           ;   (four)
-NRUN    EQU     LV+14           ;   runs still to come
-NTH     EQU     LV+15           ;   things
-OUTR    EQU     LV+16           ;   runs kept
-OUTT    EQU     LV+17           ;   things kept
-CURL    EQU     LV+18           ;   a run being put together: its slices,
-CURB    EQU     LV+19           ;   its bend
-GCNT    EQU     LV+20           ; the decoder: to the next zero,
-GPOS    EQU     LV+21           ;   the next byte,
-GEND    EQU     LV+22           ;   the frame's zero
-GLEN    EQU     LV+23           ; the frame's payload, bytes
-MSG     EQU     LV+24           ; the words wanted,
-MSGS    EQU     LV+25           ;   and those that are up
-TWAIT   EQU     LV+26           ; frames since a piece was asked for
-ASEQ    EQU     LV+27
-FPREV   EQU     LV+28
-SLEN    EQU     LV+29           ; slices (two)
-T1      EQU     LV+31
-T2      EQU     LV+32
-T3      EQU     LV+33
-RAW     EQU     ROWX+34         ; a frame going out (its first fourteen bytes)
+BKSELF  EQU     BKNET
+        INCLUDE "lvars.inc"
+NS_CLOSE EQU    5
 
         ORG     $1000
-        jmp     NENTRY
-DSTART:
-NENTRY: lda     MENT
-        cmp     #ENTEXT
+        lda     MENT
+        cmp     #ENRESUME
         bne     NE0
-        jmp     NF3
-NE0:
-        cmp     #ENBACK
-        beq     NBACK
-        cmp     #ENCOLD
-        bne     NFRAME
-        ; the first time: nothing is held
-        ldx     #33
+        jmp     PRESUME
+NE0:    cmp     #ENFRET
+        bne     NE1
+        ldx     FSS
+        txs
+        rts
+DSTART:
+NE1:    cmp     #ENBACK
+        bne     MAIN
+        ; a race is over, or the link is: what is held of the circuit is in page 0
+NBACK:  ldx     #UTM-UBASE
         lda     #0
-NE1:    sta     LV,x
+NB0:    sta     UBASE,x
         dex
-        bpl     NE1
-        sta     LCRED
-        sta     LCSNT
-        sta     NF
-        sta     RPOS
-        sta     REND
-        sta     PHASE
-        sta     NSTATE
-        lda     #$FF
-        sta     MSGS
-        sta     MYSEAT
-        lda     #1
-        sta     MSG
-        lda     #NF_WORDS
-        sta     NF
-        lda     #1
-        sta     TIM64T
-        jsr     OPEN
-
-; a race is over: what is held of the circuit is in page 0
-NBACK:  ldx     #33
-        lda     #0
+        bpl     NB0
+        ldx     #33
 NB1:    sta     LV,x
         dex
         bpl     NB1
@@ -91,120 +46,92 @@ NB2:    lda     PHELD,x
         sta     TLEN,x
         dex
         bpl     NB2
-        stx     MSGS
-        stx     FPREV
-        lda     #5
-        ldx     NSTATE
-        bpl     NB3
+        stx     PAD
+        inx
+        stx     JOB
+        stx     UCUE
+        stx     AUDV0
+        stx     AUDV1
+        lda     #3
+        sta     BFL
+        lda     #NSETTINGS      ; (the cursor: at the start of another)
+        sta     CUR
         lda     #2
-NB3:    sta     MSG
-        lda     NF
+        sta     LGO
+        lda     #NF2_UP
+        sta     NF2
+        jsr     PHSCR
+        lda     SWCHB           ; RESET: the room is left (sui.asm LEAVE)
+        lsr     a
+        bcs     NB3
+        lda     #ENCLR
+        sta     JOB
+        lda     #1
+        sta     BFL
+        sta     LGO
+        lda     #NF2_UP+NF2_OPEN
+        sta     NF2
+        lda     #SN_MSG         ; (MSGN 0: calling)
+        sta     SNW
+NB3:    lda     NF
+        and     #~NF_GO&255
         ora     #NF_WORDS+NF_ROOM
         sta     NF
-; a frame: from the overscan's end
-NFRAME: bit     TIMINT
-        bpl     NFRAME
-        lda     #2
-        sta     WSYNC
-        sta     VSYNC
-        sta     WSYNC
-        sta     WSYNC
-        sta     WSYNC
-        lda     #0
-        sta     VSYNC
-        lda     #42
-        sta     TIM64T
-        inc     MFRAME
-        inc     LTMO
-        inc     LQUIET
-        inc     TWAIT
-        jsr     BUTTON
-        lda     #0
-        sta     COLUBK
-        sta     GRP0
-        sta     GRP1
-        sta     GRP0
-        sta     PF0
-        sta     PF1
-        sta     PF2
-NF1:    bit     TIMINT
-        bpl     NF1
-        sta     WSYNC
-        lda     #0
-        sta     VBLANK
-        lda     #190
-        sta     TIM64T
-NF2:    lda     INTIM           ; the picture's time: steps of the link, until
-        cmp     #132            ;   it has to wait or the time is short (the room is 120 ticks)
-        bcc     NF3
+MAIN:   jsr     POLL
         jsr     STEP
-        bcs     NF2
-        lda     MSG             ; the words, when they are to be others (between
-        cmp     MSGS            ;   the transactions: the cartridge takes a row then)
-        beq     NF3
-        lda     NSTATE
-        beq     NFW
-        bpl     NF3
-NFW:    lda     MSG
-        sta     MSGS
-        lda     #ENTEXT
-        sta     MENT
-        lda     #BKTEXT         ; (stext.asm; back at NF3)
-        jmp     MGOTO
-NF3:    bit     TIMINT
-        bpl     NF3
+        bcs     MAIN
         bit     NF              ; (a race begins?)
-        bpl     NF4
-        sta     WSYNC
-        jmp     KDONE
-NF4:    lda     #ENRACE         ; (sinit.asm: its words, the window)
+        bmi     MA2
+MA1:    jsr     POLL            ; its bank takes the frame in the overscan
+        lda     FPH
+        bne     MA1
+        lda     #ENRACE
         sta     MENT
         lda     #BKINIT
         jmp     MGOTO
-
-BUTTON: lda     INPT4           ; pushed: the host starts
-        and     #$80
-        tax
-        eor     FPREV
-        beq     BU9
-        stx     FPREV
-        txa
-        bmi     BU9
-        lda     NF
-        and     #NF_TRACK+NF_HOST
-        cmp     #NF_TRACK+NF_HOST
-        bne     BU9
-        lda     PHASE
-        bne     BU9
-        lda     NF
-        ora     #NF_START
-        sta     NF
-BU9:    rts
+MA2:    jsr     POLL
+        lda     #ENUI
+        sta     MENT
+        lda     #BKUI
+        jmp     MGOTO
+; FAR -- a call to bank A, entry X: back here at ENFRET
+FAR:    stx     MENT
+        tsx
+        stx     FSS
+        jmp     MGOTO
+; PHSCR -- the screen the room's phase means
+PHSCR:  lda     #SN_ROOM
+        ldx     PHASE
+        cpx     #PH_QDONE
+        beq     PH1
+        cpx     #PH_RESULTS
+        bne     PH2
+PH1:    lda     #SN_BOARD
+PH2:    sta     SNW
+        rts
 
 ; ---------------- the mailbox ----------------
 BG1     EQU     T1
+POLLED  EQU     1
         INCLUDE "link.inc"
-OPEN:   lda     #NCOPEN
-        ldx     #2
-        jsr     BEGIN
-        lda     #NMRDWR
-        jsr     PB
-        lda     #NTRNONE
-        jsr     PB
-        ldx     #0
-OP1:    lda     SPEC,x
-        beq     OP2
-        sta     FNTX
-        inx
-        bne     OP1
-OP2:    lda     #NS_OPEN
-        bne     GO
+        INCLUDE "poll.inc"
+        INCLUDE "get.inc"
 
 ; STEP -- one thing of the link's. The carry set: there may be more to do now
 STEP:   ldx     NSTATE
-        beq     SIDLE
-        bmi     SNO             ; (dead)
-        lda     FNACKS
+        bne     FAR3
+        jmp     SIDLE
+FAR3:
+        bpl     ST1
+        lda     NF2             ; the link is gone; another is wanted?
+        bpl     SNO
+        and     #NF2_HOLD
+        bne     FAR2
+        jmp     SOPEN
+FAR2:
+SNO:    clc
+        rts
+ST1:    lda     FNACKS
         cmp     FNSEQ
         beq     SDONE
         lda     LTMO
@@ -212,33 +139,42 @@ STEP:   ldx     NSTATE
         bcc     SNO
 DEAD:   lda     #NS_DEAD
         sta     NSTATE
-        lda     #2
-        sta     MSG
-SNO:    clc
+        clc
         rts
-SDONE:  lda     FNERR
+SDONE:  jsr     POLL
+        lda     #0
+        sta     NSTATE
+        cpx     #NS_CLOSE       ; closed: whatever it says
+        beq     SYES
+        lda     FNERR
         bne     DEAD
         lda     FNRCMD
         cmp     #$06
         bne     DEAD
-        lda     #0
-        sta     NSTATE
         dex
-        beq     SD1             ; opened: say hello
+        beq     SD1
         dex
         beq     SD2
         dex
         bne     SYES            ; written
-        sta     RPOS            ; read: its bytes
+        stx     RPOS            ; read: its bytes
         lda     FNRXLO
         ldx     FNRXHI
         beq     SD0
         lda     #255
 SD0:    sta     REND
-        bcs     SYES
 SYES:   sec
         rts
-SD1:    lda     NF
+SD1:    lda     NF2             ; opened: say hello, or show the list
+        ora     #NF2_UP
+        sta     NF2
+        lda     LGO
+        cmp     #2
+        beq     SD1A
+        lda     #SN_LIST
+        sta     SNW
+        bne     SYES
+SD1A:   lda     NF
         ora     #NF_HELLO
         sta     NF
         bne     SYES
@@ -260,23 +196,108 @@ SD4:    sta     T2
         lda     #NS_READ
         jmp     GO
 
-SIDLE:  lda     RPOS
+; a new connection: the old one's end first; the server (path buffer 3);
+; what was under way is not
+SOPEN:  lda     NF2
+        and     #NF2_UP
+        bne     SBYE
+        ldx     #ENHOST
+        lda     #BKID
+        jsr     FAR
+        lda     NF2
+        and     #~(NF2_OPEN+NF2_LIST)&255
+        sta     NF2
+        lda     NF
+        and     #NF_WORDS+NF_TRACK
+        sta     NF
+        lda     #0
+        sta     LCRED
+        sta     LCSNT
+        sta     LQUIET
+        sta     RPOS
+        sta     REND
+        sta     ASEQ
+        sta     PHASE
+        lda     #NCOPEN
+        ldx     #2
+        jsr     BEGIN
+        lda     #NMRDWR
+        jsr     PB
+        lda     #NTRNONE
+        jsr     PB
+        ldx     #0
+OP1:    lda     SPEC,x
+        beq     OP2
+        sta     FNTX
+        inx
+        bne     OP1
+OP2:    lda     #FP_SEL3
+        sta     FNRSEL+FH_PATHO
+        lda     #FP_TXRAW
+        sta     FNRSEL+FH_PATHO
+        lda     #0
+        sta     FNTX
+        lda     #NS_OPEN
+        jmp     GO
+SBYE:   lda     NF2
+        and     #~(NF2_BYE+NF2_UP)&255
+        sta     NF2
+        lda     #NCCLOSE
+        ldx     #0
+        jsr     BEGIN
+        lda     #NS_CLOSE
+        jmp     GO
+SPEC:   DB      "N:TCP://",0
+
+SIDLE:  jsr     POLL
+        lda     RPOS
         cmp     REND
-        bcs     SI1
+        bcs     SI0
         jsr     FRAME
         sec
         rts
-SI1:    ; what is to be said, one frame a WRITE
+SI0:    lda     NF2             ; (the screen's rows, and the keys, first)
+        and     #NF2_HOLD
+        bne     SINO
+        lda     NF2
+        and     #NF2_BYE
+        beq     SI00
+        lda     NF2
+        and     #NF2_UP
+        bne     SBYE
+        lda     NF2
+        and     #~NF2_BYE&255
+        sta     NF2
+SI00:   bit     NF2
+        bpl     FAR1
+        jmp     SOPEN
+FAR1:
+        lda     NF2             ; (no socket: nothing to say)
+        and     #NF2_UP
+        beq     SINO
+        bit     NF2
+        bvc     SI1
+        lda     NF2
+        and     #~NF2_LIST&255
+        sta     NF2
+        lda     #C_ROOMS
+        sta     RAW
+        ldx     #1
+        IFDEF   DEVROOMS
+        stx     RAW+1
+        inx
+        ENDIF
+        jmp     SEND
+SINO:   clc
+        rts
+SI1:    jsr     POLL            ; what is to be said, one frame a WRITE
         bit     NF
         bvc     SI2
         lda     #~NF_HELLO&255
         jsr     DID
         jmp     HELLO
-SI2:    lda     NF
-        and     #NF_START
+SI2:    lda     ACTN
         beq     SI3
-        lda     #~NF_START&255
-        jsr     DID
         inc     ASEQ
         bne     SI2A
         inc     ASEQ
@@ -284,12 +305,15 @@ SI2A:   lda     #C_ACTION
         sta     RAW
         lda     ASEQ
         sta     RAW+1
-        lda     #ACT_START
+        lda     ACTN
         sta     RAW+2
-        lda     #0
+        lda     ACTA
         sta     RAW+3
+        lda     ACTB
         sta     RAW+4
+        lda     #0
         sta     RAW+5
+        sta     ACTN
         ldx     #6
         jmp     SEND
 SI3:    lda     NF
@@ -364,7 +388,8 @@ SEND:   stx     T2
         sta     T1
         sta     T3
         ldx     #0
-SN1:    lda     RAW,x
+SN1:    jsr     POLL
+        lda     RAW,x
         jsr     SUM
         inx
         cpx     T2
@@ -390,7 +415,8 @@ SN1:    lda     RAW,x
         adc     #2              ; (the first count, and the 0)
         jsr     PW
         ldy     #0
-SN2:    sty     T1              ; a block: to its zero, or the end
+SN2:    jsr     POLL
+        sty     T1              ; a block: to its zero, or the end
         ldx     #1
 SN3:    cpy     T3
         beq     SN4
@@ -436,13 +462,13 @@ SU1:    lda     T3
         lda     #0
 SU2:    rts
 
-; HELLO -- too long for RAW: its bytes from a table, twice
+; HELLO -- too long for RAW: its bytes as they are asked for, twice
 HELLO:  lda     #0
         sta     LQUIET
         sta     T1
         sta     T3
         tax
-HE1:    lda     HTAB,x
+HE1:    jsr     HGET
         jsr     SUM
         inx
         cpx     #HTABN
@@ -482,27 +508,32 @@ HE7:    lda     #0
         sta     FNTX
         lda     #NS_WRITE
         jmp     GO
-HGET:   cpx     #HTABN
+; the version, no flags; the room, the name; the platform, what it can
+; (CAP_BOARDS), one other car a moment, six moments a second; the sums
+HGET:   jsr     POLL
+        cpx     #3
+        bcc     HG2
+        cpx     #11
+        bcc     HG3
+        cpx     #19
+        bcc     HG4
+        cpx     #HTABN
         bcs     HG1
-        lda     HTAB,x
+        lda     HTAB-16,x
         rts
 HG1:    lda     GRP-HTABN,x
         rts
+HG2:    lda     HTAB,x
+        rts
+HG3:    lda     ROOMP-3,x
+        rts
+HG4:    lda     NAMEP-11,x
+        rts
+HTAB:   DB      C_HELLO,PROTO_VERSION,0
+        DB      3,CAP_BOARDS,1,6
+HTABN   EQU     23
 
 ; ---------------- a frame that came ----------------
-; GET -- its next byte; the decoder begins at GPOS
-GET:    dec     GCNT
-        beq     GE1
-        ldy     GPOS
-        inc     GPOS
-        lda     FNRPLY,y
-        rts
-GE1:    ldy     GPOS            ; (a count: a zero stood there)
-        inc     GPOS
-        lda     FNRPLY,y
-        sta     GCNT
-        lda     #0
-        rts
 GBEGIN: ldy     RPOS
         lda     FNRPLY,y
         sta     GCNT
@@ -511,7 +542,8 @@ GBEGIN: ldy     RPOS
         rts
 
 FRAME:  ldy     RPOS            ; to its zero
-FR1:    cpy     REND
+FR1:    jsr     POLL
+        cpy     REND
         beq     FR2
         lda     FNRPLY,y
         beq     FR3
@@ -562,8 +594,18 @@ FR4:    jsr     GET
         jsr     FROOM
         jmp     FR8
 FR5:    cmp     #S_TRACK
+        bne     FR6
+        ldx     #ENPIECE
+        lda     #BKPROJ
+        bne     FR6B
+FR6:    ldx     #ENFLIST        ; the list's and the table's: the keys' bank's
+        cmp     #S_ROOMS
+        beq     FR6A
+        ldx     #ENFTAB
+        cmp     #S_TABLE
         bne     FR8
-        jsr     FPIECE
+FR6A:   lda     #BKID
+FR6B:   jsr     FAR
         jmp     FR8
 FR7:    pla
 FR8:    ldy     GEND
@@ -582,12 +624,23 @@ TOOK:   tya
 
 FWELC:  jsr     GET
         sta     MYSEAT
-        lda     #3
-        sta     MSG
         jmp     FR8
-FERR:   lda     #2
-        sta     MSG
-        jmp     FR8
+FERR:   jsr     GET             ; no: another version, no such room, full
+        cmp     #ERR_FULL+1
+        bcs     FER9
+        tax
+        lda     ERRMS-1,x
+        sta     MSGN
+        lda     #SN_MSG
+        sta     SNW
+        lda     #0
+        sta     SN
+        sta     LGO
+        lda     NF2
+        ora     #NF2_BYE
+        sta     NF2
+FER9:   jmp     FR8
+ERRMS:  DB      MS_VER,MS_NOROOM,MS_FULL
 
 ; a moment: the phase; the lamps' first takes us to the race
 FSNAP:  jsr     GET
@@ -597,7 +650,7 @@ FSNAP:  jsr     GET
         lsr     a
         lsr     a
         lsr     a
-        sta     PHASE
+        sta     T3
         jsr     GET             ; (the lamps' count, over two)
         sta     T2
         jsr     GET
@@ -616,7 +669,13 @@ FS1:    jsr     GET
         ora     #NF_ROOM
         sta     NF
         jmp     FR8
-FS2:    lda     PHASE
+FS2:    lda     LGO
+        cmp     #2
+        bne     FS9
+        lda     T3
+        sta     PHASE
+        jsr     PHSCR
+        lda     PHASE
         cmp     #PH_QLIGHTS
         beq     FS3
         cmp     #PH_LIGHTS
@@ -644,17 +703,38 @@ FS3:    lda     NF
         sta     NF
 FS9:    jmp     FR8
 
-; the room
+; the room: its settings and its seats to the cartridge's page, where the
+; screens' logic reads them
 FROOM:  jsr     GET
         sta     RREV
         jsr     GET
         sta     PHASE
         jsr     GET
         sta     MYSEAT
-        ldx     #11             ; our last action, the settings
+        jsr     GET             ; our last action: if it is this one, the
+        ldx     ASEQ            ;   settings are as the host has them
+        bne     FO0B
+        sta     ASEQ            ; (none of ours yet: on from there)
+FO0B:   ldx     ACTN
+        bne     FO0
+        cmp     ASEQ
+FO0:    php
+        lda     #FP_SEL3
+        sta     FNRSEL+FH_PATHO
+        lda     #FP_RST
+        sta     FNRSEL+FH_PATHO
+        ldx     #0
 FO1:    jsr     GET
-        dex
+        sta     FNRSEL+FH_PATHC
+        plp
+        php
+        bne     FO1A
+        sta     WS,x
+FO1A:   jsr     GET
+        inx
+        cpx     #5
         bne     FO1
+        plp
         ldx     #0              ; the circuit: its length and its sums, those held?
         stx     T2
 FO2:    jsr     GET
@@ -665,295 +745,58 @@ FO2:    jsr     GET
 FO3:    inx
         cpx     #4
         bne     FO2
-        lda     T2
-        beq     FO4
-        jsr     TBEGIN
-FO4:    lda     NF              ; our seat's flags
+        lda     NF              ; the seats, and our own one's flags
         and     #~NF_HOST&255
         sta     NF
-        ldx     MYSEAT
-        cpx     #8
-        bcs     FO9
+        ldx     #0
+        stx     T3              ; (which)
 FO5:    jsr     GET
-        dex
-        bmi     FO7
-        ldy     #8
-        sty     T2
-FO6:    jsr     GET
-        dec     T2
+        sta     FNRSEL+FH_PATHC
+        and     #SEAT_HOST
+        beq     FO6
+        lda     T3
+        cmp     MYSEAT
         bne     FO6
-        beq     FO5
-FO7:    and     #SEAT_HOST
-        beq     FO8
         lda     NF
         ora     #NF_HOST
         sta     NF
-FO8:    lda     NF
-        and     #NF_TRACK
-        beq     FO9
-        jsr     READY
-FO9:    rts
-READY:  lda     #5              ; "fire: start", or "wait for the host"
-        sta     MSG
-        lda     NF
-        and     #NF_HOST
-        beq     RE1
-        dec     MSG
-RE1:    rts
-
-; ---------------- the circuit ----------------
-TBEGIN: ldx     #0
-        stx     TAT
-        stx     TAT+1
-        stx     TS
-        stx     TS+1
-        stx     STG
-        stx     GN
-        stx     OUTR
-        stx     OUTT
-        stx     CURL
-        lda     #FP_SEL1        ; the buffers, empty; the runs' left selected
-        ldx     #FP_SEL0
-        sta     FNRSEL+FH_PATHO
-        lda     #FP_RST
-        sta     FNRSEL+FH_PATHO
-        lda     #FP_SEL2
-        sta     FNRSEL+FH_PATHO
-        lda     #FP_RST
-        sta     FNRSEL+FH_PATHO
-        stx     FNRSEL+FH_PATHO
-        sta     FNRSEL+FH_PATHO
-        lda     NF
-        and     #~NF_TRACK&255
-        ora     #NF_PIECE
-        sta     NF
-        lda     #3
-        sta     MSG
-        rts
-
-; a piece: where it is from, its bytes
-FPIECE: jsr     GET
-        sta     T2
-        jsr     GET
-        cmp     TAT+1
-        bne     FP9             ; (not the one that was asked for)
-        lda     T2
-        cmp     TAT
-        bne     FP9
-        dec     GLEN
-        dec     GLEN
-FP1:    lda     GLEN
-        beq     FP2
-        dec     GLEN
-        jsr     GET
-        pha
-        clc                     ; the whole circuit's sums
-        adc     TS
-        adc     #0
-        sta     TS
-        adc     TS+1
-        adc     #0
-        sta     TS+1
-        pla
-        jsr     FEED
-        inc     TAT
-        bne     FP1
-        inc     TAT+1
-        jmp     FP1
-FP2:    lda     TAT
-        cmp     TLEN
-        bne     FP3
-        lda     TAT+1
-        cmp     TLEN+1
-        bne     FP3
-        jsr     SAME            ; all of it: is it what the room has?
-        bne     FP4
-        jsr     TDONE
-        lda     NF
-        ora     #NF_TRACK
-        sta     NF
-        jmp     READY
-FP4:    jmp     TBEGIN          ; no: again
-FP3:    lda     NF
-        ora     #NF_PIECE
-        sta     NF
-FP9:    rts
-SAME:   ldx     #1
-SA1:    lda     TS,x
-        cmp     #$FF
-        bne     SA2
-        lda     #0
-SA2:    cmp     TSUM,x
-        bne     SA3
+FO6:    ldx     #8
+FO7:    jsr     GET
+        sta     FNRSEL+FH_PATHC
         dex
-        bpl     SA1
-        lda     #0
-SA3:    rts
-
-; FEED -- a byte of it, A: the head of 20, runs of three, things of four
-FEED:   ldx     STG
-        bne     FE2
-        ldx     GN              ; the head: the slices, how many runs and things
-        cpx     #2
-        bcc     FE1
-        cpx     #6
-        bcs     FE1
-        sta     GRP-2,x
-FE1:    inc     GN
-        cpx     #19
-        bne     FE9
-        lda     GRP
-        sta     SLEN
-        lda     GRP+1
-        sta     SLEN+1
-        lda     GRP+2
-        sta     NRUN
-        lda     GRP+3
-        sta     NTH
-        ldx     #0
-        stx     GN
-        inc     STG
-FE9:    rts
-FE2:    dex
-        bne     FE5
-        ldx     GN              ; a run: slices, bend, rise
-        sta     GRP,x
-        inx
-        stx     GN
-        cpx     #3
-        bne     FE9
-        lda     #0
-        sta     GN
-        clc
-        lda     GRP+1
-        adc     #7
-        cmp     CURB            ; as the one in hand, and both in a byte?
-        bne     FE3
-        lda     CURL
-        clc
-        adc     GRP
-        bcs     FE3
-        sta     CURL
-        bcc     FE4
-FE3:    jsr     FLUSH
-        lda     GRP
-        sta     CURL
-        clc
-        lda     GRP+1
-        adc     #7
-        sta     CURB
-FE4:    dec     NRUN
-        bne     FE9
-        jsr     FLUSH
-        inc     STG
-        lda     #FP_SEL1
-        sta     FNRSEL+FH_PATHO
-        lda     NTH
-        bne     FE9
-        inc     STG
-        rts
-FE5:    dex
-        bne     FE9
-        ldx     GN              ; a thing: slice, kind and side, words
-        sta     GRP,x
-        inx
-        stx     GN
-        cpx     #4
-        bne     FE9
-        lda     #0
-        sta     GN
-        lda     GRP+2
-        and     #7
-        tax
-        lda     TKINDS,x
-        bmi     FE8             ; (not one that is drawn)
-        sta     T2
-        lda     GRP+2
-        and     #$30
-        beq     FE8             ; (over the road)
-        lsr     a
-        lsr     a
-        lsr     a
-        lsr     a
-        tay
-        lda     TLATS,x
-        dey
-        bne     FE6             ; 2: right
-        eor     #$FF
-        clc
-        adc     #1
-FE6:    tay
-        lda     OUTT
-        bmi     FE8             ; (128 is what there is room for)
-        cmp     #64
-        bne     FE7
-        lda     #FP_SEL2
-        sta     FNRSEL+FH_PATHO
-FE7:    lda     GRP
-        sta     FNRSEL+FH_PATHC
-        lda     GRP+1
-        sta     FNRSEL+FH_PATHC
-        lda     T2
-        sta     FNRSEL+FH_PATHC
-        sty     FNRSEL+FH_PATHC
-        inc     OUTT
-FE8:    dec     NTH
-        bne     FEX
-        inc     STG
-FEX:    rts
-FLUSH:  lda     CURL
-        beq     FL9
-        ldx     OUTR
-        bmi     FL9             ; (128 runs)
-        sta     FNRSEL+FH_PATHC
-        lda     CURB
-        sta     FNRSEL+FH_PATHC
-        inc     OUTR
-FL9:    rts
-; TDONE -- its sizes, where the window's code reads them
-TDONE:  ldx     #3
-TD1:    lda     SIZEAT,x
-        tay
-        lda     0,y
-        sta     FNRSEL+FH_BSL
-        txa
-        clc
-        adc     #PSLEN&255
+        bne     FO7
+        inc     T3
+        lda     T3
+        cmp     #8
+        bne     FO5
+        stx     FNRSEL+FH_BSL
+        stx     FNRSEL+FH_BSH
+        lda     #ROOMD&255
         sta     FNRSEL+FH_BDL
         lda     #1
         sta     FNRSEL+FH_BDH
+        lda     #77
+        sta     FNRSEL+FH_BCNT
         ldy     FNBGEN
-        lda     #FB_POKE
+        lda     #FB_PPOKE
         sta     FNRSEL+FH_BGO
-TD2:    cpy     FNBGEN
-        beq     TD2
-        dex
-        bpl     TD1
-        ldx     #3              ; and what the room calls it, for after a race
-TD3:    lda     TLEN,x
-        sta     FNRSEL+FH_BSL
-        txa
-        clc
-        adc     #PHELD&255
-        sta     FNRSEL+FH_BDL
-        lda     #0
-        sta     FNRSEL+FH_BDH
-        ldy     FNBGEN
-        lda     #FB_POKE
-        sta     FNRSEL+FH_BGO
-TD4:    cpy     FNBGEN
-        beq     TD4
-        dex
-        bpl     TD3
-        rts
-SIZEAT: DB      SLEN,SLEN+1,OUTT,OUTR
-
-; the hello: the version, no flags, the room, the name, the platform, what it
-; can (CAP_BOARDS), one other car a moment, six moments a second
-HTAB:   DB      C_HELLO,PROTO_VERSION,0
-        DB      "dev1",0,0,0,0,"VCS",0,0,0,0,0
-        DB      3,CAP_BOARDS,1,6
-HTABN   EQU     *-HTAB
-        INCLUDE "endpoint.inc"
-        INCLUDE "kinds.inc"
+        jsr     LANDED
+        lda     LGO
+        cmp     #2
+        bne     FO8
+        jsr     PHSCR
+FO8:    jsr     POLL
+        lda     SN
+        cmp     #SN_ROOM
+        bne     FO8A
+        lda     #$BD            ; its rows
+        sta     DUE
+        lda     #$1F
+        sta     DUE+1
+FO8A:   lda     T2
+        beq     FO9
+        ldx     #ENTBEG
+        lda     #BKPROJ
+        jmp     FAR
+FO9:    rts
         END

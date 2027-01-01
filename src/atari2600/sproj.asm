@@ -6,12 +6,19 @@
         INCLUDE "fujinet.inc"
         INCLUDE "sdefs.inc"
         INCLUDE "tail.inc"
+        IFDEF   LINKED
+        INCLUDE "lvars.inc"
+        ENDIF
         ORG     $1000
         jmp     PJ
 DSTART:
 PJ:     lda     MENT
         cmp     #ENPTRS
         beq     PTRS
+        IFDEF   LINKED
+        cmp     #ENRESUME
+        bcs     PJL
+        ENDIF
         lda     MFRAME          ; one of the two a frame; the other is as it was
         lsr     a
         bcs     PJA
@@ -22,6 +29,15 @@ PJB:    lda     #ENSKY
 PJC:    sta     MENT
         lda     #BKBOOT
         jmp     MGOTO
+
+        IFDEF   LINKED
+PJL:    beq     PJR
+        cmp     #ENPIECE
+        bne     PJT
+        jmp     CPIECE
+PJT:    jmp     CTBEG
+PJR:    jmp     PRESUME
+        ENDIF
 
 ; PTRS -- the kernel's pointers, and how wide the two are drawn: their bytes
 ; by the row each stands on (where OX0, OX1 are 0, none)
@@ -229,4 +245,7 @@ THALF:  DB      2,4,8
 TNUS:   DB      $20,$20,$25
 TMOST:  DB      160,160,152
         INCLUDE "art.inc"
+        IFDEF   LINKED
+        INCLUDE "scirc.inc"
+        ENDIF
         END

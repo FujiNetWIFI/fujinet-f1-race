@@ -15,23 +15,26 @@ NS_S4   EQU     $18             ;   its bytes, a few at a time
 NS_DEAD EQU     $FF
 CREDIT  EQU     48
 
-RW:     sta     FNRSEL,x        ; register X = A
-        sta     FNCMT
-        rts
-BEGIN:  tay                     ; a transaction with N1: command A, X parameters
+; (the registers in place, no call: a race's stack is three calls deep, and
+; under it are the clock and the speed)
+BEGIN:  IFDEF   POLLED
+        jsr     POLL
+        ENDIF
+        tay                     ; a transaction with N1: command A, X parameters
         stx     BG1
         lda     #NETDEV
-        ldx     #FR_DEV
-        jsr     RW
+        sta     FNRSEL+FR_DEV
+        sta     FNCMT
         tya
-        ldx     #FR_CMD
-        jsr     RW
+        sta     FNRSEL+FR_CMD
+        sta     FNCMT
         lda     BG1
-        ldx     #FR_NPAR
-        jsr     RW
+        sta     FNRSEL+FR_NPAR
+        sta     FNCMT
         lda     #0
-        ldx     #FR_DRST
-        jmp     RW
+        sta     FNRSEL+FR_DRST
+        sta     FNCMT
+        rts
 PB:     ldx     #1              ; a parameter of a byte
         stx     FNTX
         sta     FNTX
@@ -42,7 +45,10 @@ PW:     ldx     #2              ; of two: A, 0
         lda     #0
         sta     FNTX
         rts
-GO:     sta     NSTATE          ; off it goes: A = NS_*
+GO:     IFDEF   POLLED
+        jsr     POLL
+        ENDIF
+        sta     NSTATE          ; off it goes: A = NS_*
         lda     #0
         sta     LTMO
         ldx     FNACKS          ; (the cartridge's count, not ours)
@@ -51,8 +57,8 @@ GO:     sta     NSTATE          ; off it goes: A = NS_*
         inx
 GO1:    stx     FNSEQ
         txa
-        ldx     #FR_SEQ
-        jsr     RW
+        sta     FNRSEL+FR_SEQ
+        sta     FNCMT
         clc
         rts
 POSTST: lda     #NCSTAT
