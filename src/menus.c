@@ -45,6 +45,11 @@ void title(void)
     centre(13, "PAD: STEER.  1: BRAKE.");
     centre(14, "UP/DOWN: LOWER/HIGHER GEAR.");
     centre(15, "PAUSE: THE GAS BY HAND (2).");
+#elif defined(APPLE2GS)
+    centre(12, "ARROWS OR STICK: STEER.");
+    centre(13, "UP: A LOWER GEAR.  DOWN: A HIGHER.");
+    centre(14, "COMMAND, SPACE, OR BUTTON 1: BRAKE.");
+    centre(15, "G: THE GAS BY HAND (OPTION, BUTTON 2).");
 #else
     centre(14, "STICK: STEER.  FIRE: BRAKE.");
     centre(15, "FORWARD: A LOWER GEAR.  BACK: A HIGHER.");
@@ -55,11 +60,19 @@ void title(void)
     centre(17, "CIRCUITS BY EVERYONE: DRAW YOUR OWN.");
 #endif
     scr_row(20, PAL_HILITE);
+#ifdef HAS_QUIT
+    centre(20, "PRESS " TXT_FIRE " (ESC: LEAVE)");
+#else
     centre(20, "PRESS " TXT_FIRE);
+#endif
     scr_show();
     do {
         tick();
     } while (!ev_btn && ev_key == KEY_NONE);
+#ifdef HAS_QUIT
+    if (ev_key == KEY_ESC)
+        plat_quit();
+#endif
     snd_cue(UI_GO);
 }
 

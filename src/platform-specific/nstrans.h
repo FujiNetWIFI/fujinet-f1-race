@@ -19,6 +19,14 @@
 void ns_idle(void);             /* the mailbox's next step, if no bytes wait to be taken apart */
 #endif
 
+#ifdef APPLE2GS
+#define NST_SEND
+/* Each look at the link holds the machine, so the loop says when: a look,
+ * if it is time for one (src/apple2gs/link.s). */
+#define NST_POLL
+void nst_poll(void);
+#endif
+
 #ifndef __CC65__
 #define __fastcall__
 #endif

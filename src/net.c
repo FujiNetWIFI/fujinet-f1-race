@@ -297,6 +297,9 @@ uint8_t net_poll(void)
 #endif
     if (!link)
         return NET_LOST;
+#ifdef NST_POLL
+    nst_poll();
+#endif
     while ((n = nst_frame()) != 0) {
         quiet = q_ping = 0;
         said_quiet = 0;

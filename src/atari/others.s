@@ -14,7 +14,7 @@
 
         .include "tables.inc"
 
-.ifdef __ATARI7800__
+.if .defined(__ATARI7800__) .or .defined(APPLE2GS)
 MAX_CARS = 7
 .else
 MAX_CARS = 4

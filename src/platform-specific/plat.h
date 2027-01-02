@@ -50,6 +50,13 @@ extern uint8_t auto_gas;
 #define TWO_BUTTONS
 #define TXT_GAS_BUTTON "GAS: BUTTON 2"
 extern uint8_t auto_gas;
+#elif defined(APPLE2GS)
+/* The stick's second button, or Option, is the throttle, unless it is left
+ * to itself (G: src/apple2gs/run.s). */
+#define TWO_BUTTONS
+#define TXT_GAS_BUTTON "GAS: OPTION"
+#define HAS_QUIT                /* ESC on the title is back to ProDOS */
+extern uint8_t auto_gas;
 #endif
 extern volatile uint8_t vbi_count;  /* +1 each display frame */
 
@@ -60,6 +67,8 @@ extern volatile uint8_t vbi_count;  /* +1 each display frame */
 #define PLAT_ID   4
 #elif defined(__ATARI5200__)
 #define PLAT_ID   2
+#elif defined(APPLE2GS)
+#define PLAT_ID   6
 #else
 #define PLAT_ID   1
 #endif
@@ -69,6 +78,9 @@ extern volatile uint8_t vbi_count;  /* +1 each display frame */
  * 7800 shows all seven. */
 #define PLAT_CAPS CAP_BOARDS
 #if defined(__ATARI7800__)
+#define MAX_CARS  7
+#define SNAP_RATE 6
+#elif defined(APPLE2GS)
 #define MAX_CARS  7
 #define SNAP_RATE 6
 #elif defined(__NES__)          /* (the nearest four: two sprite palettes of two liveries) */

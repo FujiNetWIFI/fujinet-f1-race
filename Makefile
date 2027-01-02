@@ -1,6 +1,6 @@
 # FujiNet F1 Racer
 
-.PHONY: test f1d web look run vet editor-test gen-atari atari gen-atari48 atari48 gen-atari5200 atari5200 gen-atari7800 atari7800 gen-nes nes gen-sms sms atari2600 FORCE
+.PHONY: test f1d web look run vet editor-test gen-atari atari gen-atari48 atari48 gen-atari5200 atari5200 gen-atari7800 atari7800 gen-nes nes gen-sms sms atari2600 gen-apple2gs apple2gs FORCE
 
 FUJINET_LIB = 5.1.0
 PYTHON ?= python3
@@ -115,5 +115,23 @@ atari2600: gen/server.h
 	LINKED=1 PAL=1 SERVER=$$(cat gen/server) OUT=build/a26pal tools/a26/spike.sh
 	cp build/a26/spike.bin r2r/atari2600/f1.bin
 	cp build/a26pal/spike.bin r2r/atari2600/f1-pal.bin
+
+# The Apple IIgs (src/apple2gs): a ProDOS disk, drawn in Super Hi-Res (cc65
+# and the 65816, tools/apple2gs/build.mk). Its code for the rows of road, its
+# pictures and tables are the server's own (server/cmd/gsgen).
+gen-apple2gs: gen/server.h
+	cd server && go run ./cmd/gsgen -o ../gen/apple2gs
+
+_cache/fujinet-lib/$(FUJINET_LIB)-apple2/fujinet-apple2-$(FUJINET_LIB).lib:
+	@mkdir -p _cache/fujinet-lib/$(FUJINET_LIB)-apple2
+	curl -L -o _cache/fujinet-lib/apple2.zip https://github.com/FujiNetWIFI/fujinet-lib/releases/download/v$(FUJINET_LIB)/fujinet-lib-apple2-$(FUJINET_LIB).zip
+	cd _cache/fujinet-lib/$(FUJINET_LIB)-apple2 && unzip -o ../apple2.zip
+
+_cache/apple2/PRODOS8-2.4.3.po:
+	@mkdir -p _cache/apple2
+	curl -L -o $@ https://releases.prodos8.com/ProDOS_2_4_3.po
+
+apple2gs: gen-apple2gs _cache/fujinet-lib/$(FUJINET_LIB)-apple2/fujinet-apple2-$(FUJINET_LIB).lib _cache/apple2/PRODOS8-2.4.3.po
+	defoogi make -f tools/apple2gs/build.mk FUJINET_LIB=$(FUJINET_LIB) $(if $(TEST),TEST=$(TEST)) $(if $(XFLAGS),XFLAGS="$(XFLAGS)")
 
 FORCE:
