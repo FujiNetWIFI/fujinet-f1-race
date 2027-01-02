@@ -43,6 +43,7 @@ The server is `fujinet.online:9918`, and the game is in the FujiNet Lobby
     tnfs://apps.irata.online/fujinet-f1/nes/f1.nes
     tnfs://apps.irata.online/fujinet-f1/sms/f1.sms
     tnfs://apps.irata.online/fujinet-f1/atari2600/f1.bin   (f1-pal.bin for a PAL console)
+    tnfs://apps.irata.online/fujinet-f1/apple2/f1.po       (an Apple IIgs)
 
 A room's host picks the circuit, the laps, how many of the other cars the
 server drives and how well, and whether a qualifying lap sets the grid.
