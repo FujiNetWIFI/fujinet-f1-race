@@ -74,6 +74,13 @@ extern uint8_t auto_gas;
 #define TWO_BUTTONS
 #define TXT_GAS_BUTTON "GAS: BUTTON 2"
 extern uint8_t auto_gas;
+#elif defined(__MSDOS__)
+/* CTRL, or the stick's second button, is the throttle, unless it is left to
+ * itself (G: src/msdos/run.c). */
+#define TWO_BUTTONS
+#define TXT_GAS_BUTTON "GAS: CTRL"
+#define HAS_QUIT                /* ESC on the title is back to the FujiNet lobby */
+extern uint8_t auto_gas;
 #endif
 extern volatile uint8_t vbi_count;  /* +1 each display frame */
 
@@ -88,6 +95,8 @@ extern volatile uint8_t vbi_count;  /* +1 each display frame */
 #define PLAT_ID   6
 #elif defined(APPLE2)
 #define PLAT_ID   5
+#elif defined(__MSDOS__)
+#define PLAT_ID   11
 #else
 #define PLAT_ID   1
 #endif
@@ -100,6 +109,9 @@ extern volatile uint8_t vbi_count;  /* +1 each display frame */
 #define MAX_CARS  7
 #define SNAP_RATE 6
 #elif defined(APPLE2GS)
+#define MAX_CARS  7
+#define SNAP_RATE 6
+#elif defined(__MSDOS__)
 #define MAX_CARS  7
 #define SNAP_RATE 6
 #elif defined(APPLE2)           /* (the nearest four: a picture is an eightieth of a second's work each) */

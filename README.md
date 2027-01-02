@@ -24,11 +24,11 @@ each client where the other cars are.
   and a 48K 400 or 800 each get their own build from it), the Atari 5200
   (a 128K Super Cart), the Atari 7800 (a 128K SuperGame), the NES (MMC3),
   the Sega Master System (a 128K cartridge), the Atari 2600 (the FujiNet
-  cartridge's 32K, NTSC and PAL), and the Apple IIgs and every other Apple II with 64K (one
-  ProDOS disk: Super Hi-Res, double hi-res, hi-res) are here and play: docs/ATARI.md, docs/ATARI5200.md, docs/ATARI7800.md, docs/NES.md,
-  docs/SMS.md, docs/ATARI2600.md, docs/APPLE2GS.md, docs/APPLE2.md.
+  cartridge's 32K, NTSC and PAL), the Apple IIgs and every other Apple II with 64K (one
+  ProDOS disk: Super Hi-Res, double hi-res, hi-res), and the PC with a VGA or an MCGA are here and play: docs/ATARI.md, docs/ATARI5200.md, docs/ATARI7800.md, docs/NES.md,
+  docs/SMS.md, docs/ATARI2600.md, docs/APPLE2GS.md, docs/APPLE2.md, docs/MSDOS.md.
   To come: Coleco Adam, ColecoVision and MSX; Color Computer 1, 2 and 3; IBM
-  PC (CGA, PCjr and Tandy, VGA); ZX Spectrum; Intellivision; Astrocade;
+  PC (CGA, PCjr and Tandy); ZX Spectrum; Intellivision; Astrocade;
   Channel F; Arcadia 2001; Odyssey 2; Studio II; Heathkit H89; Challenger
   1P.
 
@@ -51,7 +51,7 @@ No FujiNet cartridge for the 7800, the NES or the Master System has been
 built yet: their clients have run in emulators only (FujiNet Go Atari
 7800, NES and SMS, MAME). The 2600's has been tested
 in FujiNet Go 2600's Stella only, the IIgs's in GSplus, the other
-Apple IIs' in FujiNet Go Apple II's core.
+Apple IIs' in FujiNet Go Apple II's core, the PC's in MAME, DOSBox and 86Box.
 
 The game is our own: the mechanics are the genre's (a road seen from behind
 the car, a qualifying lap, gears), the circuits, the cars, the signs, the
@@ -78,6 +78,7 @@ is slow; a sign or a tree wrecks the car for two and a half seconds.
     make sms        r2r/sms/f1.sms
     make atari2600  r2r/atari2600/f1.bin and f1-pal.bin (Macroassembler AS in ~/asl)
     make apple2     r2r/apple2/f1.po (the IIgs's program too)
+    make msdos      build/msdos/f1.img
                     (SERVER=host:port: the server an image asks for with no
                     room from the Lobby; TEST=1: a rig's build with no server)
     make test       the server's tests

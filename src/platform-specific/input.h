@@ -30,6 +30,9 @@
 #elif defined(__SMS__)
 #define TXT_ESC    "2+PAUSE"
 #define TXT_RETURN "PAUSE"
+#elif defined(__MSDOS__)
+#define TXT_ESC    "ESC"
+#define TXT_RETURN "ENTER"
 #else
 #define TXT_ESC    "ESC"
 #define TXT_RETURN "RETURN"
@@ -40,7 +43,7 @@
 #elif defined(__SMS__)
 #define TXT_FIRE   "1"
 #define TXT_STICK  "PAD"
-#elif defined(APPLE2GS) || defined(APPLE2)
+#elif defined(APPLE2GS) || defined(APPLE2) || defined(__MSDOS__)
 #define TXT_FIRE   "SPACE"
 #define TXT_STICK  "ARROWS"
 #else

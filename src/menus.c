@@ -50,6 +50,11 @@ void title(void)
     centre(13, "UP: A LOWER GEAR.  DOWN: A HIGHER.");
     centre(14, "COMMAND, SPACE, OR BUTTON 1: BRAKE.");
     centre(15, "G: THE GAS BY HAND (OPTION, BUTTON 2).");
+#elif defined(__MSDOS__)
+    centre(12, "ARROWS OR STICK: STEER.");
+    centre(13, "UP: A LOWER GEAR.  DOWN: A HIGHER.");
+    centre(14, "SPACE OR BUTTON 1: BRAKE.");
+    centre(15, "G: THE GAS BY HAND (CTRL, BUTTON 2).");
 #else
     centre(14, "STICK: STEER.  FIRE: BRAKE.");
     centre(15, "FORWARD: A LOWER GEAR.  BACK: A HIGHER.");

@@ -17,14 +17,18 @@
 #include "race.h"
 #include "plat.h"
 #include "input.h"
+#ifdef __MSDOS__
+#include "msdos.h"
+#else
 #include "atari.h"
+#endif
 #include "sound.h"
 
 extern const uint8_t test_tracks[], test_at_lo[], test_at_hi[], test_len_lo[], test_len_hi[], test_count;
 extern uint8_t race_hold;
 
 uint8_t test_cmd, test_done;
-#if defined(APPLE2GS) || defined(APPLE2)
+#if defined(APPLE2GS) || defined(APPLE2) || defined(__MSDOS__)
 #define calib() ((void)0)       /* (its engine times itself: engine.s, WHEN) */
 #else
 void calib(void);               /* calib.s */
@@ -137,6 +141,11 @@ int main(void)
         car_wheel = 0;
         car_gear = car_wreck = car_laps = 0;
         race_ctl = RACE_GO;
+#ifdef __MSDOS__
+        hud_enter();
+        hud_lap(2, 5);
+        hud_place(3, 8);
+#endif
         race_enter();
         snd_race(1);
         test_done = 0;

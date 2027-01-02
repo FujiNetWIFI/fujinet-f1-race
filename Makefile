@@ -1,6 +1,6 @@
 # FujiNet F1 Racer
 
-.PHONY: test f1d web look run vet editor-test gen-atari atari gen-atari48 atari48 gen-atari5200 atari5200 gen-atari7800 atari7800 gen-nes nes gen-sms sms atari2600 gen-apple2gs apple2gs gen-apple2 apple2 FORCE
+.PHONY: test f1d web look run vet editor-test gen-atari atari gen-atari48 atari48 gen-atari5200 atari5200 gen-atari7800 atari7800 gen-nes nes gen-sms sms atari2600 gen-apple2gs apple2gs gen-apple2 apple2 gen-msdos msdos FORCE
 
 FUJINET_LIB = 5.1.0
 PYTHON ?= python3
@@ -149,5 +149,19 @@ apple2: gen-apple2 apple2gs
 	$(call A2PACK,$(A2)/h/f1) ../$(A2)/h/f1.kerb@0x1A00
 	$(call A2PACK,$(A2)/d/f1) ../$(A2)/d/f1.auxl@0x0800 ../$(A2)/d/f1.aux@0x6000
 	defoogi make -f tools/apple2/disk.mk $(if $(TEST),TEST=$(TEST))
+
+# MS-DOS (src/msdos): a program for a VGA or an MCGA, and the disk (Open
+# Watcom, tools/msdos/build.mk). The pictures and tables are the server's
+# own (server/cmd/pcgen).
+gen-msdos: gen/server.h
+	cd server && go run ./cmd/pcgen -o ../gen/msdos
+
+_cache/fujinet-lib/$(FUJINET_LIB)-msdos/fujinet-msdos-$(FUJINET_LIB).lib:
+	@mkdir -p _cache/fujinet-lib/$(FUJINET_LIB)-msdos
+	curl -L -o _cache/fujinet-lib/msdos.zip https://github.com/FujiNetWIFI/fujinet-lib/releases/download/v$(FUJINET_LIB)/fujinet-lib-msdos-$(FUJINET_LIB).zip
+	unzip -q -o -d _cache/fujinet-lib/$(FUJINET_LIB)-msdos _cache/fujinet-lib/msdos.zip
+
+msdos: gen-msdos _cache/fujinet-lib/$(FUJINET_LIB)-msdos/fujinet-msdos-$(FUJINET_LIB).lib
+	defoogi make -j4 -f tools/msdos/build.mk FUJINET_LIB=$(FUJINET_LIB) $(if $(TEST),TEST=$(TEST)) $(if $(AUTO),AUTO=$(AUTO)) $(if $(XFLAGS),XFLAGS="$(XFLAGS)")
 
 FORCE:

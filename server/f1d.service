@@ -18,6 +18,7 @@ Environment=F1_CLIENT_ATARI7800=tnfs://apps.irata.online/fujinet-f1/atari7800/f1
 Environment=F1_CLIENT_NES=tnfs://apps.irata.online/fujinet-f1/nes/f1.nes
 Environment=F1_CLIENT_SMS=tnfs://apps.irata.online/fujinet-f1/sms/f1.sms
 Environment=F1_CLIENT_APPLE2=tnfs://apps.irata.online/fujinet-f1/apple2/f1.po
+Environment=F1_CLIENT_MSDOS=tnfs://apps.irata.online/fujinet-f1/msdos/f1.img
 StateDirectory=f1d
 DynamicUser=yes
 Restart=on-failure

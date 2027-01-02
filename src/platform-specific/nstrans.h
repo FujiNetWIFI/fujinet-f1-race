@@ -27,6 +27,10 @@ void ns_idle(void);             /* the mailbox's next step, if no bytes wait to 
 void nst_poll(void);
 #endif
 
+#ifdef __MSDOS__
+#define NST_SEND
+#endif
+
 #ifndef __CC65__
 #define __fastcall__
 #endif

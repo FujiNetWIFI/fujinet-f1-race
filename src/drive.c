@@ -216,7 +216,7 @@ void drive_event(uint8_t ev)
     case RUN_TICK:
         racing = my_seat < SEATS && (SEAT_FLAGS(my_seat) & SEAT_RACING);
         field = racers();
-        if (lamps == 6 && (clk_min || clk_sec >= 2))    /* the green has been seen */
+        if (lamps != 7 && (clk_min || clk_sec >= 2))    /* the green has been seen (or its word was lost) */
             lit(7);
         break;
     }

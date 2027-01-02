@@ -7,6 +7,8 @@
 #include "race.h"
 #ifdef APPLE2GS                 /* (this folder's own would be found first) */
 #include "../apple2gs/atari.h"
+#elif defined(__MSDOS__)
+#include "msdos.h"
 #elif defined(APPLE2)
 #include "../apple2/atari.h"
 #else
