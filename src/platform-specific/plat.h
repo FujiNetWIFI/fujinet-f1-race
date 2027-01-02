@@ -4,6 +4,17 @@
 
 #include <stdint.h>
 
+/* On the Apple II the screens' code is where the picture is, by turns
+ * (src/apple2/start.s): what only they call, and nothing in a race, is
+ * between these. */
+#ifdef APPLE2
+#define UI_CODE     _Pragma("code-name (push, \"UICODE\")") _Pragma("rodata-name (push, \"UICODE\")")
+#define UI_CODE_END _Pragma("code-name (pop)") _Pragma("rodata-name (pop)")
+#else
+#define UI_CODE
+#define UI_CODE_END
+#endif
+
 #ifndef __CC65__
 #define __fastcall__            /* (cc65's: other compilers pass arguments their own way) */
 #endif
@@ -57,6 +68,12 @@ extern uint8_t auto_gas;
 #define TXT_GAS_BUTTON "GAS: OPTION"
 #define HAS_QUIT                /* ESC on the title is back to ProDOS */
 extern uint8_t auto_gas;
+#elif defined(APPLE2)
+/* The stick's second button, or Solid-Apple, is the throttle, unless it is
+ * left to itself (G: src/apple2gs/run.s). */
+#define TWO_BUTTONS
+#define TXT_GAS_BUTTON "GAS: BUTTON 2"
+extern uint8_t auto_gas;
 #endif
 extern volatile uint8_t vbi_count;  /* +1 each display frame */
 
@@ -69,6 +86,8 @@ extern volatile uint8_t vbi_count;  /* +1 each display frame */
 #define PLAT_ID   2
 #elif defined(APPLE2GS)
 #define PLAT_ID   6
+#elif defined(APPLE2)
+#define PLAT_ID   5
 #else
 #define PLAT_ID   1
 #endif
@@ -82,6 +101,9 @@ extern volatile uint8_t vbi_count;  /* +1 each display frame */
 #define SNAP_RATE 6
 #elif defined(APPLE2GS)
 #define MAX_CARS  7
+#define SNAP_RATE 6
+#elif defined(APPLE2)           /* (the nearest four: a picture is an eightieth of a second's work each) */
+#define MAX_CARS  4
 #define SNAP_RATE 6
 #elif defined(__NES__)          /* (the nearest four: two sprite palettes of two liveries) */
 #define MAX_CARS  4

@@ -144,6 +144,7 @@ static void send_credit(void)
     send(C_CREDIT, &credited, 1);
 }
 
+UI_CODE
 uint8_t net_open(void)
 {
     if (link)
@@ -185,6 +186,7 @@ void net_hello(void)
     hello_frame();
 }
 
+UI_CODE_END
 static void drop(void)
 {
     nst_close();
@@ -393,6 +395,7 @@ uint8_t net_upkeep(uint8_t frames)
 #pragma code-name (push, "OVLCODE")
 #pragma rodata-name (push, "OVLRODATA")
 #endif
+UI_CODE
 /* The room list (blocking): asked again until it comes. */
 uint8_t net_rooms(void)
 {
@@ -435,6 +438,7 @@ void net_act(uint8_t act, uint8_t a, uint16_t b)
     send(C_ACTION, last_act, 5);
 }
 
+UI_CODE_END
 void net_close(void)
 {
     if (link) {

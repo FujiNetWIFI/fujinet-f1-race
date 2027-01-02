@@ -24,10 +24,10 @@ each client where the other cars are.
   and a 48K 400 or 800 each get their own build from it), the Atari 5200
   (a 128K Super Cart), the Atari 7800 (a 128K SuperGame), the NES (MMC3),
   the Sega Master System (a 128K cartridge), the Atari 2600 (the FujiNet
-  cartridge's 32K, NTSC and PAL) and the Apple IIgs (a ProDOS disk) are here
-  and play: docs/ATARI.md, docs/ATARI5200.md, docs/ATARI7800.md, docs/NES.md,
-  docs/SMS.md, docs/ATARI2600.md, docs/APPLE2GS.md. To come: Apple II (hi-res,
-  double hi-res); Coleco Adam, ColecoVision and MSX; Color Computer 1, 2 and 3; IBM
+  cartridge's 32K, NTSC and PAL), and the Apple IIgs and every other Apple II with 64K (one
+  ProDOS disk: Super Hi-Res, double hi-res, hi-res) are here and play: docs/ATARI.md, docs/ATARI5200.md, docs/ATARI7800.md, docs/NES.md,
+  docs/SMS.md, docs/ATARI2600.md, docs/APPLE2GS.md, docs/APPLE2.md.
+  To come: Coleco Adam, ColecoVision and MSX; Color Computer 1, 2 and 3; IBM
   PC (CGA, PCjr and Tandy, VGA); ZX Spectrum; Intellivision; Astrocade;
   Channel F; Arcadia 2001; Odyssey 2; Studio II; Heathkit H89; Challenger
   1P.
@@ -43,14 +43,15 @@ The server is `fujinet.online:9918`, and the game is in the FujiNet Lobby
     tnfs://apps.irata.online/fujinet-f1/nes/f1.nes
     tnfs://apps.irata.online/fujinet-f1/sms/f1.sms
     tnfs://apps.irata.online/fujinet-f1/atari2600/f1.bin   (f1-pal.bin for a PAL console)
-    tnfs://apps.irata.online/fujinet-f1/apple2/f1.po       (an Apple IIgs)
+    tnfs://apps.irata.online/fujinet-f1/apple2/f1.po       (an Apple II, II+, IIe, IIc or IIgs)
 
 A room's host picks the circuit, the laps, how many of the other cars the
 server drives and how well, and whether a qualifying lap sets the grid.
 No FujiNet cartridge for the 7800, the NES or the Master System has been
 built yet: their clients have run in emulators only (FujiNet Go Atari
 7800, NES and SMS, MAME). The 2600's has been tested
-in FujiNet Go 2600's Stella only, the IIgs's in GSplus.
+in FujiNet Go 2600's Stella only, the IIgs's in GSplus, the other
+Apple IIs' in FujiNet Go Apple II's core.
 
 The game is our own: the mechanics are the genre's (a road seen from behind
 the car, a qualifying lap, gears), the circuits, the cars, the signs, the
@@ -76,7 +77,7 @@ is slow; a sign or a tree wrecks the car for two and a half seconds.
     make nes        r2r/nes/f1.nes
     make sms        r2r/sms/f1.sms
     make atari2600  r2r/atari2600/f1.bin and f1-pal.bin (Macroassembler AS in ~/asl)
-    make apple2gs   r2r/apple2gs/f1.po
+    make apple2     r2r/apple2/f1.po (the IIgs's program too)
                     (SERVER=host:port: the server an image asks for with no
                     room from the Lobby; TEST=1: a rig's build with no server)
     make test       the server's tests

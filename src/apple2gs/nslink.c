@@ -20,6 +20,7 @@ int8_t sp_status_nw(uint8_t dest, uint8_t statcode);
 extern uint8_t nst_is_open, nst_gone, nst_garble;       /* link.s */
 void nst_reset(void);
 
+UI_CODE
 static char dev[72];
 
 uint8_t nst_open(const char *host, uint16_t port)
@@ -56,6 +57,7 @@ uint8_t nst_open(const char *host, uint16_t port)
     nst_send(0);                /* (a 0: it ends whatever came before) */
     return 1;
 }
+UI_CODE_END
 
 void nst_close(void)
 {

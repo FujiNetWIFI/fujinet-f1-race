@@ -1,6 +1,6 @@
 # FujiNet F1 Racer
 
-.PHONY: test f1d web look run vet editor-test gen-atari atari gen-atari48 atari48 gen-atari5200 atari5200 gen-atari7800 atari7800 gen-nes nes gen-sms sms atari2600 gen-apple2gs apple2gs FORCE
+.PHONY: test f1d web look run vet editor-test gen-atari atari gen-atari48 atari48 gen-atari5200 atari5200 gen-atari7800 atari7800 gen-nes nes gen-sms sms atari2600 gen-apple2gs apple2gs gen-apple2 apple2 FORCE
 
 FUJINET_LIB = 5.1.0
 PYTHON ?= python3
@@ -133,5 +133,21 @@ _cache/apple2/PRODOS8-2.4.3.po:
 
 apple2gs: gen-apple2gs _cache/fujinet-lib/$(FUJINET_LIB)-apple2/fujinet-apple2-$(FUJINET_LIB).lib _cache/apple2/PRODOS8-2.4.3.po
 	defoogi make -f tools/apple2gs/build.mk FUJINET_LIB=$(FUJINET_LIB) $(if $(TEST),TEST=$(TEST)) $(if $(XFLAGS),XFLAGS="$(XFLAGS)")
+
+# The Apple II (src/apple2): hi-res for any of them, double hi-res for 128K,
+# and the disk, which has the IIgs's too. The pictures, the kerbs and the
+# tables are the server's own (server/cmd/a2gen); the programs are packed
+# (server/cmd/a2pack).
+A2     = build/apple2$(if $(filter 1,$(TEST)),-test,)
+A2PACK = cd server && go run ./cmd/a2pack -lbl ../$(1).lbl -main ../$(1).main -lc ../$(1).lc -ui ../$(1).ui -o ../$(1).bin
+
+gen-apple2: gen/server.h
+	cd server && go run ./cmd/a2gen -o ../gen/apple2
+
+apple2: gen-apple2 apple2gs
+	defoogi make -j4 -f tools/apple2/build.mk FUJINET_LIB=$(FUJINET_LIB) $(if $(TEST),TEST=$(TEST)) $(if $(XFLAGS),XFLAGS="$(XFLAGS)")
+	$(call A2PACK,$(A2)/h/f1) ../$(A2)/h/f1.kerb@0x1A00
+	$(call A2PACK,$(A2)/d/f1) ../$(A2)/d/f1.auxl@0x0800 ../$(A2)/d/f1.aux@0x6000
+	defoogi make -f tools/apple2/disk.mk $(if $(TEST),TEST=$(TEST))
 
 FORCE:

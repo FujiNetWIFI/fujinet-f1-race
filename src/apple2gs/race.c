@@ -6,7 +6,13 @@
 #include <string.h>
 #include "race.h"
 #include "atari.h"
+#ifdef APPLE2GS
 #include "gs.h"
+#define HUD_NEW()
+#else                           /* (the other Apple IIs: src/apple2) */
+#include "a2.h"
+#include "sound.h"
+#endif
 #include "plat.h"
 
 #define TRACK ((uint8_t *)TRACK_ADDR)
@@ -101,10 +107,15 @@ uint8_t track_end(void)
     for (gn = 0; gn < thing_n; ++gn)            /* what can be hit: beside the road, and no grandstand */
         if ((things[gn][2] & 0x30) && (things[gn][2] & 7) != 3)
             TRACK[things[gn][0] | (uint16_t)things[gn][1] << 8] |= 0x80;
+#ifdef APPLE2GS
     gs_call(GS_REDO);
+#else
+    eng_reset();
+#endif
     return 1;
 }
 
+UI_CODE
 void race_init(void)
 {
     run_init();
@@ -121,6 +132,7 @@ extern uint8_t revs_on;
 #define MID 12                  /* the middle: its first cell, and how many */
 #define MIDS 16
 
+UI_CODE_END
 static void words(uint8_t row, uint8_t col, const char *s)
 {
     uint8_t *d = HUDROW + (row ? 40 : 0) + col;
@@ -128,9 +140,11 @@ static void words(uint8_t row, uint8_t col, const char *s)
         *d++ = (uint8_t)*s++ - 32;
 }
 
+UI_CODE
 void hud_enter(void)
 {
     memset(HUDROW, 0, 80);
+#ifdef APPLE2GS
     HUDROW[14] = G_YEL + 12;            /* TIME 0'00"00 */
     HUDROW[15] = G_YEL + 13;
     HUDROW[16] = G_YEL + 14;
@@ -138,14 +152,20 @@ void hud_enter(void)
     memset(HUDROW + 19, G_YEL, 7);
     HUDROW[20] = G_YEL + 10;
     HUDROW[23] = G_YEL + 11;
+#else
+    words(0, 14, "TIME 0'00\"00");
+#endif
     words(1, 3, "0 KM/H");
     words(1, 33, "GEAR 1");
     revs_on = 1;
+    HUD_NEW();
 }
 
+UI_CODE_END
 void __fastcall__ hud_lap(uint8_t lap, uint8_t of)
 {
     uint8_t *d = HUDROW + 1;
+    HUD_NEW();
     if (!of) {
         words(0, 1, "QUALIFYING");
         return;
@@ -165,6 +185,7 @@ void __fastcall__ hud_place(uint8_t place, uint8_t of)
 {
     static const char suffix[] = "STNDRDTH";
     uint8_t *d = HUDROW + 34, k;
+    HUD_NEW();
     if (!place) {
         memset(d, 0, 5);
         return;
@@ -187,6 +208,7 @@ void __fastcall__ hud_lamps(uint8_t lit)
         return;
     }
     revs_on = 0;
+    HUD_NEW();
     memset(HUDROW + 40 + MID, 0, MIDS);
     for (n = 0; n < 5; ++n)
         HUDROW[40 + 17 + n] = lit == 6 ? G_GREEN : n < lit ? G_RED : G_DARK;
@@ -194,12 +216,14 @@ void __fastcall__ hud_lamps(uint8_t lit)
 
 void __fastcall__ hud_say(const char *s)
 {
+    HUD_NEW();
     memset(HUDROW + 40 + MID, 0, MIDS);
     revs_on = !s;
     if (s)
         words(1, MID + (MIDS - strlen(s)) / 2, s);
 }
 
+#ifdef APPLE2GS
 void race_enter(void)
 {
     gs_call(GS_DARK);
@@ -222,3 +246,20 @@ void race_leave(void)
 {
     gs_call(GS_DARK);
 }
+#else
+void race_enter(void)
+{
+    eng_seat = race_livery & 7;
+    eng_theme = track_theme;
+    eng_enter();                        /* (the screens' code is gone from here: start.s) */
+    run_pose();
+    eng_draw();
+    run_pose();
+}
+
+void race_leave(void)
+{
+    text_on();
+    ui_back();
+}
+#endif

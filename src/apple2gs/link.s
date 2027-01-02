@@ -11,7 +11,9 @@
 ; counted (nst_taken): the server sends no more than 192 that we have not
 ; said we took, so the ring can't overflow.
 ;
+.ifdef APPLE2GS
         .setcpu "65816"
+.endif
         .export _nst_poll, _nst_frame, _nst_send, _nst_reset
         .export _nst_buf, _nst_tbuf, _nst_taken, _nst_is_open, _nst_gone, _nst_garble
         .export _nst_calls

@@ -40,7 +40,7 @@
 #elif defined(__SMS__)
 #define TXT_FIRE   "1"
 #define TXT_STICK  "PAD"
-#elif defined(APPLE2GS)
+#elif defined(APPLE2GS) || defined(APPLE2)
 #define TXT_FIRE   "SPACE"
 #define TXT_STICK  "ARROWS"
 #else

@@ -13,7 +13,12 @@
 #include <stdint.h>
 #include "input.h"
 #include "plat.h"
+#ifdef APPLE2GS
 #include "gs.h"
+#else                           /* (the other Apple IIs: src/apple2) */
+#include "a2.h"
+#define KEY_HOLD_II 12          /* a II has no "a key is down": a press lasts so many passes */
+#endif
 
 #define KBD     (*(volatile uint8_t *)0xC000)
 #define KBDSTRB (*(volatile uint8_t *)0xC010)
@@ -62,11 +67,23 @@ void input_poll(void)
         case 11: key_dir = IN_UP; break;
         case 10: key_dir = IN_DOWN; break;
         case ' ': key_btn = 1; break;
+#ifndef APPLE2GS                /* (a II's keyboard has no up and down) */
+        case 'A':
+        case 'Z':
+            key_dir = machine ? 0 : k == 'A' ? IN_UP : IN_DOWN;
+            break;
+#endif
         default: key_dir = 0;
         }
         key_latch = k == 127 ? KEY_BACK : k;
         key_hold = KEY_HOLD;
+#ifndef APPLE2GS
+        if (!machine)
+            key_hold = key_dir & (IN_LEFT | IN_RIGHT) ? KEY_HOLD_II : 1;
+    } else if (!machine || !(KBDSTRB & 0x80)) {
+#else
     } else if (!(KBDSTRB & 0x80)) {
+#endif
         if (key_hold)
             --key_hold;         /* (no "a key is down": a repeat may come) */
         else {

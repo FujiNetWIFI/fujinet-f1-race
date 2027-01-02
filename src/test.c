@@ -24,7 +24,7 @@ extern const uint8_t test_tracks[], test_at_lo[], test_at_hi[], test_len_lo[], t
 extern uint8_t race_hold;
 
 uint8_t test_cmd, test_done;
-#ifdef APPLE2GS
+#if defined(APPLE2GS) || defined(APPLE2)
 #define calib() ((void)0)       /* (its engine times itself: engine.s, WHEN) */
 #else
 void calib(void);               /* calib.s */

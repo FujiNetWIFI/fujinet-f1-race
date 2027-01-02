@@ -5,6 +5,9 @@
 .ifdef APPLE2GS                 ; (the Apple IIgs shares car.s and others.s: its own names)
         .include "hwgs.inc"
 .else
+.ifdef APPLE2                   ; (and the other Apple IIs)
+        .include "hwa2.inc"
+.else
 .ifdef __NES__                  ; (the NES shares car.s and others.s: its own names)
         .include "nes.inc"
 .else
@@ -197,6 +200,7 @@ NSTUBS    = 37          ; of them: the words', the sky's seven, the road's 29
 .macro  SEG_SPRRO
         SEG_RACERO
 .endmacro
+.endif
 .endif
 .endif
 .endif

@@ -13,12 +13,14 @@
 ; whose calls hold the machine for as long as they last; then the keys and
 ; the cars' steps, and the engine reckons the next picture.
 ;
+.ifdef APPLE2GS
         .setcpu "65816"
+.endif
         .export _race_run, _run_init, _run_pose
         .export _race_ctl, _race_steps, _race_touched, _race_hold, _race_drawn, _race_mine
         .export _green, _clk_min, _clk_sec, _clk_60, _clk_on, _car_steps, _run_len, _run_heard, _run_every
         .export _auto_gas, _revs_on
-        .import _car_step, _others_step, _plat_ticks, _gs_call, _joy_read, _joy_on, _joy_cx, _joy_cy, snd_pitch
+        .import _car_step, _others_step, _plat_ticks, _joy_read, _joy_on, _joy_cx, _joy_cy, snd_pitch
         .import _o_n, _o_seat, _o_flags, _o_slice_lo, _o_slice_hi, _o_frac_lo, _o_frac_hi
         .import _o_speed_lo, _o_speed_hi, _o_lat, _o_wheel, _frame_count
         .import revs_at
@@ -32,11 +34,36 @@ _ns_fbuf = _nst_buf
 _ns_tbuf = _nst_tbuf
 _ns_send = _nst_send
 .endif
+
+; the engine: the next picture reckoned; the one reckoned drawn
+.macro  THINK
+.ifdef APPLE2GS
+        lda     #E_THINK
+        jsr     _gs_call
+.else
+        jsr     _eng_think
+.endif
+.endmacro
+.macro  DRAW
+.ifdef APPLE2GS
+        lda     #E_DRAW         ; (it waits for the blank)
+        jsr     _gs_call
+.else
+        jsr     _eng_draw
+        jsr     clk_worked
+.endif
+.endmacro
 .ifdef RIG_AUTO
         .import _race_auto, _rig_stick
         .export _rig_stop
 .endif
+.ifdef APPLE2GS
+        .import _gs_call
         .include "gs.inc"
+.else                           ; (the other Apple IIs: src/apple2)
+        .include "hwa2.inc"
+        .import _eng_think, _eng_draw, _eng_pose, _eng_turn, draw_page, clk_server, clk_start, clk_worked, _machine, _clk_mode, _frame_tick, rows_done
+.endif
         .include "tables.inc"
 
 RUN_FRAME = 1           ; (race.h has the same)
@@ -56,7 +83,11 @@ DO_UP     = 4
 DO_DOWN   = 8
 STEER_MAX = 32
 SAY_EVERY = 6           ; steps between our words to the server
+.ifdef APPLE2GS
 MAX_CARS  = 7           ; (plat.h has the same)
+.else
+MAX_CARS  = 4
+.endif
 G_PHASE   = 2           ; a moment's bytes (proto.h)
 G_GREEN   = 3
 G_PLACE   = 8
@@ -107,6 +138,10 @@ seen:   .res 3          ; the last moment's phase and lamps, place, laps
 count:  .res 1
 kdir:   .res 1          ; what the keys hold: the wheel,
 kbrake: .res 1          ; the brakes,
+.ifndef APPLE2GS
+akd:    .res 1          ; the machine has said that a key is held
+kat:    .res 1          ; when the last was pushed
+.endif
 kgear:  .res 1          ; a gear pushed this frame (DO_*),
 klast:  .res 1          ; and the last key, until every key is let go
 jdir:   .res 1          ; the stick's wheel
@@ -201,9 +236,12 @@ _run_pose:
         sta     jdir
         sta     jgear
         jsr     _plat_ticks     ; (what has gone by until now is not the race's)
+.ifndef APPLE2GS
+        jsr     clk_start
+.endif
         jsr     pose
-        lda     #E_THINK
-        jmp     _gs_call
+        THINK
+        rts
 
 ; uint8_t race_run(void): frames, until there is something for C (RUN_*)
 _race_run:
@@ -222,8 +260,7 @@ frame:
 :       lda     _rig_stop       ; (a rig's build: a whole picture, to be looked at)
         bne     :-
 .endif
-        lda     #E_DRAW         ; (it waits for the blank)
-        jsr     _gs_call
+        DRAW
         inc     _race_drawn
         bne     :+
         inc     _race_drawn+1
@@ -279,8 +316,9 @@ quiet:  sec
 keys:   lda     #0
         sta     kgear
         lda     KBD
-        bpl     @none
-        bit     KBDSTRB
+        bmi     :+
+        jmp     @none
+:       bit     KBDSTRB
         and     #$7F
         cmp     #'a'
         bcc     :+
@@ -298,16 +336,34 @@ keys:   lda     #0
         lda     #<(-STEER_MAX)
         bne     @wheel          ; (always)
 :       cmp     #21
-        bne     :+
+        bne     @nowh
         lda     #STEER_MAX
-@wheel: sta     kdir
-        bne     @took           ; (always)
-:       cmp     #' '
+@wheel:
+.ifndef APPLE2GS
+        ldx     _machine        ; (a II cannot say that a key is let go: the other arrow does)
+        bne     @wh
+        ldx     kdir
+        beq     @wh
+        cmp     kdir
+        beq     @wh
+        lda     #0
+@wh:
+.endif
+        sta     kdir
+        jmp     @took
+@nowh:  cmp     #' '
         bne     :+
         sta     kbrake
         beq     @took
         bne     @took
-:       cpy     klast           ; (the keyboard's own repeat is not a push)
+:
+.ifndef APPLE2GS
+        ldx     _machine
+        bne     @iie
+        stx     kbrake
+@iie:
+.endif
+        cpy     klast           ; (the keyboard's own repeat is not a push)
         beq     @took
         ldx     #DO_DOWN
         cmp     #11
@@ -329,9 +385,33 @@ keys:   lda     #0
         bne     @took           ; (always)
 @gear:  stx     kgear
 @took:  sty     klast
+.ifndef APPLE2GS
+        lda     _frame_count
+        sta     kat
+.endif
         jmp     stick
-@none:  lda     KBDSTRB
+@none:
+.ifndef APPLE2GS
+        lda     _machine
+        bne     @akd
+        sta     klast           ; (a II's key is a push each time; Space's brakes are on till another)
+        jmp     stick
+@akd:   lda     KBDSTRB
+        bpl     @up
+        sta     akd
+        jmp     stick
+@up:    lda     akd             ; (a machine that never says a key is held, as emulators' may
+        bne     @off            ;  not: a push lasts a fifth of a second)
+        sec
+        lda     _frame_count
+        sbc     kat
+        cmp     #12
+        bcc     stick
+@off:
+.else
+        lda     KBDSTRB
         bmi     stick
+.endif
         lda     #0              ; every key let go
         sta     kdir
         sta     kbrake
@@ -344,10 +424,12 @@ keys:   lda     #0
 ; frame.
 stick:  lda     _joy_on
         beq     @nojoy
+.ifdef APPLE2GS
         lda     jskip
         eor     #1
         sta     jskip
         bne     @nojoy
+.endif
         jsr     _joy_read
         sec
         lda     _joy_x
@@ -455,7 +537,20 @@ drive:  jsr     _plat_ticks
         sta     _race_touched
         lda     left
         beq     @stood
-@step:  lda     _race_ctl
+@step:
+.ifndef APPLE2GS
+        lda     _clk_mode       ; (the blank's flag is a //e's clock: looked at often)
+        bne     :+
+        jsr     _frame_tick
+:       cmp     #4              ; (and the clock that counts the work counts this)
+        bne     :+
+        lda     rows_done
+        adc     #3-1            ; (the carry is set)
+        bcs     :+
+        sta     rows_done
+:
+.endif
+        lda     _race_ctl
         lsr     a               ; RACE_GO
         bcc     @stand
         jsr     _car_step
@@ -494,8 +589,7 @@ drive:  jsr     _plat_ticks
         sta     _car_wheel
 @own:   jsr     upkeep
         jsr     pose
-        lda     #E_THINK
-        jsr     _gs_call
+        THINK
         jmp     _race_run
 
 ; how the car leans, and its tyres' turn, for the engine
@@ -509,13 +603,23 @@ pose:   ldx     #2
 @neg:   cmp     #<(-8)
         bcs     @p
         ldx     #0
-@p:     stx     GDP+POSE
+@p:
+.ifdef APPLE2GS
+        stx     GDP+POSE
         lda     #0
         ldx     _car_speed+1
         beq     :+
         lda     _frame_count
         and     #2
 :       sta     GDP+TURN
+.else
+        stx     _eng_pose
+        lda     #0              ; (a page has its own turn of them: they roll, and neither is drawn again)
+        ldx     _car_speed+1
+        beq     :+
+        lda     draw_page
+:       sta     _eng_turn
+.endif
         rts
 
 ; ---- what the steps bring ---------------------------------------------------
@@ -649,12 +753,21 @@ words:  lda     _clk_on
 @m:     clc
         adc     #G_YELLOW
         sta     HUD + 19
+.ifndef APPLE2GS
+        lda     #3              ; (a row that has changed is said to have: a bit for each page)
+        sta     _hud_new
+.endif
 @speed: inc     hudn
         lda     hudn
         and     #3
         beq     :+
         jmp     @gear
-:       ; km/h: the speed's 27/1024ths (136.5 is a metre a second): its top
+:
+.ifndef APPLE2GS
+        lda     #3
+        sta     _hud_new+1
+.endif
+        ; km/h: the speed's 27/1024ths (136.5 is a metre a second): its top
         ; ten bits, times 27, a sixteenth of that
         lda     _car_speed
         asl     a
@@ -741,6 +854,13 @@ words:  lda     _clk_on
 @gear:  lda     _car_gear
         clc
         adc     #DIGIT + 1
+.ifndef APPLE2GS
+        cmp     HUD + 40 + 38
+        beq     :+
+        ldx     #3
+        stx     _hud_new+1
+:
+.endif
         sta     HUD + 40 + 38
         lda     hudn
         and     #3
@@ -751,7 +871,12 @@ words:  lda     _clk_on
 @x:     rts
 
 ; The revs: twelve lights, two to a cell, by the speed in this gear
-revs:   lda     _car_gear       ; times 24
+revs:
+.ifndef APPLE2GS
+        lda     #3
+        sta     _hud_new+1
+.endif
+        lda     _car_gear       ; times 24
         asl     a
         asl     a
         asl     a
@@ -851,7 +976,12 @@ moment: lda     _run_len
         bcs     @ok
         clc
         rts
-@ok:    ldx     #G_CARS - 1
+@ok:
+.ifndef APPLE2GS
+        lda     _ns_fbuf+1      ; (the server's count of sixtieths: the clock is put right by it)
+        jsr     clk_server
+.endif
+        ldx     #G_CARS - 1
 @h:     lda     _ns_fbuf+1,x
         sta     _snap,x
         dex

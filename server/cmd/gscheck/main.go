@@ -23,7 +23,7 @@ import (
 	"path/filepath"
 
 	"fujif1/internal/look"
-	"fujif1/internal/road"
+	"fujif1/internal/scenes"
 	"fujif1/internal/track"
 	"fujif1/tracks"
 )
@@ -103,99 +103,16 @@ func rows(dir string) {
 	fmt.Printf("%d screens of %d rows: %d rows wrong\n", shots, look.GsN, bad)
 }
 
-// place is a place the car is stood: a circuit, a slice and its fraction's
-// top byte, and across the road; and the other cars about it.
-type place struct {
-	track, slice, frac, lat int
-	cars                    []look.Car
-}
-
-// places: the line, a straight, each sharp bend from before it to its
-// middle, the edges of the road and beyond; then other cars about the
-// player's: beside it, just in front, a row of them, two abreast, on the
-// grass, far off, and all seven.
-const nearest = -1 // (a set's car: on the picture's nearest row)
-
-func places(all []*track.Track) []place {
-	var out []place
-	for n, t := range all {
-		out = append(out, place{track: n}, place{track: n, slice: t.Slices - 2, frac: 128, lat: 22}, place{track: n, slice: 1, frac: 200, lat: -40},
-			place{track: n, slice: t.Slices - 1, frac: 250, lat: 5}, place{track: n, slice: t.Slices - 4, frac: 30, lat: -15})
-		for s := 0; s < t.Slices; s++ {
-			c, was := t.Curve(s), t.Curve(s-1)
-			if c != was && (c >= 4 || c <= -4) && len(out) < 400 {
-				out = append(out, place{track: n, slice: (s - 6 + t.Slices) % t.Slices, frac: 77}, place{track: n, slice: (s - 2 + t.Slices) % t.Slices, frac: 13, lat: 30},
-					place{track: n, slice: s, frac: 250, lat: -64}, place{track: n, slice: (s + 2) % t.Slices, frac: 131, lat: 100})
-			}
-		}
-		for _, lat := range []int{-127, -80, 64, 127} {
-			out = append(out, place{track: n, slice: t.Slices / 3, frac: 99, lat: lat})
-		}
-		for k, th := range t.Things { // before a few of the things beside the road
-			if k%5 == 0 && len(out) < 400 {
-				out = append(out, place{track: n, slice: (th.Slice - 3 + t.Slices) % t.Slices, frac: 50 * k % 256, lat: []int{0, 50, -50}[k/5%3]})
-			}
-		}
-	}
-	sets := [][][3]int{ // slices and 256ths in front of the player's car, across
-		{{0, 40, 40}},
-		{{0, 150, -5}},
-		{{1, 0, 20}, {2, 128, -30}},
-		{{0, 90, -45}, {1, 200, 10}, {4, 0, 0}, {9, 0, 30}},
-		{{3, 0, -20}, {3, 60, 20}, {5, 0, 0}, {12, 100, -50}},
-		{{0, 20, -60}, {0, 200, 60}, {1, 30, 0}},
-		{{2, 0, 0}, {2, 0, 40}, {6, 0, -40}, {7, 0, 10}},
-		{{0, 0, 90}, {2, 0, -100}},
-		{{0, 60, 0}, {0, 130, 30}, {0, 230, -30}},
-		{{1, 100, -50}, {1, 180, 50}, {3, 0, 0}},
-		{{1, 0, -30}, {1, 0, 30}, {2, 0, -30}, {2, 0, 30}, {3, 0, -30}, {3, 0, 30}, {4, 0, -30}},
-		{{0, 100, -30}, {0, 200, 30}, {1, 60, -30}, {1, 160, 30}, {2, 0, -30}, {2, 100, 30}, {2, 200, -30}},
-		// level with it and the next metre or two in front, where two cars'
-		// sprites share bands; some partly off the screen
-		{{0, 0, 30}, {0, 12, -35}},
-		{{0, 22, 50}, {0, 30, -50}},
-		{{0, 34, 0}, {1, 20, 25}},
-		{{0, 44, -20}, {0, 52, 45}},
-		{{0, 5, 110}, {0, 16, -110}, {1, 0, 0}},
-		{{0, 26, 75}, {0, 38, -80}, {0, 70, 0}},
-		// wheels on the nearest row of all: nothing of the road is left after it
-		{{nearest, 0, 35}},
-		{{nearest, 0, -35}, {2, 0, 20}},
-		// bunches: some hide others
-		{{9, 0, -27}, {9, 0, 8}, {9, 0, -25}, {9, 0, 10}, {9, 0, -25}, {9, 0, 8}, {9, 0, -27}},
-		{{3, 0, -27}, {3, 9, -24}, {3, 200, -25}, {3, 60, 10}, {2, 240, 12}, {2, 200, 8}, {3, 20, 40}},
-		{{20, 0, 0}, {20, 128, 4}, {21, 0, 8}, {21, 128, 12}, {22, 0, 0}, {40, 0, 0}, {41, 0, 3}},
-	}
-	for n, t := range all {
-		for k, set := range sets {
-			p := place{track: n, slice: (t.Slices/7*(k%3+1) + 3*k) % t.Slices, frac: 40 * k % 256, lat: []int{0, -25, 30}[k%3]}
-			if k == 10 || k == 11 {
-				p.slice, p.frac = t.Slices-5+k-10, 0 // (the grid)
-			}
-			for j, c := range set {
-				at := (p.slice*256 + p.frac + c[0]*256 + c[1]) % (t.Slices * 256)
-				if c[0] == nearest {
-					eye := road.Back(t, p.slice, uint8(p.frac), p.lat)
-					at = (eye.Slice*256 + int(eye.Frac) + int(look.GsView.Z[0])) % (t.Slices * 256)
-				}
-				p.cars = append(p.cars, look.Car{Slice: at / 256, Frac: uint8(at), Lat: c[2], Livery: (n+3*k+j)%7 + 1})
-			}
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
 var view string
 
 const words = 19 // the lines the words have
 
-func picture(all []*track.Track, p place) *look.GsScreen {
-	st := &look.State{Track: all[p.track], Me: look.Car{Slice: p.slice, Frac: uint8(p.frac), Lat: p.lat}, Cars: p.cars}
+func picture(all []*track.Track, p scenes.Place) *look.GsScreen {
+	st := &look.State{Track: all[p.Track], Me: look.Car{Slice: p.Slice, Frac: uint8(p.Frac), Lat: p.Lat}, Cars: p.Cars}
 	return look.GsPicture(look.Build(look.GsView, st, look.GsH-1, 0))
 }
 
-func script(file string, list []place, mine func(int) bool) {
+func script(file string, list []scenes.Place, mine func(int) bool) {
 	out, last, n := "wait 200\n", -1, 0
 	poke := func(name string, v int) { out += fmt.Sprintf("poke @%s %d\n", name, v&255) }
 	for i, p := range list {
@@ -203,14 +120,14 @@ func script(file string, list []place, mine func(int) bool) {
 			continue
 		}
 		n++
-		if p.track != last {
-			poke("test_track", p.track)
+		if p.Track != last {
+			poke("test_track", p.Track)
 			poke("test_cmd", 3)
 			out += "wait 40\n"
-			last = p.track
+			last = p.Track
 		}
 		poke("o_n", 0)
-		for k, c := range p.cars {
+		for k, c := range p.Cars {
 			at := fmt.Sprintf("+%d", k)
 			poke("o_seat"+at, c.Livery)
 			poke("o_slice_lo"+at, c.Slice)
@@ -218,18 +135,18 @@ func script(file string, list []place, mine func(int) bool) {
 			poke("o_frac_hi"+at, int(c.Frac))
 			poke("o_lat"+at, c.Lat)
 		}
-		poke("car_slice", p.slice)
-		poke("car_slice+1", p.slice>>8)
-		poke("car_frac+1", p.frac)
-		poke("car_lat+1", p.lat)
-		poke("o_n", len(p.cars))
+		poke("car_slice", p.Slice)
+		poke("car_slice+1", p.Slice>>8)
+		poke("car_frac+1", p.Frac)
+		poke("car_lat+1", p.Lat)
+		poke("o_n", len(p.Cars))
 		out += fmt.Sprintf("wait 9\npoke @rig_stop 1\nwait 3\ndump p%03d.bin 0xE12000 32768\npoke @rig_stop 0\n", i)
 	}
 	check(os.WriteFile(file, []byte(out), 0o644))
 	fmt.Printf("%d places\n", n)
 }
 
-func shots(dir string, all []*track.Track, list []place, mine func(int) bool) {
+func shots(dir string, all []*track.Track, list []scenes.Place, mine func(int) bool) {
 	bad, n, specks := 0, 0, 0
 	for i, p := range list {
 		if !mine(i) {
@@ -256,13 +173,13 @@ func shots(dir string, all []*track.Track, list []place, mine func(int) bool) {
 				}
 			}
 		}
-		if wrong > 0 && wrong <= 2 && len(p.cars) > 1 { // (where a car's last pixel shares a byte with another car's first)
+		if wrong > 0 && wrong <= 2 && len(p.Cars) > 1 { // (where a car's last pixel shares a byte with another car's first)
 			specks++
 			continue
 		}
 		if wrong > 0 && view != "" && bad < 12 { // (the machine's over the model's)
 			img := image.NewRGBA(image.Rect(0, 0, look.GsW, 2*look.GsH))
-			pals := look.GsPalettes(look.ThemeOf(all[p.track].Theme))
+			pals := look.GsPalettes(look.ThemeOf(all[p.Track].Theme))
 			for y := 0; y < look.GsH; y++ {
 				line := filled(got[y*160 : y*160+160])
 				for x := range line {
@@ -279,7 +196,7 @@ func shots(dir string, all []*track.Track, list []place, mine func(int) bool) {
 		}
 		if wrong > 0 {
 			if bad++; bad <= 30 {
-				fmt.Printf("place %d (circuit %d slice %d+%d across %d, %d cars): %d wrong; %s\n", i, p.track, p.slice, p.frac, p.lat, len(p.cars), wrong, first)
+				fmt.Printf("place %d (circuit %d slice %d+%d across %d, %d cars): %d wrong; %s\n", i, p.Track, p.Slice, p.Frac, p.Lat, len(p.Cars), wrong, first)
 			}
 		}
 	}
@@ -292,7 +209,7 @@ func shots(dir string, all []*track.Track, list []place, mine func(int) bool) {
 func main() {
 	dir := flag.String("rows", "", "the directory")
 	file := flag.String("script", "", "write the rig's script here")
-	look := flag.String("shots", "", "the directory of the rig's dumps")
+	dumps := flag.String("shots", "", "the directory of the rig's dumps")
 	part := flag.String("part", "0/1", "only every Nth place, from the Ith")
 	only := flag.Int("only", -1, "this place alone")
 	flag.StringVar(&view, "view", "", "with -shots: a picture of each of the first that differ here")
@@ -308,11 +225,11 @@ func main() {
 	mine := func(k int) bool { return *only == k || *only < 0 && k%n == i }
 	all, err := tracks.All()
 	check(err)
-	list := places(all)
+	list := scenes.All(all, int(look.GsView.Z[0]))
 	if *file != "" {
 		script(*file, list, mine)
 	}
-	if *look != "" {
-		shots(*look, all, list, mine)
+	if *dumps != "" {
+		shots(*dumps, all, list, mine)
 	}
 }
