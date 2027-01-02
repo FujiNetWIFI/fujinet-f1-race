@@ -10,7 +10,9 @@
 #include "draw.h"
 
 uint8_t track[TRACK_MAX], hits[TRACK_MAX / 8];
+#ifdef DOS_VGA                  /* (the others' eng.c adds them up as it goes) */
 uint16_t headings[TRACK_MAX];
+#endif
 uint8_t track_theme;
 uint16_t road_slices;
 char track_name[13];
@@ -41,7 +43,9 @@ static void run(void)
             bad = 1;
             return;
         }
+#ifdef DOS_VGA
         headings[at] = heading;
+#endif
         heading += turn;
         track[at++] = v;
     }

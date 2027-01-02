@@ -13,7 +13,8 @@
  * are down, then passed on to the BIOS, which still queues the typed
  * characters (read with INT 16h). On a PC the scan code is at port 60h; on
  * the PCjr the BIOS's NMI handler gathers it from the keyboard's serial
- * line and calls INT 9 with it in AL.
+ * line and calls INT 9 with it in AL (ours, in its place: uartisr.asm's
+ * kb_nmi, which takes the serial port's bytes meanwhile).
  *
  * The arrow keys, SPACE and every key's repeats are kept from the BIOS: a
  * held key would fill its 15-key buffer, and then each repeat beeps with
@@ -61,6 +62,9 @@ static volatile uint8_t space_hit;      /* SPACE went down since the last poll *
 static volatile uint8_t gear_hit;       /* ...and up or down, as directions */
 
 static void (__interrupt __far *old_int9)(void);
+static void (__interrupt __far *old_nmi)(void);
+extern void __far kb_nmi(void);         /* uartisr.asm: the PCjr's, that loses the UART nothing */
+#pragma aux kb_nmi "_*"
 
 static void __interrupt __far kb_isr(union INTPACK r)
 {
@@ -146,6 +150,10 @@ void input_init(void)
     old_int9 = _dos_getvect(0x09);
     _dos_setvect(0x09, kb_isr);
     typematic(4);
+    if (plat_pcjr) {
+        old_nmi = _dos_getvect(0x02);
+        _dos_setvect(0x02, (void (__interrupt __far *)(void))kb_nmi);
+    }
     joy_read(&joy_cx, &joy_cy, 2000, 1);
     joy_on = joy_cx != 0xFFFF && joy_cy != 0xFFFF && joy_cx && joy_cy;
     /* past 1.5x the centre on both axes is all a read needs to know */
@@ -158,6 +166,8 @@ void input_restore(void)
     if (old_int9) {
         _dos_setvect(0x09, old_int9);
         typematic(0);
+        if (plat_pcjr)
+            _dos_setvect(0x02, old_nmi);
         old_int9 = 0;
     }
 }

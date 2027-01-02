@@ -56,6 +56,8 @@ func main() {
 	flag.Parse()
 	shared()
 	vga()
+	bit(look.BitCga)
+	bit(look.BitJr)
 	circuits()
 }
 
@@ -99,7 +101,9 @@ func shared() {
 			font = append(font, b)
 		}
 	}
+	c.p("#ifndef DOS_JR")
 	c.list("const uint8_t font8[768]", font)
+	c.p("#endif")
 	sounds(c, h)
 	write("cartab.c", c)
 	write("cartab.h", h)
@@ -136,8 +140,10 @@ func sounds(c, h *text) {
 	h.p("#define ENG_TOP %d", engTop)
 	h.p("extern const uint16_t eng_div[%d], eng_fm[%d], eng_fm2[%d], eng_rise[4];", len(ed), len(ef), len(eg))
 	c.list(fmt.Sprintf("const uint16_t eng_div[%d]", len(ed)), ed)
+	c.p("#ifndef DOS_JR") // (no AdLib there)
 	c.list(fmt.Sprintf("const uint16_t eng_fm[%d]", len(ef)), ef)
 	c.list(fmt.Sprintf("const uint16_t eng_fm2[%d]", len(eg)), eg)
+	c.p("#endif")
 	var rise []int
 	for _, t := range car.Top {
 		rise = append(rise, engTop*65536/int(t))

@@ -353,6 +353,12 @@ type VgaObj struct {
 // VgaObjs is what stands on the road, the farthest first (of two on a row,
 // the things first, then the cars in their order).
 func VgaObjs(sc *Scene) []VgaObj {
+	return pcObjs(sc, VgaW, VgaWidths, func(r int) int { return VgaCutOf(r).HW }, VgaWidth)
+}
+
+// pcObjs is that for any of the PC's screens: w pixels across, its pictures'
+// widths, half the road on a row, and which width a kind is there.
+func pcObjs(sc *Scene, screen int, widths []int, half func(r int) int, width func(kind, r int) int) []VgaObj {
 	t, v := sc.St.Track, sc.V
 	var out []VgaObj
 	place := func(slice int, frac uint8, lat, kind, livery, far int) {
@@ -362,13 +368,13 @@ func VgaObjs(sc *Scene) []VgaObj {
 			return
 		}
 		r := sort.Search(v.N, func(k int) bool { return int(v.Z[k]) >= dz })
-		wi := VgaWidth(kind, r)
+		wi := width(kind, r)
 		if wi < 0 || sc.Rows[r].Span == 0 {
 			return
 		}
-		w := VgaWidths[wi]
-		x := GsMid(&sc.Rows[r]) + (lat*VgaCutOf(r).HW)>>6 - w/2
-		if x <= -w || x >= VgaW {
+		w := widths[wi]
+		x := GsMid(&sc.Rows[r]) + (lat*half(r))>>6 - w/2
+		if x <= -w || x >= screen {
 			return
 		}
 		n := len(out) // (after every one on its row or a farther)

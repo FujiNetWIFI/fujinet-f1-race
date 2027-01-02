@@ -62,63 +62,7 @@ var Font7 = &Font{7, 8, func(ch byte, row int) uint16 {
 }, 7}
 
 func init() {
-	// The PCjr and the Tandy 1000: sixteen colours, 160 across.
-	jv := road.NewView(160, 100, 72, 1.15, true)
-	jr := inksOf(map[uint8]Ink{
-		CSky0: ink(9), CSky1: ink(9), CSky2: ink(11), CSky3: ink(11), CCloud: ink(15), CFar: ink(3), CFar2: ink(2), CSun: ink(14),
-		CGrassA: ink(10), CGrassB: ink(2), CKerbA: ink(12), CKerbB: ink(15), CRoadA: ink(7), CRoadB: ink(7), CLine: ink(15),
-		CTyre: ink(0), CDark: ink(8), CWing: ink(15), CHelmet: ink(15), CLight: ink(12), CShadow: ink(8), CPost: ink(8), CText: ink(0),
-		CLeaf: ink(2), CLeaf2: ink(0), CTrunk: ink(6), CBoardY: ink(14), CBoardB: ink(9), CBoardW: ink(15),
-		CHudBg: ink(0), CHudFg: ink(15), CHudHi: ink(14), CHudDim: ink(8),
-	}, [8]Ink{ink(12), ink(9), ink(14), ink(10), ink(6), ink(15), ink(13), ink(11)})
-	add(&Machine{
-		Name: "pcjr", Title: "IBM PCjr and Tandy 1000", W: 160, H: 200, Aspect: 5.0 / 3, FPS: 20,
-		Note: "160 by 200 in the machine's sixteen colours: few enough bytes that the whole road is drawn again every frame, bands and all, with the cars and signs over it.",
-		Draw: func(st *State) *image.RGBA {
-			c := NewCanvas(160, 200)
-			sc := Build(jv, st, 199, 0)
-			sc.Backdrop(c, BackOpts{Top: 0, Bands: 4, Hills: 30, Layers: 2, Clouds: true, Flat: 100})
-			sc.Road(c, RoadOpts{Bands: 2, Kerb: 0.11, Dash: 0.04, Chequer: true})
-			for _, d := range sc.Draws(SpriteOpts{Aspect: 5.0 / 3, Things: true}) {
-				c.Put(d.Sp, d.X, d.Y)
-			}
-			hudWide(c, st, Font4, 1, true, 7)
-			inks := themed(jr, ThemeOf(st.Track.Theme),
-				map[uint8]Ink{CGrassA: ink(14), CGrassB: ink(6), CFar: ink(6), CFar2: ink(4), CLeaf: ink(2)},
-				map[uint8]Ink{CSky0: ink(1), CSky1: ink(1), CSky2: ink(5), CSky3: ink(12), CFar: ink(5), CFar2: ink(1), CGrassA: ink(2), CGrassB: ink(2), CCloud: ink(13)})
-			return picture(c.Index(inks), 160, 200, pal.CGA[:], 1, 1)
-		},
-	})
-
-	// CGA: four colours, of which one is the background's.
 	cv := road.NewView(320, 100, 144, 1.15, true)
-	cgaSet := []uint32{pal.CGA[1], pal.CGA[10], pal.CGA[12], pal.CGA[14]}
-	cga := inksOf(map[uint8]Ink{
-		CSky0: ink(0), CSky1: ink(0), CSky2: ink(0), CSky3: ink(0), CCloud: mix(3, 0), CFar: mix(1, 0), CFar2: mix(1, 0), CSun: ink(3),
-		CGrassA: ink(1), CGrassB: mix(1, 3), CKerbA: ink(2), CKerbB: ink(3), CRoadA: mix(0, 3), CRoadB: mix(0, 3), CLine: ink(3),
-		CTyre: ink(0), CDark: ink(0), CWing: ink(3), CHelmet: ink(3), CLight: ink(2), CShadow: ink(0), CPost: ink(3), CText: ink(0),
-		CLeaf: mix(1, 0), CLeaf2: ink(0), CTrunk: mix(2, 0), CBoardY: ink(3), CBoardB: mix(1, 3), CBoardW: ink(3),
-		CHudBg: ink(0), CHudFg: ink(3), CHudHi: ink(3), CHudDim: mix(0, 3),
-	}, [8]Ink{ink(2), ink(0), ink(3), ink(1), mix(2, 3), mix(3, 1), mix(2, 0), mix(1, 0)})
-	add(&Machine{
-		Name: "cga", Title: "IBM PC: CGA", W: 320, H: 200, Aspect: 5.0 / 6, FPS: 20,
-		Note: "Mode 4, the bright green-red-yellow palette on a blue background. Blue is the sky and the tyres; blue and yellow dots make the road's grey; " +
-			"the kerbs are red and yellow. The whole road is drawn again every frame.",
-		Draw: func(st *State) *image.RGBA {
-			c := NewCanvas(320, 200)
-			sc := Build(cv, st, 199, 0)
-			sc.Backdrop(c, BackOpts{Top: 0, Bands: 1, Hills: 30, Layers: 1, Clouds: true, Flat: 100})
-			sc.Road(c, RoadOpts{Bands: 2, Kerb: 0.11, Dash: 0.035, Chequer: true})
-			for _, d := range sc.Draws(SpriteOpts{Aspect: 5.0 / 6, Things: true}) {
-				c.Put(d.Sp, d.X, d.Y)
-			}
-			hudWide(c, st, Font8, 1, false, 9)
-			inks := themed(cga, ThemeOf(st.Track.Theme),
-				map[uint8]Ink{CGrassA: ink(3), CGrassB: mix(3, 2), CFar: mix(2, 0), CFar2: mix(2, 0), CKerbB: ink(1), CLine: ink(1), CLeaf: ink(1)},
-				map[uint8]Ink{CFar: mix(2, 0), CFar2: mix(2, 0), CCloud: mix(2, 0), CGrassB: mix(1, 0)})
-			return picture(c.Index(inks), 320, 200, cgaSet, 1, 1)
-		},
-	})
 
 	// The Color Computer 3: sixteen of the GIME's sixty-four.
 	six := pal.Six2[:]

@@ -6,12 +6,13 @@
 # AUTO=1) has hands for the car. Through the races the pictures made are
 # counted, and how well the car's steps keep the time (60 a second).
 #
-#   tools/dosrig/live.sh [OUTDIR]   (BOTS=n; LAPS=n; EXTRA, ROOM, RIG: rig.sh's;
+#   tools/dosrig/live.sh [OUTDIR]   (VER=cga, jr or vga; BOTS=n; LAPS=n; KEY=F5: that key of
+#   MAME's keyboard is held all evening; EXTRA, ROOM, RIG: rig.sh's;
 #   REPORT=1: only read a run that was made)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
 . "$HERE/tools/dosrig/lib.sh"
-OUT=$(realpath -m "${1:-$HERE/build/live-dos}")
+OUT=$(realpath -m "${1:-$HERE/build/live-dos-${VER:-vga}}")
 BOTS=${BOTS:-7}
 LAPS=${LAPS:-2}
 mkdir -p "$OUT"
@@ -34,6 +35,7 @@ go() { say "until clk_on 0 1 3000"; }            # the lamps are out
     fire 1                                      # qualifying
     say "poke race_auto 1"
     race; go; say "snap q-go"
+    [ -z "${KEY:-}" ] || say "khold $KEY"
     count
     say "wait 600" "snap q-a"
     text; count
@@ -55,12 +57,13 @@ go() { say "until clk_on 0 1 3000"; }            # the lamps are out
 } > "$OUT/live.txt"
 SECONDS_MAX=${SECONDS_MAX:-900} "$HERE/tools/dosrig/rig.sh" "$OUT/live.txt" "$OUT" > "$OUT/rig.log" 2>&1 || true
 fi
-grep -E "TIMEOUT|UNTIL|STACK" "$OUT/rig.log" || true
+grep -E "TIMEOUT|UNTIL|STACK|NOKEY" "$OUT/rig.log" || true
+echo "replies asked for again: $(grep -a -c "cmd:05" "$OUT/fujinet.log")"
 python3 - "$OUT/rig.log" <<'PY'
 import re, sys
 v = []
-for name, by, at in re.findall(r"^PEEK (\w+) ((?:\w\w )+) *\(mame frame (\d+)\)", open(sys.argv[1]).read(), re.M):
-    v.append((name, int("".join(reversed(by.split())), 16), int(at) / 70.086))
+for name, by, at in re.findall(r"^PEEK (\w+) ((?:\w\w )+) *\(mame frame \d+\) at ([\d.]+)", open(sys.argv[1]).read(), re.M):
+    v.append((name, int("".join(reversed(by.split())), 16), float(at)))
 if len(v) != 18:
     print("the evening was not finished: %d of its 18 counts" % len(v))
     sys.exit(1)

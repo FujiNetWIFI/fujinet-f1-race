@@ -25,10 +25,10 @@ each client where the other cars are.
   (a 128K Super Cart), the Atari 7800 (a 128K SuperGame), the NES (MMC3),
   the Sega Master System (a 128K cartridge), the Atari 2600 (the FujiNet
   cartridge's 32K, NTSC and PAL), the Apple IIgs and every other Apple II with 64K (one
-  ProDOS disk: Super Hi-Res, double hi-res, hi-res), and the PC with a VGA or an MCGA are here and play: docs/ATARI.md, docs/ATARI5200.md, docs/ATARI7800.md, docs/NES.md,
+  ProDOS disk: Super Hi-Res, double hi-res, hi-res), and the PC (VGA and MCGA, CGA and EGA, PCjr and Tandy 1000) are here and play: docs/ATARI.md, docs/ATARI5200.md, docs/ATARI7800.md, docs/NES.md,
   docs/SMS.md, docs/ATARI2600.md, docs/APPLE2GS.md, docs/APPLE2.md, docs/MSDOS.md.
-  To come: Coleco Adam, ColecoVision and MSX; Color Computer 1, 2 and 3; IBM
-  PC (CGA, PCjr and Tandy); ZX Spectrum; Intellivision; Astrocade;
+  To come: Coleco Adam, ColecoVision and MSX; Color Computer 1, 2 and 3;
+  ZX Spectrum; Intellivision; Astrocade;
   Channel F; Arcadia 2001; Odyssey 2; Studio II; Heathkit H89; Challenger
   1P.
 

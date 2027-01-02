@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # rig.sh -- the MS-DOS client live: a private f1d, a fujinet-pc (the RS232
-# build) on BoIP, and MAME's IBM PC with a VGA and FUJINET.SYS on its serial
+# build) on BoIP, and MAME's PC (VER=: machine.sh) and FUJINET.SYS on its serial
 # port, its null modem a socket to that FujiNet (tools/dossim/dossim.py),
 # all in a network namespace of their own (unshare -rn). FujiNet Golf's.
 #
@@ -22,7 +22,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
 SCEN=$(realpath "$1")
 OUT=$(realpath -m "$2")
-RIG=$(realpath -m "${RIG:-$HERE/build/rig-msdos}")
+RIG=$(realpath -m "${RIG:-$HERE/build/rig-msdos-${VER:-vga}}")
 FNPC=${FNPC:-$HOME/Workspace/fujinet-pc-rs232/build/dist}
 BOOT=${BOOT:-$HOME/Vintage/IBM 5160 PCXT/fn-dos21.img}
 NAME=${NAME-DOS}
@@ -31,14 +31,7 @@ ROOM=${ROOM-tcp://127.0.0.1:9918/?table=$TABLE}
 BOIP=${BOIP:-1989}
 B=$(realpath "${BDIR:-$HERE/build/msdos-auto}")
 mkdir -p "$RIG" "$OUT"
-MACHINE=${MACHINE:-ibm5150}
-MAMEDIR=${MAME:-$HOME/Workspace/mame}
-RAMOPT=
-GAME=F1VGA
-MAMEARGS="-isa1 vga -isa4 ''"
-BAUD=${BAUD:-115200}
-PORT=${PORT:-1}
-MAMEARGS="$MAMEARGS ${MAMEX:-}"
+. "$HERE/tools/dosrig/machine.sh"
 PROG=${PROG:-$GAME}
 prog=$(echo "$PROG" | tr A-Z a-z)
 AUTOEXEC=${AUTOEXEC:-$PROG}
@@ -84,7 +77,7 @@ cp "$BOOT" "$RIG/boot.img"
 printf 'DEVICE=FUJINET.SYS FUJI_PORT=%s FUJI_BPS=%s\r\n' "$PORT" "$BAUD" > "$RIG/config.sys"
 mcopy -o -i "$RIG/boot.img" "$RIG/config.sys" ::CONFIG.SYS
 
-export RIG OUT BAUD BOIP HERE SCEN B GAME PROG prog MAMEARGS MACHINE MAMEDIR RAMOPT AUTOEXEC
+export RIG OUT BAUD BOIP HERE SCEN B GAME PROG prog MAMEARGS MACHINE MAMEDIR RAMOPT RAM AUTOEXEC
 export EXTRA=${EXTRA:-} SECONDS_MAX=${SECONDS_MAX:-600} ALIAS=${ALIAS:-}
 exec unshare -rn ${ALIAS:+-m} bash -c '
     ip link set lo up
@@ -102,7 +95,7 @@ exec unshare -rn ${ALIAS:+-m} bash -c '
     trap "kill $srv $fn \$others 2>/dev/null; true" EXIT
     for i in $(seq 40); do ss -ltn | grep -q ":9918 " && ss -ltn | grep -q ":$BOIP " && break; sleep 0.25; done
     if [ -n "$EXTRA" ]; then bash -c "$EXTRA" > "$OUT/extra.log" 2>&1 & others="$!"; fi
-    if [ -n "$RAMOPT" ]; then export DOSSIM_RAMOPT=$RAMOPT DOSSIM_RAM=128K; fi
+    if [ -n "$RAMOPT" ]; then export DOSSIM_RAMOPT=$RAMOPT DOSSIM_RAM=$RAM; fi
     MAME="$MAMEDIR" DOSSIM_MACHINE=$MACHINE DOSSIM_BOOT="$RIG/boot.img" DOSSIM_FUJINET=127.0.0.1:$BOIP \
     DOSSIM_BAUD=$BAUD DOSSIM_PROG=$PROG DOSSIM_AUTOEXEC="$AUTOEXEC" DOSSIM_MAMEARGS="$MAMEARGS" \
     DOSSIM_SECONDS=$SECONDS_MAX \

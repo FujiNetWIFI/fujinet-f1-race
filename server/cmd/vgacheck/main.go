@@ -1,6 +1,7 @@
-// Command vgacheck holds the VGA client's engine (src/msdos/vga), as it runs
-// on a PC (tools/msdos/engdos.c), to its model (look/pcvga.go): every byte of
-// the screen and every line's band, at the places of internal/scenes, each
+// Command vgacheck holds a PC client's engine, as it runs on a PC
+// (tools/msdos/engdos.c), to its model: the VGA's (src/msdos/vga,
+// look/pcvga.go), or with -m cga or -m jr that of src/msdos/bit
+// (look/pcbit.go). Every byte of the screen and every line's band, at the places of internal/scenes, each
 // from a screen not known and from the last one, and along drives.
 //
 // -write ORD.BIN writes the orders, and the sums and the bands they should
@@ -77,7 +78,10 @@ func main() {
 	timed := flag.Bool("time", false, "only the drives, for their times")
 	prof := flag.Bool("prof", false, "ask the PC where it spends its time")
 	times := flag.String("times", "", "say the times in this file")
+	which := flag.String("m", "vga", "the screen: vga, cga or jr")
+	dump := flag.Int("dump", -1, "write this picture of a CGA's or a PCjr's as it should be too (ORD.BIN.scr)")
 	flag.Parse()
+	b := map[string]*look.Bit{"cga": look.BitCga, "jr": look.BitJr}[*which]
 	if *sums != "" {
 		compare(*orders, *sums, *bands)
 		return
@@ -114,11 +118,7 @@ func main() {
 		for _, k := range ks {
 			w.Write(k[:])
 		}
-		dusk := uint8(0)
-		if t.Theme == "dusk" {
-			dusk = 1
-		}
-		w.WriteByte(dusk)
+		w.WriteByte(map[string]uint8{"dusk": 1, "desert": 2}[t.Theme])
 		w.WriteByte('B')
 	}
 	rnd := rand.New(rand.NewSource(1))
@@ -142,6 +142,7 @@ func main() {
 		for _, c := range p.Cars {
 			w.Write([]byte{uint8(c.Slice), uint8(c.Slice >> 8), c.Frac, uint8(c.Lat), uint8(c.Livery)})
 		}
+		mine := n == *dump
 		n++
 		if *timed {
 			return
@@ -152,12 +153,32 @@ func main() {
 		wg.Add(1)
 		go func() {
 			defer func() { <-room; wg.Done() }()
+			add := func(lo, hi uint8) {
+				slot.a = slot.a<<1 | slot.a>>15
+				slot.a += uint16(lo) | uint16(hi)<<8
+				slot.b += slot.a
+			}
+			if b != nil {
+				pic := b.Picture(look.Build(b.V, st, look.BitH-1, 0))
+				for y := 0; y < look.BitClip; y++ {
+					clear(pic.Pix[y])
+				}
+				mem := pic.Bytes()
+				if mine {
+					check(os.WriteFile(*orders+".scr", mem, 0o644))
+				}
+				for n := 0; n < len(mem); n += 2 {
+					add(mem[n], mem[n+1])
+				}
+				for n := range slot.band {
+					slot.band[n] = 2
+				}
+				return
+			}
 			pic := look.VgaPicture(look.Build(look.VgaView, st, look.VgaH-1, 0))
 			for y := range pic.Pix {
 				for x := 0; x < look.VgaW; x += 2 {
-					slot.a = slot.a<<1 | slot.a>>15
-					slot.a += uint16(pic.Pix[y][x]) | uint16(pic.Pix[y][x+1])<<8
-					slot.b += slot.a
+					add(pic.Pix[y][x], pic.Pix[y][x+1])
 				}
 			}
 			slot.band = pic.Band
@@ -166,6 +187,9 @@ func main() {
 	for k := 0; k < look.VgaKinds; k++ { // (the model makes its pictures as they are asked for: all, before many hands ask)
 		for n := range look.VgaWidths {
 			look.VgaPicOf(k, n)
+		}
+		if b != nil {
+			b.PicOf(k, 0)
 		}
 	}
 	for s := -1; s < 2; s++ {
@@ -210,12 +234,12 @@ func main() {
 	check(w.Flush())
 	check(in.Close())
 	wg.Wait()
-	var b, bd []byte
+	var sb, bd []byte
 	for _, v := range want {
-		b = append(b, uint8(v.a), uint8(v.a>>8), uint8(v.b), uint8(v.b>>8))
+		sb = append(sb, uint8(v.a), uint8(v.a>>8), uint8(v.b), uint8(v.b>>8))
 		bd = append(bd, v.band[:]...)
 	}
-	check(os.WriteFile(*orders+".sum", b, 0o644))
+	check(os.WriteFile(*orders+".sum", sb, 0o644))
 	check(os.WriteFile(*orders+".band", bd, 0o644))
 }
 

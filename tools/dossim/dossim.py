@@ -216,7 +216,7 @@ local joyhold = {}
 emu.register_frame_done(function()
   frames = frames + 1
   if frames == 1 and baud >= 0 then manager.machine.video.throttle_rate = 6 end  -- (until the program starts)
-  if frames < 200 and ds == nil then mem:write_u16(0x472, 0x1234) end   -- (the BIOS takes it for a warm start: no count of the memory)
+  if frames < 200 and ds == nil and emu.romname() ~= "t1000sx" then mem:write_u16(0x472, 0x1234) end   -- (the BIOS takes it for a warm start: no count of the memory; a Tandy's count trips on it)
   for _, h in pairs(joyhold) do h[1]:set_value(h[2]) end   -- (each frame: the host's input would put it back)
   if frames == 1 and baud >= 0 then
     -- the null modem's speed (MAME's RS232_BAUD_* codes)
@@ -258,6 +258,9 @@ emu.register_frame_done(function()
         for tag, port in pairs(manager.machine.ioport.ports) do
           local f = port.fields[s[2]]
           if f then held = f end
+          for name, g in pairs(port.fields) do  -- ("KP 6" is an older MAME's "KP 6 (Right)")
+            if name:sub(1, #s[2] + 2) == s[2] .. " (" then held = g end
+          end
         end
         if held then held:set_value(1) else print("NOKEY " .. s[2]) end
       end

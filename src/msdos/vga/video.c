@@ -50,7 +50,7 @@ void video_init(void)
 {
     union REGS r;
     if (!vga())
-        plat_sorry("FujiNet F1 Racer needs a VGA or an MCGA.\r\n");
+        plat_chain(plat_pal == PAL_PCJR || plat_pal == PAL_TANDY ? "F1JR" : "F1");
     r.w.ax = 0x0013;            /* 320x200, 256 colours */
     int86(0x10, &r, &r);
 }

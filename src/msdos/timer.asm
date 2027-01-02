@@ -25,7 +25,7 @@ _BSS    ENDS
         EXTRN   _frame_count:WORD, _vbi_count:BYTE, _bios_acc:WORD, _sub_n:BYTE
         EXTRN   _old_int8:DWORD, _pit_tick:WORD, _snd_sub:BYTE
         EXTRN   _spk_div:WORD, _spk_mask:WORD, _spk_n:BYTE, _mute_all:BYTE
-        EXTRN   _fb_late:WORD
+        EXTRN   _fb_late:WORD, _kb_q:BYTE, _kb_head:BYTE, _kb_tail:BYTE
         EXTRN   _spk_on:BYTE, _sounded:WORD, _rnd:WORD, _turn:BYTE
 IFDEF STATS
         EXTRN   _prof_hist:WORD, _prof_other:WORD, _prof_uart:WORD, _prof_off:BYTE
@@ -156,10 +156,35 @@ t_off:  cmp     _spk_on, 0
 t_bios: pop     bx
         or      bh, bh
         jnz     t_chain
-        pop     ds
+        mov     bl, _kb_tail            ; (a PCjr's keys that came at a bad moment: uartisr.asm)
+        cmp     bl, _kb_head
+        jne     t_keys
+t_end:  pop     ds
         pop     bx
         pop     ax
         iret
+t_keys: push    cx
+        push    dx
+        push    si
+        push    di
+        push    es
+t_key:  xor     bh, bh
+        mov     al, _kb_q[bx]
+        inc     bl
+        and     bl, 7
+        mov     _kb_tail, bl
+        push    ds
+        int     48h
+        pop     ds
+        mov     bl, _kb_tail
+        cmp     bl, _kb_head
+        jne     t_key
+        pop     es
+        pop     di
+        pop     si
+        pop     dx
+        pop     cx
+        jmp     t_end
 t_chain:
         pop     ds
         pop     bx

@@ -2,9 +2,12 @@
  * msdos.h -- what src/msdos's files share. The PC's client is a program for
  * each kind of screen from this one tree (tools/msdos/build.mk):
  *
+ *   F1.EXE       src/msdos/bit   CGA's mode 4: what has nothing better
+ *   F1JR.EXE     src/msdos/bit   the PCjr's and the Tandy 1000's mode 8
  *   F1VGA.EXE    src/msdos/vga   VGA's and MCGA's mode 13h
  *
- * F1SEL.COM (tools/msdos/f1sel.asm) types the right one's name.
+ * F1SEL.COM (tools/msdos/f1sel.asm) types the right one's name, and each
+ * hands over to another where it is not the one (plat_chain).
  */
 #ifndef MSDOS_H
 #define MSDOS_H
@@ -20,13 +23,15 @@ extern uint8_t hits[TRACK_MAX / 8];     /* a bit a slice: something a car can hi
 
 /* plat.c: the machine */
 extern uint8_t plat_pcjr;       /* F000:FFFE is FDh */
+enum { PAL_CGA, PAL_EGA, PAL_PCJR, PAL_TANDY };
+extern uint8_t plat_pal;        /* whose way a screen's colours are set (PAL_EGA: a VGA's too) */
 uint8_t plat_net_probe(void);   /* something answers INT F5h: FUJINET.SYS,
                                  * or the FujiNet card's ROM */
 /* (tools/dossim) our PSP, the paragraph our block of memory ends at, -, the
  * largest block left after us */
 extern uint16_t plat_mem[4];
 void plat_restore(void);
-void plat_sorry(const char *why);
+void plat_chain(const char *prog);      /* ends, and DOS runs that one */
 
 /* video.c (each program's): the screen */
 void video_init(void);          /* the mode (plat_init) */

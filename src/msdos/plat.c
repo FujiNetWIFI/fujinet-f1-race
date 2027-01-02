@@ -32,7 +32,7 @@
 
 uint16_t frame_count;
 volatile uint8_t vbi_count;     /* the script's clock (timer.asm counts it) */
-uint8_t plat_pcjr;
+uint8_t plat_pcjr, plat_pal;
 uint16_t plat_mem[4];
 uint8_t plat_mark[2];           /* 3C C3 once we run: tools/dossim finds DGROUP by it */
 #ifdef STATS                    /* the speed rig's (stats.c, tools/dosrig/86box.sh) */
@@ -115,6 +115,23 @@ static void pit(uint16_t divisor)
     _enable();
 }
 
+/* An EGA or a VGA: INT 10h AH=12h BL=10h changes BL. */
+static uint8_t ega_or_vga(void)
+{
+    union REGS r;
+    r.h.ah = 0x12;
+    r.h.bl = 0x10;
+    int86(0x10, &r, &r);
+    return r.h.bl != 0x10;
+}
+
+/* A Tandy 1000: F000:C000 holds 21h and FFFF:000E FFh. */
+static uint8_t tandy(void)
+{
+    return *(uint8_t __far *)MK_FP(0xF000, 0xC000) == 0x21
+        && *(uint8_t __far *)MK_FP(0xFFFF, 0x000E) == 0xFF;
+}
+
 /* The stack's low-water mark: what is unused now is filled with a pattern
  * (tools/dossim's `stack` finds how much stays untouched). */
 extern unsigned _STACKLOW;
@@ -136,6 +153,7 @@ void plat_init(void)
     int86(0x10, &r, &r);
     old_mode = r.h.al;
     plat_pcjr = *(uint8_t __far *)MK_FP(0xF000, 0xFFFE) == 0xFD;
+    plat_pal = plat_pcjr ? PAL_PCJR : ega_or_vga() ? PAL_EGA : tandy() ? PAL_TANDY : PAL_CGA;
 
     seed ^= *(uint16_t __far *)MK_FP(0x40, 0x6C);   /* the BIOS tick count */
     plat_mem[0] = _psp;         /* our block: from the PSP to its end (its MCB's size) */
@@ -210,13 +228,16 @@ void plat_quit(void)
     exit(0);
 }
 
-/* Why this program can't go on here, in the text mode we came from. */
-void plat_sorry(const char *why)
+/* Another of the programs, typed at DOS's prompt as we end (the BIOS's
+ * keyboard buffer: lobby.c's type_in), as F1SEL.COM starts the game. */
+void plat_chain(const char *prog)
 {
-    unsigned n;
+    static char line[12];
     plat_restore();
-    _dos_write(1, (void *)why, strlen(why), &n);        /* (no stdio: it is 4K) */
-    exit(1);
+    strcpy(line, prog);
+    strcat(line, "\r");
+    type_in(line);
+    exit(0);
 }
 
 void frame_wait(void)

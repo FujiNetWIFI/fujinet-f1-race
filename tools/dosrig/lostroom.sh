@@ -4,12 +4,12 @@
 # client into the race with the seats it had, or it watches its own race
 # (tools/a2rig/lostroom.sh). One lap with seven other cars, no qualifying.
 #
-#   tools/dosrig/lostroom.sh [OUTDIR]
+#   tools/dosrig/lostroom.sh [OUTDIR]      (VER=cga, jr or vga)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
 . "$HERE/tools/dosrig/lib.sh"
-OUT=$(realpath -m "${1:-$HERE/build/lostroom-dos}")
-export RIG=${RIG:-$HERE/build/rig-msdos-lost}
+OUT=$(realpath -m "${1:-$HERE/build/lostroom-dos-${VER:-vga}}")
+export RIG=${RIG:-$HERE/build/rig-msdos-lost-${VER:-vga}}
 mkdir -p "$OUT"
 {
     boot; room
